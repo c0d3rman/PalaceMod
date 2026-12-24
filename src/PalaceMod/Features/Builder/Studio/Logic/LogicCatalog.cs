@@ -145,6 +145,8 @@ namespace PalaceMod.Builder.Studio.Logic
             Ev("impact", "hits (as a shot)", "Combat", "A projectile strikes something or the ground.", other: "thing it hit", pos: true);
             Ev("expire", "runs out", "This", "Its lifetime or range runs out.");
             Ev("arrive", "reaches a point", "Movement", "A mover or path follower reaches a point.", value: "point index");
+            Ev("depart", "leaves dock {name}", "Movement", "A docked mover leaves a dock (event.name).", pos: true, ps: ["name:signal"], owners: ["mover"]);
+            Ev("dock", "arrives at dock {name}", "Movement", "A docked mover has arrived at a dock (event.name): units path over it again.", pos: true, ps: ["name:signal"], owners: ["mover"], common: true);
             Ev("bump", "is stopped by a wall", "Movement", "A push or knockback is stopped short by a wall, building, solid body or cliff.", other: "what it hit", value: "push left (m)");
             Ev("end", "reaches the end", "Movement", "A mover or path follower reaches its end.", value: "point index");
             Ev("pickup", "is picked up", "King", "A pickup is collected.", other: "collector");

@@ -27,7 +27,10 @@ namespace PalaceMod.Builder.Studio.Logic
             Studio.AddTool(new WireTool(wireKey));
             Studio.AddOverlay(WireOverlay.Instance);
             Studio.AddOverlay(PlaceHandles.Instance);
+            Studio.AddOverlay(DockTools.Instance);
             Studio.AddPointerHandler(PlaceHandles.HandlePointer);
+            Studio.AddPointerHandler(DockTools.HandlePointer);
+            Studio.AddCancelHandler(DockTools.Cancel);
             Studio.AddCancelHandler(PlaceHandles.Cancel);
             Studio.AddItemSource(PlaceItems.Instance);
             Studio.AddPanel(LogicStudio.Tab, StudioMode.Edit, () => true, page => BehaviourPanel.Build(page, LogicStudio.SelectedOwner()));
