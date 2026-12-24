@@ -1,0 +1,155 @@
+{
+  "example": 61,
+  "title": "Dwarven outpost",
+  "doc": "Needs the Craaghelm DLC (without it the level is refused by name): Myrkforst's mushrooms and colours on Nordfels, a dwarven tower taking its Flamethrower branch, a brewery, a barracks and its squad",
+  "pack": {
+    "format": "palace-builder",
+    "version": 3,
+    "id": "fixture.ex61",
+    "name": "Example 61: Dwarven outpost",
+    "levels": [
+      {
+        "id": "ex61",
+        "name": "Example 61: Dwarven outpost",
+        "host": "Nordfels",
+        "base": "cleared",
+        "colors": "Craaghelm_map02",
+        "props": [
+          {
+            "id": "cap",
+            "base": "mesh:Mushroom4Big@Craaghelm_map02",
+            "pos": [
+              22,
+              0.0,
+              2
+            ],
+            "rotY": 0.0,
+            "scale": 1.0,
+            "solid": true
+          },
+          {
+            "id": "spire",
+            "base": "mesh:Stalagmite3@Craaghelm_map02",
+            "pos": [
+              -33,
+              0.0,
+              -14
+            ],
+            "rotY": 0.0,
+            "scale": 1.0,
+            "solid": true
+          },
+          {
+            "id": "grove",
+            "base": "mesh:Mushroom_tree.004@Craaghelm_map02",
+            "pos": [
+              -30,
+              0.0,
+              -2
+            ],
+            "rotY": 0.0,
+            "scale": 1.0,
+            "solid": true
+          }
+        ],
+        "buildSlots": {
+          "add": [
+            {
+              "id": "tower",
+              "base": "building:dwarf-defense-tower",
+              "pos": [
+                8,
+                0.0,
+                -10
+              ],
+              "rotY": 0.0,
+              "requires": {
+                "slot": "castle",
+                "level": 0
+              }
+            },
+            {
+              "id": "brew",
+              "base": "building:dwarf-brewery",
+              "pos": [
+                -18,
+                0.0,
+                -10
+              ],
+              "rotY": 0.0,
+              "requires": {
+                "slot": "castle",
+                "level": 0
+              }
+            },
+            {
+              "id": "hall",
+              "base": "building:dwarf-swordsmen-hut",
+              "pos": [
+                -4,
+                0.0,
+                -24
+              ],
+              "rotY": 0.0,
+              "requires": {
+                "slot": "castle",
+                "level": 0
+              }
+            }
+          ]
+        },
+        "logic": {
+          "vars": {
+            "units": 0
+          },
+          "attach": {
+            "add:tower": {
+              "name": "tower",
+              "labels": [
+                "dwarven"
+              ]
+            },
+            "add:brew": {
+              "name": "brew",
+              "labels": [
+                "dwarven"
+              ]
+            },
+            "add:hall": {
+              "name": "hall"
+            }
+          }
+        }
+      }
+    ],
+    "requires": {
+      "dlc": [
+        "Craaghelm"
+      ]
+    }
+  },
+  "play": {
+    "steps": [
+      {
+        "cmd": "agent build castle 2"
+      },
+      {
+        "cmd": "agent build PalaceBuilder_tower 2 2"
+      },
+      {
+        "cmd": "agent build PalaceBuilder_brew 1 3"
+      },
+      {
+        "cmd": "agent build PalaceBuilder_hall 1 1"
+      },
+      {
+        "expect": "@tower.kind == 'building' and @brew.kind == 'building' and count('#dwarven') == 2",
+        "within": 4
+      },
+      {
+        "expect": "count('player and unit and not king') >= 3",
+        "within": 6
+      }
+    ]
+  }
+}
