@@ -557,7 +557,7 @@ namespace PalaceMod
             DevCommands.Register("dbg.play", "dbg.play <level> [continue]   load a level like the level select does (fresh run unless continue)", args =>
             {
                 if (args.Length == 0) throw new ArgumentException("usage: dbg.play <level> [continue]");
-                MatchSaveLoadHandler.TryLoadRun(args[0]);
+                MatchSaveLoadHandler.TryLoadRun(DlcMaps.Require(args[0]));
                 MatchSaveLoadHandler.OverwriteCurrentSave = !(args.Length > 1 && args[1] == "continue");
                 if (MatchSaveLoadHandler.OverwriteCurrentSave && !PerkManager.instance.CurrentlyEquipped.Any(e => e is EquippableWeapon))
                 {

@@ -65,7 +65,7 @@ namespace PalaceMod
             // Unbound by default: the game's own preview button (Alt) already shows labels via "With build previews".
             holdKey = Keybinds.Register(FeatureSection, "show", "Show income", KeyboardShortcut.Empty,
                 "Hold to show each building's income without build previews.");
-            DevCommands.Register("buildall", "buildall [passes]   build every available slot for free (random choices), for testing", args =>
+            DevCommands.Register("buildall", "buildall [passes]   build every available slot for free, for testing (not those whose first build is a choice)", args =>
             {
                 var player = PlayerInteraction.instance;
                 if (player == null) throw new System.InvalidOperationException("not in a level");
@@ -75,7 +75,7 @@ namespace PalaceMod
                 {
                     foreach (var slot in Object.FindObjectsOfType<BuildSlot>())
                     {
-                        if (slot.Level != 0 || slot.ActivatorUpgradesThis || !slot.CanBeUpgraded || !slot.gameObject.activeInHierarchy) continue;
+                        if (slot.Level != 0 || slot.ActivatorUpgradesThis || !slot.CanBeUpgraded || slot.NextUpgradeIsChoice || !slot.gameObject.activeInHierarchy) continue;
                         slot.TryToBuildOrUpgradeAndPay(player, false);
                         built++;
                     }

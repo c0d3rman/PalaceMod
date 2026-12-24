@@ -73,7 +73,7 @@ namespace PalaceMod
                         if (args.Length < 2) throw new System.ArgumentException("usage: unranked new|continue <scene>");
                         if (SceneTransitionManager.instance == null || SceneTransitionManager.instance.SceneTransitionIsRunning)
                             throw new System.InvalidOperationException("the game isn't ready for a scene change");
-                        MatchSaveLoadHandler.TryLoadRun(args[1]);
+                        MatchSaveLoadHandler.TryLoadRun(DlcMaps.Require(args[1]));
                         MatchSaveLoadHandler.OverwriteCurrentSave = action == "new";
                         LocalGamestate.SelectedGameMode = LocalGamestate.GameMode.Classic;
                         SceneTransitionManager.instance.TransitionFromNullToLevel(args[1]);

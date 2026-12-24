@@ -100,7 +100,7 @@ namespace PalaceMod
                     case "continue":
                     case "fresh":
                         if (args.Length < 2) throw new ArgumentException("usage: bonus continue|fresh <scene>");
-                        string scene = string.Join(" ", args.Skip(1));
+                        string scene = DlcMaps.Require(string.Join(" ", args.Skip(1)));
                         MatchSaveLoadHandler.TryLoadRun(scene);
                         MatchSaveLoadHandler.OverwriteCurrentSave = args[0].Equals("fresh", StringComparison.OrdinalIgnoreCase);
                         LocalGamestate.SelectedGameMode = LocalGamestate.GameMode.Classic;

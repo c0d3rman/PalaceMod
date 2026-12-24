@@ -141,7 +141,7 @@ namespace PalaceMod
                 case "continue":
                     {
                         if (args.Length < 2) throw new ArgumentException($"usage: groups {sub} <scene>");
-                        MatchSaveLoadHandler.TryLoadRun(args[1]);
+                        MatchSaveLoadHandler.TryLoadRun(DlcMaps.Require(args[1]));
                         MatchSaveLoadHandler.OverwriteCurrentSave = sub == "fresh";
                         if (SettingsManager.Instance != null && !SettingsManager.Instance.EnableControlGroups)
                             SettingsManager.Instance.SetEnableControlGroups(true);
