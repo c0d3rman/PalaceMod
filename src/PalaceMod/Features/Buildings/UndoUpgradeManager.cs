@@ -264,6 +264,7 @@ namespace PalaceMod
             public BuildSlot Root;
             public string Name;
             public int Cost, Cores;   // paid: one or the other
+            public List<Builder.Logic.Bodies.BuilderInteractor.PayItem> Resources = [];   // paid too, on custom levels
             public int LevelBefore, LevelAfter;
             public Choice Choice;
             public string Label;
@@ -793,9 +794,27 @@ namespace PalaceMod
         }
 
         /// <summary>" (+5 gold)", " (+2 energy cores)" or nothing.</summary>
-        private static string Refunded(UndoAction a) => a.Cores > 0 ? $" (+{a.Cores} energy core{(a.Cores == 1 ? "" : "s")})" : a.Cost > 0 ? $" (+{a.Cost} {Currency.Name})" : "";
+        private static string Refunded(UndoAction a)
+        {
+            var parts = a.Resources.Select(p => $"+{p.Amount:0.##} {p.Rich}").ToList();
+            if (a.Cost > 0) parts.Insert(0, $"+{a.Cost} {Currency.Name}");
+            if (a.Cores > 0) parts.Insert(0, $"+{a.Cores} energy core{(a.Cores == 1 ? "" : "s")}");
+            return parts.Count > 0 ? $" ({string.Join(", ", parts)})" : "";
+        }
 
-        private static string Amount(UndoAction a) => a.Cores > 0 ? $"{a.Cores} cores" : a.Cost.ToString();
+        private static string Amount(UndoAction a) => (a.Cores > 0 ? $"{a.Cores} cores" : a.Cost.ToString()) + string.Concat(a.Resources.Select(p => $" + {p.Amount:0.##} {p.Label}"));
+
+        /// <summary>SlotPayManager took these for <paramref name="slot"/>'s build or upgrade: undoing it gives them back.
+        /// The purchase may still be waiting for its postfix, or already be recorded.</summary>
+        internal static void NotePaid(BuildSlot slot, List<Builder.Logic.Bodies.BuilderInteractor.PayItem> pays)
+        {
+            var root = RootOf(slot);
+            var action = pending is { } p && p.Root == root ? p : window?.Action is { } w && w.Root == root ? w : stack.LastOrDefault(a => a.Root == root && a.LevelAfter == root.Level);
+            if (action != null) action.Resources = pays;
+        }
+
+        /// <summary>The building's name as the game shows it.</summary>
+        internal static string NameOf(BuildSlot slot) => BuildingName(slot);
 
         private static bool Alive(UndoAction a)
         {
@@ -834,6 +853,7 @@ namespace PalaceMod
                 coreBalance(player) += action.Cores;
                 player.onEnergyCoreBalanceGain?.Invoke(action.Cores);
             }
+            Builder.Logic.Bodies.BuilderInteractor.Refund(action.Resources);
         }
 
         private static void DropBuilds() => stack.RemoveAll(a => !a.IsCustom);
@@ -843,13 +863,14 @@ namespace PalaceMod
         /// <paramref name="cost"/>); <paramref name="alive"/> says whether there is still something to undo (a teleporter
         /// picked up since was already refunded); <paramref name="unrevertible"/> says why it can't be undone, which also keeps
         /// what came before it from being undone. Does nothing while Undo upgrade is off or outside the day.</summary>
-        public static void RecordCustom(string label, string name, int cost, Vector3 at, Func<bool> alive, Action undo, int cores = 0, string unrevertible = null)
+        internal static void RecordCustom(string label, string name, int cost, Vector3 at, Func<bool> alive, Action undo, int cores = 0, string unrevertible = null,
+            List<Builder.Logic.Bodies.BuilderInteractor.PayItem> resources = null)
         {
             if (!Recording || undo == null) return;
             if (unrevertible != null) DropBuilds();
             stack.Add(new UndoAction
             {
-                Label = label, Name = name, Cost = Math.Max(0, cost), Cores = Math.Max(0, cores), Unrevertible = unrevertible, At = at, CustomAlive = alive, CustomUndo = undo,
+                Label = label, Name = name, Cost = Math.Max(0, cost), Cores = Math.Max(0, cores), Resources = resources ?? [], Unrevertible = unrevertible, At = at, CustomAlive = alive, CustomUndo = undo,
                 Committed = true, Settled = true,
             });
         }

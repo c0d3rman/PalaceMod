@@ -311,6 +311,7 @@ namespace PalaceMod
                         elite = h.Elite,
                         afterlife = afterlife != null && h.enemyToSpawnOnDeath == afterlife,
                     }).ToList(),
+                    drops = root.GetComponentInChildren<LevelResourcesManager.GroupDrops>(true)?.Json,
                     damage = root.GetComponentsInChildren<AutoAttack>(true).Select(a => a.DamageMultiplyer).ToArray(),
                     cooldowns = root.GetComponentsInChildren<AutoAttack>(true).Select(a => a.cooldownDuration).ToArray(),
                     speeds = root.GetComponentsInChildren<PathfindMovementEnemy>(true).Select(m => m.movementSpeed).ToArray(),

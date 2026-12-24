@@ -64,6 +64,8 @@ namespace PalaceMod.Builder.Model.Logic
         /// <summary>Level variables and their start values: a number, bool, "'text'", "vec(x, z)", [] (a list) or
         /// {"type": "entity" | "list" | ..., "value": ...}.</summary>
         [JsonProperty("vars")] public Dictionary<string, JToken> Vars { get; set; }
+        /// <summary>Wood, mana, energy cores...: each is the level variable $id, with a HUD counter (ResourceDefs.cs).</summary>
+        [JsonProperty("resources")] public List<ResourceDef> Resources { get; set; }
         /// <summary>The level script (self is the level).</summary>
         [JsonProperty("rules")] public List<RuleDef> Rules { get; set; }
         [JsonProperty("places")] public List<PlaceDef> Places { get; set; }
@@ -152,6 +154,8 @@ namespace PalaceMod.Builder.Model.Logic
         /// [{ "var": "$wood", "amount": 2, "label": "wood", "level": 1 }] (level: 1 = the build, 2 = the first upgrade...;
         /// none = every level).</summary>
         [JsonProperty("pay")] public List<PayDef> Pay { get; set; }
+        /// <summary>Paid, temporary statuses offered at a building by day once there is nothing left to build there.</summary>
+        [JsonProperty("boosts")] public List<BoostDef> Boosts { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 

@@ -842,7 +842,8 @@ namespace PalaceMod.Builder.Model.Logic
             var template = new[] { ("visual", "visual"), ("body", "body"), ("projectile", "projectile"), ("mover", "mover"), ("area", "area"),
                 ("pickup", "pickup"), ("interact", "interact"), ("attacks[]", "attack"), ("movement", "movement"), ("parts[]", "part"), ("light", "light") };
             C("pack", typeof(DesignPack), ("units[]", "unit"), ("entities[]", "entity"), ("statuses[]", "status"), ("presets[]", "preset"), ("levels[]", "level"));
-            C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"));
+            C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"), ("drops[]", "drop"));
+            C("drop", typeof(DropDef));
             C("level", typeof(LevelDef), ("logic", "logic"));
             C("entity", typeof(EntityDef), template);
             C("place", typeof(PlaceDef), template);
@@ -875,8 +876,10 @@ namespace PalaceMod.Builder.Model.Logic
             C("statusVisual", typeof(StatusVisualDef));
             C("preset", typeof(PresetDef), ("params{}", "presetParam"));
             C("presetParam", typeof(PresetParamDef));
-            C("logic", typeof(LogicDef), ("places[]", "place"), ("attach{}", "attach"), ("hud[]", "hud"), ("kingActions[]", "kingAction"), ("caps", "caps"), ("game", "game"));
-            C("attach", typeof(AttachDef), ("light", "light"), ("interact", "interact"), ("pay[]", "pay"));
+            C("logic", typeof(LogicDef), ("places[]", "place"), ("attach{}", "attach"), ("hud[]", "hud"), ("kingActions[]", "kingAction"), ("caps", "caps"), ("game", "game"), ("resources[]", "resource"));
+            C("resource", typeof(ResourceDef));
+            C("boost", typeof(BoostDef));
+            C("attach", typeof(AttachDef), ("light", "light"), ("interact", "interact"), ("pay[]", "pay"), ("boosts[]", "boost"));
             C("hud", typeof(HudDef));
             C("kingAction", typeof(KingActionDef), ("uses", "uses"));
             C("uses", typeof(UsesDef));
@@ -892,6 +895,7 @@ namespace PalaceMod.Builder.Model.Logic
         public static JObject DumpWithPresets()
         {
             var o = Dump();
+            o["resourceIcons"] = new JArray(ResourceIcons.Names);
             o["presets"] = JArray.FromObject(Presets.BuiltIn, Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings { NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore }));
             return o;
         }

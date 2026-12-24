@@ -352,6 +352,7 @@ namespace PalaceMod.Builder.Level
 
         private static void ApplyCosts(BuildSlot slot, List<UpgradeEdit> edits)
         {
+            Logic.Bodies.SlotResources.Apply(slot, edits);
             if (edits == null || slot == null) return;
             for (int i = 0; i < edits.Count && i < slot.OwnUpgrades.Count; i++)
                 if (edits[i]?.Cost is int cost) slot.OwnUpgrades[i].cost = Math.Max(0, cost);

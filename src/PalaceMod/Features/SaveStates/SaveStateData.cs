@@ -215,6 +215,8 @@ namespace PalaceMod
         public bool thief;
         public float thiefHold;
         public int thiefStolen;
+        /// <summary>Custom levels: what its wave group leaves in level resources (JSON), or empty.</summary>
+        public string drops;
     }
 
     [Serializable]

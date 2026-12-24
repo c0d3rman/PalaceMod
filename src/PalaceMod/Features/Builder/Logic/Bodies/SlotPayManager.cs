@@ -8,7 +8,7 @@ using UnityEngine;
 /*
     Item costs on a build slot's own build prompt (docs/builder-engine.md, "attach"): an attached slot's `pay`
     ([{ "var": "$wood", "amount": 2, "label": "wood", "level": 1 }]) is paid in level variables together with the
-    slot's gold, for the level being bought (an item's `level`: 1 = the build, 2 = the first upgrade...; none = every
+    slot's gold, and so are the slot's own `upgrades[i].pay` maps (SlotResources), for the level being bought (an item's `level`: 1 = the build, 2 = the first upgrade...; none = every
     level). The game's tooltip gets a "Costs 2 wood + 3 stone" line. When the king is short of any item the press is
     refused before a coin is filled (a notice, `interactRefused` on the slot with event.name = what's short), so nothing
     is paid; otherwise the items are taken when the build or upgrade happens (after the upgrade-choice popup, so
@@ -45,8 +45,15 @@ namespace PalaceMod
         {
             if (LogicWorld.Current == null || slot == null || !slot.CanBeUpgraded) return [];
             var e = slot.GetComponent<BuilderEntity>()?.Entity;
-            if (e?.Def?["pay"] == null) return [];
-            return BuilderInteractor.ReadPays(e.Def["pay"], e, slot.Level + 1);
+            var pays = e?.Def?["pay"] == null ? [] : BuilderInteractor.ReadPays(e.Def["pay"], e, slot.Level + 1);
+            // The level's own prices (`upgrades[i].pay`), one line per variable.
+            foreach (var kv in SlotResources.NextPay(slot))
+            {
+                int at = pays.FindIndex(p => p.Var == "$" + kv.Key);
+                var item = BuilderInteractor.PayItem.Of(kv.Key, kv.Value + (at < 0 ? 0 : pays[at].Amount));
+                if (at < 0) pays.Add(item); else pays[at] = item;
+            }
+            return pays;
         }
 
         private static bool Refuse(BuildingInteractor bi, List<string> shortOf, PlayerInteraction player)
@@ -108,7 +115,11 @@ namespace PalaceMod
             {
                 if (!pending.TryGetValue(__instance, out var p)) return;
                 pending.Remove(__instance);
-                if (_choiceMade != null && __instance.Level > p.Level) BuilderInteractor.Charge(p.Pays);
+                if (_choiceMade != null && __instance.Level > p.Level)
+                {
+                    BuilderInteractor.Charge(p.Pays);
+                    UndoUpgradeManager.NotePaid(__instance, p.Pays);
+                }
             }
         }
 
@@ -119,6 +130,9 @@ namespace PalaceMod
             private static void Postfix(BuildSlot __instance, ref string __result)
             {
                 if (string.IsNullOrEmpty(__result)) return;
+                foreach (var kv in SlotResources.NextIncome(__instance))
+                    if (kv.Value != 0 && LevelResources.Find(kv.Key) is { } r)
+                        __result += $"\n<style=\"Tooltip Default\">{(kv.Value > 0 ? "+" : "-")}{LevelResources.Text(r, System.Math.Abs(kv.Value), rich: true)} each dawn";
                 var pays = Next(__instance);
                 if (pays.Count == 0) return;
                 int gold = __instance.NextUpgradeOrBuildCost;
