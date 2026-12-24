@@ -229,8 +229,107 @@
          "do": "sunk"
         }
        ]
+      },
+      {
+       "id": "at-span1",
+       "kind": "area",
+       "pos": [
+        -6,
+        0,
+        -40
+       ],
+       "area": {
+        "shape": {
+         "rect": {
+          "size": [
+           16,
+           8
+          ]
+         }
+        },
+        "watch": "foe"
+       },
+       "rules": [
+        {
+         "when": "enter",
+         "do": [
+          {
+           "do": "setVar",
+           "name": "$crossed",
+           "value": "'span1'"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "at-span2",
+       "kind": "area",
+       "pos": [
+        -40,
+        0,
+        -40
+       ],
+       "area": {
+        "shape": {
+         "rect": {
+          "size": [
+           16,
+           8
+          ]
+         }
+        },
+        "watch": "foe"
+       },
+       "rules": [
+        {
+         "when": "enter",
+         "do": [
+          {
+           "do": "setVar",
+           "name": "$crossed",
+           "value": "'span2'"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "at-ford",
+       "kind": "area",
+       "pos": [
+        54,
+        0,
+        -40
+       ],
+       "area": {
+        "shape": {
+         "rect": {
+          "size": [
+           16,
+           8
+          ]
+         }
+        },
+        "watch": "foe"
+       },
+       "rules": [
+        {
+         "when": "enter",
+         "do": [
+          {
+           "do": "setVar",
+           "name": "$crossed",
+           "value": "'ford'"
+          }
+         ]
+        }
+       ]
       }
-     ]
+     ],
+     "vars": {
+      "crossed": "'nowhere'"
+     }
     }
    }
   ]
@@ -247,7 +346,7 @@
     "cmd": "night"
    },
    {
-    "expect": "abs(nearest('enemy', 999).x - (-6)) < 9 and abs(nearest('enemy', 999).z + 40) < 7",
+    "expect": "$crossed == 'span1'",
     "within": 60
    },
    {
@@ -264,7 +363,7 @@
     "cmd": "night"
    },
    {
-    "expect": "abs(nearest('enemy', 999).x - (-40)) < 9 and abs(nearest('enemy', 999).z + 40) < 7",
+    "expect": "$crossed == 'span2'",
     "within": 60
    },
    {
@@ -281,7 +380,7 @@
     "cmd": "night"
    },
    {
-    "expect": "abs(nearest('enemy', 999).x - (54)) < 9 and abs(nearest('enemy', 999).z + 40) < 7",
+    "expect": "$crossed == 'ford'",
     "within": 60
    },
    {
@@ -298,7 +397,7 @@
     "cmd": "night"
    },
    {
-    "expect": "abs(nearest('enemy', 999).x - (-6)) < 9 and abs(nearest('enemy', 999).z + 40) < 7",
+    "expect": "$crossed == 'span1'",
     "within": 60
    },
    {
