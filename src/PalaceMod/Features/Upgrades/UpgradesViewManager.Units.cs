@@ -323,18 +323,7 @@ namespace PalaceMod
                 if (attack != null)
                 {
                     info.attackCooldown = attack.cooldownDuration;
-                    if (attack.targetPriorities.Count > 0)
-                    {
-                        info.range = attack.targetPriorities[0].range;
-                        foreach (var priority in attack.targetPriorities)
-                        {
-                            if (priority.mustHaveTags.Contains(TagManager.ETag.EnemyOwned))
-                            {
-                                info.range = priority.range;
-                                break;
-                            }
-                        }
-                    }
+                    info.range = CompendiumStats.RangeFor(attack, TagManager.ETag.EnemyOwned);
                     info.attackDamageMin = info.attackDamageMax = GetDamage(game, attack);
                     if (attack.weapon != null) info.projectileSpeed = attack.weapon.projectileSpeed;
                 }
