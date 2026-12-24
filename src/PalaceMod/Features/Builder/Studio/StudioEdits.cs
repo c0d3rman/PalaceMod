@@ -134,6 +134,8 @@ namespace PalaceMod.Builder.Studio
         {
             bool castle = items.Any(i => i.IsCastle);
             var targets = items.Where(i => !i.IsCastle && !(i.Kind == StudioItemKind.Slot && i.Locked)).ToList();
+            // A paired building's halves go together.
+            Buildings.BuildingSlots.WithPartners(targets);
             if (castle) Notify.Show("The castle can't be removed", NotifyKind.Info, 2f, "builder-studio");
             if (targets.Count == 0) return;
             // The host's own slots and spawn lines are removed from the map (or restored if they all were).
@@ -229,13 +231,15 @@ namespace PalaceMod.Builder.Studio
 
         /// <summary>The slot of a kind nearest a spot, to base a copy on (it unlocks along with its neighbours).</summary>
         public static string NearestBase(string type, Vector3 near) =>
-            StudioScene.Natives.Where(n => n.CanBase && n.Type == type).OrderBy(n => (n.Pos - near).sqrMagnitude).FirstOrDefault()?.Name;
+            StudioScene.Natives.Where(n => n.CanBase && n.Template == null && n.Type == type).OrderBy(n => (n.Pos - near).sqrMagnitude).FirstOrDefault()?.Name;
 
         // ---- Copy, paste, duplicate -------------------------------------------------------------------------------
 
         /// <summary>What's on the clipboard: slots as their base and props as their definition, relative to a centre.</summary>
         private sealed class Clip
         {
+            public string Template;  // a building of the pack's own, instead of a base
+            public string Id, Pair;  // the added slot copied, and the half it's the other half of
             public string Base;      // host slot name (slots) or PropDef base (props)
             public bool IsProp;
             public Vector3 Offset;
@@ -255,6 +259,7 @@ namespace PalaceMod.Builder.Studio
         private static List<Clip> Snapshot(IEnumerable<StudioItem> items, out Vector3 center)
         {
             var list = items.Where(i => i.Kind is StudioItemKind.Slot or StudioItemKind.Added or StudioItemKind.Prop).ToList();
+            Buildings.BuildingSlots.WithPartners(list);
             center = list.Count == 0 ? Vector3.zero : list.Aggregate(Vector3.zero, (a, i) => a + i.Pos) / list.Count;
             var lv = Studio.Level;
             var clips = new List<Clip>();
@@ -275,7 +280,7 @@ namespace PalaceMod.Builder.Studio
                     var ups = edit?.Upgrades ?? add?.Upgrades;
                     clips.Add(new Clip
                     {
-                        Base = n.Name, Offset = i.Pos - center, Yaw = i.Yaw,
+                        Base = n.Name, Template = n.Template, Id = add?.Id, Pair = add?.Pair, Offset = i.Pos - center, Yaw = i.Yaw,
                         Upgrades = ups?.Select(u => u == null ? null : new UpgradeEdit { Cost = u.Cost }).ToList(),
                         Requires = (edit?.Requires ?? add?.Requires)?.Copy(),
                         UpgradeCap = edit?.UpgradeCap ?? add?.UpgradeCap,
@@ -304,8 +309,10 @@ namespace PalaceMod.Builder.Studio
             {
                 keys.Clear();
                 var made = new HashSet<string>();
+                var copies = new Dictionary<string, BuildSlotAdd>();
                 foreach (var c in clips)
                 {
+                    if (c.Template != null && Studio.Draft?.Pack.FindSlotTemplate(c.Template) == null) continue;
                     var pos = StudioScene.Ground(at + c.Offset);
                     if (c.IsProp)
                     {
@@ -322,11 +329,14 @@ namespace PalaceMod.Builder.Studio
                         string id = UniqueId("slot", lv, made);
                         made.Add(id);
                         var requires = c.Requires?.Copy() ?? (LevelBases.IsEmpty(lv) || BuildingRefs.IsBuilding(c.Base) ? LevelRequirements.CastleLevel(1) : null);
-                        lv.BuildSlots.Add.Add(new BuildSlotAdd { Id = id, Base = StudioScene.BaseRef(c.Base), Pos = LayoutScene.FromVector(pos), RotY = LayoutScene.Round(Mathf.Repeat(c.Yaw, 360f)), Upgrades = c.Upgrades, Requires = requires, UpgradeCap = c.UpgradeCap, Units = c.Units?.Select(u => (float[])u?.Clone()).ToList() });
+                        if (c.Template != null) requires ??= LevelRequirements.CastleLevel(1);
+                        lv.BuildSlots.Add.Add(new BuildSlotAdd { Id = id, Base = c.Template == null ? StudioScene.BaseRef(c.Base) : null, Template = c.Template, Pos = LayoutScene.FromVector(pos), RotY = LayoutScene.Round(Mathf.Repeat(c.Yaw, 360f)), Upgrades = c.Upgrades, Requires = requires, UpgradeCap = c.UpgradeCap, Units = c.Units?.Select(u => (float[])u?.Clone()).ToList() });
+                        if (c.Id != null) copies[c.Id] = lv.BuildSlots.Add[lv.BuildSlots.Add.Count - 1];
                         keys.Add("add:" + id);
                     }
                     Studio.RunPlaceHooks(lv, keys[keys.Count - 1]);
                 }
+                foreach (var c in clips) if (c.Pair != null && copies.TryGetValue(c.Id, out var half) && copies.TryGetValue(c.Pair, out var first)) half.Pair = first.Id;
             });
             foreach (var k in keys) Studio.RaiseItemPlaced(k);
             return keys;

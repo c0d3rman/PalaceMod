@@ -18,7 +18,7 @@ namespace PalaceMod.Builder.Studio
         {
             if (!StudioScene.Ready || Studio.Draft == null) throw new InvalidOperationException("the Studio isn't open");
             var kinds = new List<(string tab, StudioPlaceable p)>();
-            foreach (var type in StudioScene.Natives.Where(n => n.CanBase && n.Look != null).Select(n => n.Type).Distinct())
+            foreach (var type in StudioScene.Natives.Where(n => n.CanBase && n.Template == null && n.Look != null).Select(n => n.Type).Distinct())
                 if (StudioPalette.SlotKind(type) is { } s) kinds.Add(("Slots", s));
             foreach (var b in StudioScene.PropBases) kinds.Add(("Scenery", StudioPalette.PropKind(b)));
             var browser = StudioServices.AssetBrowser;

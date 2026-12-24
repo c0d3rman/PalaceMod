@@ -34,6 +34,17 @@ namespace PalaceMod.Builder.Studio.Logic
         public static LogicOwner Status(string statusId) =>
             new() { Kind = OwnerKind.Status, Id = statusId, Title = (string)LogicDoc.StatusNode(DraftPack, statusId)?["name"] ?? statusId };
 
+        /// <summary>A building defined from scratch in the open draft (pack slotTemplates[]).</summary>
+        public static LogicOwner Slot(string templateId) =>
+            new() { Kind = OwnerKind.Slot, Id = templateId, Title = DraftPack?.FindSlotTemplate(templateId)?.Name ?? templateId };
+
+        /// <summary>What a level or choice of such a building does when it's done, and when it's undone.</summary>
+        public static LogicOwner SlotStep(string templateId, string path) => new()
+        {
+            Kind = OwnerKind.SlotStep, Id = LogicDoc.StepId(templateId, path),
+            Title = Model.Logic.SlotEditing.StepLabel(DraftPack?.FindSlotTemplate(templateId), path),
+        };
+
         /// <summary>The draft templates are edited in: the Enemy/Entity Studio's, else the Level Studio's.</summary>
         public static PackDraft Draft => EnemyStudio.Draft ?? Studio.Draft;
         public static DesignPack DraftPack => Draft?.Pack;
@@ -60,7 +71,7 @@ namespace PalaceMod.Builder.Studio.Logic
 
         public bool IsUnit => Kind == OwnerKind.Unit;
         /// <summary>A template (a unit or a thing): edited outside any level, so no wires or @name.</summary>
-        public bool IsTemplate => Kind is OwnerKind.Unit or OwnerKind.Entity or OwnerKind.Status;
+        public bool IsTemplate => Kind is OwnerKind.Unit or OwnerKind.Entity or OwnerKind.Status or OwnerKind.Slot or OwnerKind.SlotStep;
 
         /// <summary>What the owner really is: a place's template merged under its own fields; else its node.</summary>
         /// <summary>Whether it is one of these kinds or has one of these parts (events only some things have: an
@@ -80,6 +91,8 @@ namespace PalaceMod.Builder.Studio.Logic
             if (IsUnit) return EnemyStudio.Unit?.Id == Id ? LogicDoc.UnitNode(EnemyStudio.Unit) : LogicDoc.UnitNode(Studio.Draft?.Pack.Units.FirstOrDefault(u => u?.Id == Id));
             if (Kind == OwnerKind.Entity) return LogicDoc.EntityNode(DraftPack, Id);
             if (Kind == OwnerKind.Status) return LogicDoc.StatusNode(DraftPack, Id);
+            if (Kind == OwnerKind.Slot) return LogicDoc.SlotNode(DraftPack, Id);
+            if (Kind == OwnerKind.SlotStep) return LogicDoc.SlotStepNode(DraftPack, Id);
             var logic = LogicDoc.Logic(Studio.Level);
             return LogicDoc.Node(logic, Kind, Id, false);
         }
@@ -103,12 +116,15 @@ namespace PalaceMod.Builder.Studio.Logic
                 LogicStudio.Changed();
                 return;
             }
-            if (Kind is OwnerKind.Entity or OwnerKind.Status)
+            if (IsTemplate)
             {
                 var d = Draft ?? throw new InvalidOperationException("no draft open");
                 string eid = Id;
-                bool status = Kind == OwnerKind.Status;
-                d.Edit(label, p => { if (status) LogicDoc.EditStatus(p, eid, change); else LogicDoc.EditEntity(p, eid, change); }, structural: true, coalesce: coalesce);
+                Action<DesignPack, string, Action<JObject>> edit = Kind switch
+                {
+                    OwnerKind.Status => LogicDoc.EditStatus, OwnerKind.Slot => LogicDoc.EditSlot, OwnerKind.SlotStep => LogicDoc.EditSlotStep, _ => LogicDoc.EditEntity,
+                };
+                d.Edit(label, p => edit(p, eid, change), structural: true, coalesce: coalesce);
                 LogicStudio.Changed();
                 return;
             }

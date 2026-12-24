@@ -23,7 +23,7 @@ namespace PalaceMod.Builder.Studio
 
         public static StudioPlaceable SlotKind(string type)
         {
-            var sample = StudioScene.Natives.FirstOrDefault(n => n.CanBase && n.Type == type && n.Look != null);
+            var sample = StudioScene.Natives.FirstOrDefault(n => n.CanBase && n.Template == null && n.Type == type && n.Look != null);
             if (sample == null) return null;
             return new StudioPlaceable
             {
@@ -45,14 +45,15 @@ namespace PalaceMod.Builder.Studio
         {
             var p = SlotKind(type);
             if (p == null) return;
-            float baseYaw = StudioScene.Natives.First(n => n.CanBase && n.Type == type).Rot.eulerAngles.y;
+            float baseYaw = StudioScene.Natives.First(n => n.CanBase && n.Template == null && n.Type == type).Rot.eulerAngles.y;
             StudioShell.RememberYaw(p.Id, baseYaw);
             StudioShell.Arm(p, baseYaw);
         }
 
         public static void Slots(ModPage page)
         {
-            var kinds = StudioScene.Natives.Where(n => n.CanBase && n.Look != null).GroupBy(n => n.Type).OrderBy(g => g.Key).ToList();
+            Buildings.BuildingSlots.Palette(page);
+            var kinds = StudioScene.Natives.Where(n => n.CanBase && n.Template == null && n.Look != null).GroupBy(n => n.Type).OrderBy(g => g.Key).ToList();
             if (kinds.Count == 0) { page.Text("No slot kinds on this map"); return; }
             string armed = StudioShell.Tool == StudioShell.Place ? StudioShell.Place.Armed?.Id : null;
             foreach (var g in kinds)

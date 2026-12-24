@@ -534,6 +534,12 @@ def template_purchases(t):
     return levels
 
 
+def placed_costs(t, costs):
+    """A placed building's own costs (one per level) for each purchase: the last level's goes for all its repeats."""
+    levels, every = len([l for l in t.get("levels") or [] if isinstance(l, dict)][:10]), len(template_purchases(t))
+    return costs if not costs or every <= levels or len(costs) != levels else costs + [costs[-1]] * (every - levels)
+
+
 def template_slot(t, a, second):
     """A slot template as `ref slots` describes a building: costs, days, income and choices per level."""
     def gold(step):
@@ -831,7 +837,7 @@ def effective_slots(ref, level):
             src = template_slot(t, a, a.get("pair") is not None)
             s = Slot(key="add:" + a["id"], name="PalaceBuilder " + a["id"], kind=src["kind"], pos=a.get("pos") or [0, 0, 0], rot=a.get("rotY", 0), castle=False,
                      upgrades=src["upgrades"], req=("castle", 0), cap=None, follows=False, added=True, base=None, units=[], mod=None)
-            apply_common(s, a)
+            apply_common(s, {**a, "upgrades": placed_costs(t, a.get("upgrades"))})
             slots[s.key] = s
             continue
         if raw.startswith("building:"):
