@@ -490,7 +490,7 @@ namespace PalaceMod.Tests
                 var scope = new CheckScope
                 {
                     Event = LogicSchema.Events["levelStart"], LevelScript = true,
-                    LevelVars = new HashSet<string>(level.Logic?.Vars?.Keys ?? Enumerable.Empty<string>()), Names = names,
+                    LevelVars = new HashSet<string>((level.Logic?.Vars?.Keys ?? Enumerable.Empty<string>()).Concat(level.Logic?.Resources?.Select(r => r.Id) ?? Enumerable.Empty<string>())), Names = names,
                 };
                 foreach (JObject step in fx["play"]?["steps"] ?? new JArray())
                 {

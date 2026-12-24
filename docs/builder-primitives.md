@@ -32,15 +32,24 @@ Common rules:
 
 `logic.resources`:
 
-    [ { "id": "cores", "name": "Energy core", "plural": "Energy cores", "icon": "energyCore", "color": "#7fd6ff",
+    [ { "id": "cores", "name": "Energy core", "plural": "Energy cores", "icon": "bolt", "color": "#7fd6ff",
         "start": 0, "cap": 20 } ]
 
 - A resource IS the level variable `$cores`, so `pay`, conditions, expressions, `addVar` and savestates work unchanged.
+  It must not also be in `logic.vars`, and it stays between 0 and its cap whatever changes it.
 - It adds: a counter in the HUD, its name and icon in prompts, the cap, drops, slot income and prices.
-- Drops: `drops: [{ "resource": "cores", "amount": 1, "chance": 0.25 }]` on a unit, or on a wave group.
+- Icons: base-game sprites by name (`ResourceIcons`) or `asset:<key>`. `energyCore` and `mithril` show the DLC's sprite
+  only where the game itself hands it out (DLC owned), else `bolt` and `ore`; the Studio offers them only then.
+- Drops: `drops: [{ "resource": "cores", "amount": 1, "chance": 0.25 }]` on a unit, or on a wave group; each enemy
+  rolls. They lie where it died until the king is near, or until dawn.
 - Income and prices per slot level, on a slot edit or add: `upgrades[i].income: { "cores": 1 }` and
-  `upgrades[i].pay: { "cores": 2 }`.
-- Boosts: `boosts` on an attached slot: `[{ "id", "label", "pay", "for": "night" | seconds, "status" }]`.
+  `upgrades[i].pay: { "cores": 2 }`. Income is the change that level makes, as the game's `goldIncomeChange` is, so the
+  levels add up. It arrives at dawn with the gold; a building knocked out that night pays none.
+- Boosts: `boosts` on an attached slot: `[{ "id", "label", "description", "cost", "pay", "for": "night" | seconds,
+  "status" }]` (`cost`: gold). On offer by day while nothing more can be built on the slot, as with the game's own, and
+  while the building doesn't have the status.
+- Code for other features: `Logic/Bodies/World/SlotResources` (`Apply`, `SetBranchIncome`, `IncomeOf`, `NextIncome`,
+  `NextPay`).
 
 ## 3. Docked movers
 
