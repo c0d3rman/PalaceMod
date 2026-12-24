@@ -51,6 +51,14 @@ Common rules:
 
 - A signal or schedule entry of a dock's name glides the deck there. Enemies path over it only while it is docked;
   `barriers` closes the edge at each empty dock. Events: `depart` and `dock` (event.name = the dock).
+- A dock's `pos` may be `[x, z]` (it rests on the ground there). `turnSpeed` (deg/s, 60) paces a turn; `running: false`
+  starts it paused. `docks` excludes `path`, `spin`, `swing` and `pose`, and needs `body.walkable`.
+- Other inputs: `reverse` (back to the dock it came from), `goto` (value = index), `start`, `stop`, `toggle`. The
+  expression `@ferry.dock` is the dock's name, or none while it glides.
+- The latest order wins, also in mid-glide. A dock another deck is at or bound for is taken: the deck waits, and goes
+  when it is free; decks waiting for each other's docks go together.
+- Riders: `carry` takes along who stands on it; `ashore` sets them down at the dock it leaves. A deck about to sink
+  (its next dock is lower and meets no ground) always sets them down. Buildings and things on it move with it.
 - `mover.pose` keeps its behaviour.
 
 ## 4. Leap

@@ -1,0 +1,369 @@
+{
+ "example": 35,
+ "title": "A drawbridge that sinks at a lever and comes down at dusk",
+ "doc": "Units cross while it is down, detour over the causeway while it is sunk, and are set down on the bank when it leaves under them",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex35",
+  "name": "Example 35: Drawbridge",
+  "levels": [
+   {
+    "id": "ex35",
+    "name": "Example 35: Drawbridge",
+    "description": "",
+    "host": "Nordfels",
+    "base": "flat",
+    "waveSet": "ex35-nights",
+    "terrain": {
+     "origin": [
+      -56.0,
+      -92.0
+     ],
+     "cell": 2.0,
+     "size": [
+      67,
+      58
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dQxDQAwCEVBZOF/wlVx0K2QNHcCPm8iAgAA4C7P2/1auKlDh46ZjvJCAQAA+EAD",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AY2uDBfxCQP/AfAhj+QWj2DxDavgEqwfgHQvNDNPyvZ/jPzDBiAAA="
+     }
+    },
+    "logic": {
+     "places": [
+      {
+       "id": "bridge",
+       "kind": "prop",
+       "body": {
+        "box": [
+         6,
+         24
+        ],
+        "height": 1.0,
+        "walkable": true
+       },
+       "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+       },
+       "pos": [
+        -4.0,
+        -1.0,
+        -39.0
+       ],
+       "mover": {
+        "docks": {
+         "down": {
+          "offset": [
+           0,
+           0,
+           0
+          ]
+         },
+         "sunk": {
+          "offset": [
+           0,
+           -9,
+           0
+          ]
+         }
+        },
+        "at": "down",
+        "speed": 5
+       },
+       "rules": [
+        {
+         "note": "fixture observer: who is still alive once it has sunk",
+         "when": {
+          "on": "dock",
+          "name": "sunk"
+         },
+         "do": [
+          {
+           "do": "setVar",
+           "name": "$sunkUnder",
+           "value": "count('foe')"
+          }
+         ]
+        },
+        {
+         "when": "dusk",
+         "do": [
+          {
+           "do": "signal",
+           "name": "down",
+           "to": "self"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "deck",
+       "kind": "area",
+       "area": {
+        "shape": {
+         "rect": {
+          "size": [
+           6,
+           6
+          ]
+         }
+        },
+        "watch": "foe",
+        "show": "none"
+       },
+       "rules": [
+        {
+         "note": "fixture observer",
+         "when": "enter",
+         "do": [
+          {
+           "do": "addVar",
+           "name": "$crossed",
+           "value": 1
+          }
+         ]
+        },
+        {
+         "note": "fixture: sinks under whoever steps on",
+         "when": "enter",
+         "if": "$trap",
+         "do": [
+          {
+           "do": "signal",
+           "name": "sunk",
+           "to": "@bridge"
+          }
+         ]
+        }
+       ],
+       "pos": [
+        -4.0,
+        -1.0,
+        -39.0
+       ]
+      },
+      {
+       "id": "causeway",
+       "kind": "area",
+       "area": {
+        "shape": {
+         "rect": {
+          "size": [
+           18,
+           6
+          ]
+         }
+        },
+        "watch": "foe",
+        "show": "none"
+       },
+       "rules": [
+        {
+         "note": "fixture observer",
+         "when": "enter",
+         "do": [
+          {
+           "do": "addVar",
+           "name": "$detoured",
+           "value": 1
+          }
+         ]
+        }
+       ],
+       "pos": [
+        49.0,
+        0.0,
+        -39.0
+       ]
+      },
+      {
+       "id": "lever",
+       "kind": "logic",
+       "visual": {
+        "mesh": "mesh:Graveyard Wall Post"
+       },
+       "interact": {
+        "prompt": "Work the bridge",
+        "when": "day"
+       },
+       "rules": [
+        {
+         "when": "interact",
+         "do": [
+          {
+           "do": "if",
+           "cond": "@bridge.dock == 'down'",
+           "then": [
+            {
+             "do": "signal",
+             "name": "sunk",
+             "to": "@bridge"
+            }
+           ],
+           "else": [
+            {
+             "do": "signal",
+             "name": "down",
+             "to": "@bridge"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "pos": [
+        10.0,
+        0.0,
+        -20.0
+       ]
+      }
+     ],
+     "vars": {
+      "crossed": 0,
+      "detoured": 0,
+      "trap": false,
+      "sunkUnder": 0
+     }
+    }
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "ex35-nights",
+    "name": "ex35-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     }
+    ],
+    "startingGold": 200
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "agent invulnerable on"
+   },
+   {
+    "cmd": "agent god on"
+   },
+   {
+    "cmd": "agent teleport -4 12"
+   },
+   {
+    "expect": "@bridge.dock == 'down'",
+    "within": 5
+   },
+   {
+    "cmd": "agent spawn vanilla:E_Melee 2 at -4 -64"
+   },
+   {
+    "expect": "$crossed >= 2",
+    "within": 40
+   },
+   {
+    "expect": "$detoured == 0",
+    "within": 5
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "raise": "interact",
+    "on": "@lever",
+    "other": "king"
+   },
+   {
+    "expect": "@bridge.dock == 'sunk'",
+    "within": 12
+   },
+   {
+    "cmd": "agent spawn vanilla:E_Melee 2 at -4 -64"
+   },
+   {
+    "expect": "$detoured >= 2",
+    "within": 90
+   },
+   {
+    "expect": "$crossed == 2",
+    "within": 5
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "raise": "interact",
+    "on": "@lever",
+    "other": "king"
+   },
+   {
+    "expect": "@bridge.dock == 'down'",
+    "within": 12
+   },
+   {
+    "do": [
+     {
+      "do": "setVar",
+      "name": "$trap",
+      "value": true
+     }
+    ]
+   },
+   {
+    "cmd": "agent spawn vanilla:E_Melee 2 at -4 -56"
+   },
+   {
+    "expect": "$sunkUnder == 2",
+    "within": 40
+   },
+   {
+    "expect": "$detoured >= 4",
+    "within": 90
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "@bridge.dock == 'down'",
+    "within": 15
+   }
+  ]
+ }
+}

@@ -955,7 +955,7 @@ ground (the touched cells are then drawn by the terrain). Savestates keep the ch
 | `team` | any | `player`, `enemy`, `neutral` (vanilla AI ignores it), `owner` (the spawner's). `countsAsEnemy: true` keeps a hittable enemy-team entity holding the night open |
 | `lifetime`, `maxAlive` | any | seconds before `expire` + destroy; cap on live copies |
 | `projectile` | flying things | `speed`, `homing` 0..1, `arc`, `gravity`, `spin`, `face`, `hits` (filter), `hitRadius`, `pierce`, `onGround`, `range`, `impactFx` (effect at each impact, `"none"` = off), `warn` (landing ring at the aim point while it flies: radius m, or false); lobbed shots (`gravity`/`arc`) get a ring and a `dust_small` puff by default; events `impact`, `expire` |
-| `mover` | moving props | `path` (`@path` or points), `mode` loop/pingpong/once, `speed`, `wait`, `spin`, `swing`, `running`, `pose` (or `poses`) {name: {`offset` [x,y,z] or world `pos`, `rotY`}}, `turnSpeed` (deg/s, 90); inputs `start stop reverse goto` and each pose's name; events `arrive`, `end`. A walkable mover snaps between poses |
+| `mover` | moving props | `path` (`@path` or points), `mode` loop/pingpong/once, `speed`, `wait`, `spin`, `swing`, `running`, `pose` (or `poses`) {name: {`offset` [x,y,z] or world `pos`, `rotY`}}, `turnSpeed` (deg/s, 90); inputs `start stop reverse goto` and each pose's name; events `arrive`, `end`. A walkable mover snaps between poses. Or `docks`: a walkable deck that glides (below, "Docks") |
 | `area` | zones | `shape` (`circle {radius}` / `rect {size: [w, d]}` / `polygon {points}` / `sector {radius, angle}`: a cone along its facing), `watch` (filter), `show`, `color`, `tick`, `surface` (below); events `enter exit inside empty occupied`; filters `in:@area`, `in:@<area template>`. `enter` comes in the same frame as the entry (spawned into it, the area laid under it, or walked in), so a status applied on `enter` is on before any tower's next shot; `inside` first fires one full `tick` later, so a "while in the zone" status is applied on `enter` and refreshed on `inside`. A thing is inside when its **centre** is: a big unit whose body overlaps the edge isn't. A trigger meant to catch everything walking a lane (a pressure plate in a gap) must span the whole opening plus a margin, not sit inside it: enemies spawn spread across their spawn line's width and walk their own straight-ish lane, so a 6 m plate in a 7 m gap misses about half of them |
 | `light` | anything that shines | `color`, `range` (m it lights), `intensity` (1), `cone` (degrees: a beam along its facing; none = all round), `aim`, `height` (3; lower = longer beam), `flicker`, `on`; also on units (`unit` op) and attaches (12.7a) |
 | `pickup` | collectibles | `by` (filter, e.g. `king`), `radius`, `magnet`, `consume`; event `pickup` |
@@ -1011,6 +1011,33 @@ deck: the unit walks freely under it, the king can stand on it and is carried, a
 and still attack, but don't walk). Nothing paths onto a riding deck: put units aboard with `teleport` to a point on its
 top (e.g. a ladder area's `enter` rule: `{"do": "teleport", "target": "other", "at": "self.root.pos + vec(0, 3, 0)"}`
 for a deck at offset y 3); teleport them off to let them walk again.
+
+**Docks (ferries, lifts, drawbridges, siege towers).** A walkable deck with `mover.docks` glides between named docks:
+
+```json
+[{"op": "place", "id": "ferry", "kind": "prop", "at": [-34, -39], "body": {"box": [6, 24], "height": 1},
+  "visual": {"mesh": "mesh:Bridge", "meshScale": 1.8}},
+ {"op": "docks", "place": "ferry", "docks": {"west": {"at": [-34, -39]}, "middle": {"at": [-4, -39]}, "east": {"at": [26, -39], "rotY": 0}},
+  "start": "west", "speed": 5, "riders": "carry", "barriers": true},
+ {"op": "wire", "from": "place:lever", "event": "interact", "to": "ferry", "input": "east"}]
+```
+
+- **Send it** with a signal of the dock's name (a wire, a rule, a schedule). `reverse` sends it back where it came from.
+  `@ferry.dock` is the dock's name, none while it glides. Events: `dock` and `depart`, both with an optional `name`.
+- **Enemies path over it only while it's docked**, and re-route when it leaves or arrives. A dock is a way across only
+  if the deck there joins both sides: a ferry that touches one bank at a time is no route for enemies (they won't
+  wait for it), only transport for the king, troops and whoever is on it. If the deck is the only way over, enemies
+  gather at the bank while it's away: leave a detour or bring it back.
+- **Overlap**: a dug moat's banks slope, so let the deck reach 4 m or more past the water cells on each side. A lift's
+  upper dock must overlap the ledge by about 2 m: shift it, e.g. `"high": {"offset": [3, 6, 0]}`. The `docks` op and
+  `logic-l2 docks` ("off the graphs") say when a dock meets no ground, which is right for a sunk or mid-river one.
+- **Riders**: `carry` (default) takes along the king, units and buildings on it; `ashore` sets them down first. A deck
+  that sinks always sets them down.
+- **Barriers** close an empty dock's edges to the king (`"barriers": false`: he can walk into the gap).
+- The latest order wins, also in mid-glide. Two decks can share a dock: one waits until the other has left, and two
+  that want each other's docks swap.
+- The `ferry` and `drawbridge` presets are ready-made ones. `render` draws the docks and their barriers; the offline
+  route estimate doesn't know decks, so check with `paths` in the game.
 
 **Surfaces follow their area**: one placed `"active": false` and enabled later starts stopping units then, disabled it
 stops, and a moved or turned area re-tags where it is (`paths` and `paths --between` don't model surfaces; test them
@@ -1144,7 +1171,7 @@ Use a preset in any rules list: `{ "preset": "split-on-death", "with": { "count"
 components are merged in), or place a logic object: `{ "op": "place", "id": "t1", "preset": "timer", "with":
 { "seconds": 10, "signal": "wave" }, "at": [x, z] }`. Built-ins (see `logic-reference.md` for params): `timer`,
 `counter`, `relay`, `gate`, `toggle-switch`, `random-router`, `spawner`, `lever`, `pressure-plate`, `door`,
-`moving-wall`, `sign`, `gold-pickup`, `hud-counter`, `split-on-death`, `spawn-on-death`, `aura`, `explode-near`,
+`moving-wall`, `ferry`, `drawbridge`, `sign`, `gold-pickup`, `hud-counter`, `split-on-death`, `spawn-on-death`, `aura`, `explode-near`,
 `multiply`, `regenerate`, `blink-away`.
 
 Your own preset: `{ "id", "name", "description": "Splits into {count} copies", "params": { "count": { "type":
@@ -1164,6 +1191,7 @@ number). Errors in a preset's rules are reported at the place that uses it.
 | `rename_unit` / `rename_entity` / `rename_status` / `rename_preset` | `from`, `to`: a new id, rewriting every reference in every level and shared item (spawns, nights, `entity`, `status`, `preset`, `is:`/`@@`/`has:` and quoted ids in expressions); refuses, changing nothing, if another kind has the same id or a reference it can't rewrite remains (it lists them). The display `name` stays |
 | `rule` | `on`: `level` \| `unit:<id>` \| `entity:<id>` \| `status:<id>` \| `place:<id>` \| `slot:<name>` \| `add:<id>` \| `prop:<id>` \| `line:<name>` \| `castle`; `rule` (or `rules`): one with an existing `id` replaces it |
 | `remove_rule` | `on`, `id` |
+| `docks` | `place`, `docks` {name: {`at` [x, z] \| `pos` \| `offset`, `rotY`} or null to remove}, `start`, `speed`, `turnSpeed`, `riders` carry\|ashore, `barriers`: docks for a placed deck (12.7, "Docks") |
 | `wire` | `from` (an `on` value), `event` (default `interact`), `to` (a place id/name or attach name), `input` (signal), `value`, `delay`, `do` (the target's listener, for an input that isn't built in) |
 | `var` | `name`, `value` (a level variable), or `on` + `name` + `value` (an entity default) |
 | `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (a build slot's item costs); any other field is an error (rules: the `rule` op with `on` = the key) |
@@ -1237,7 +1265,8 @@ Write one per mechanic you want to keep working, next to your ops, and re-run it
 
 - Vanilla arrows in flight aren't affected by `drift` or `timeScale` (Builder projectiles are).
 - Per-unit walkability is by surfaces (above), not by terrain: a "ladder" is an area surface only some units may
-  path through (or `terrain block`). Gliding walkable movers carry riders, but the paths don't glide with them.
+  path through (or `terrain block`). Gliding walkable movers carry riders, but the paths don't glide with them
+  (a deck with `docks` is on the paths while it is docked).
 - Three teams; vanilla units never attack `neutral` things (Builder targeting can). A weapon hurts its wielder's
   foes whatever side it was made for: a `neutral` unit's vanilla swing hurts whatever its targeting picks, and a
   copied or stolen weapon hurts the new owner's foes.
@@ -1305,6 +1334,9 @@ cells as gap) and switch it with `enable`/`disable`: on, it opens the route over
 the route goes round (and a rule can `kill` `all('enemy and unit and in:@deck')` first). With a `visual.mesh`, the
 walkable deck is no bigger than the mesh seen from above (the box is clipped to it, logged): size the mesh with
 `meshScale` so it spans the gap, and match the box to it.
+To have it glide away, set units on it ashore and close the banks to the king, give it docks instead of `pose` or
+`disable`: `{"op": "docks", "place": "bridge", "docks": {"down": {"offset": [0, 0, 0]}, "sunk": {"offset": [0, -9, 0]}},
+"start": "down"}`, and signal `sunk` and `down` (example 35 in tests/logic-examples; the `drawbridge` preset).
 
 **What changes where units can go at runtime**: `terrain` (heights, block, water, ice, water level), solid bodies
 (`enable`/`disable`, `teleport`, movers), walkable bodies (`enable`/`disable`, spawned or destroyed) and area surfaces

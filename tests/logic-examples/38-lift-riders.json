@@ -1,0 +1,246 @@
+{
+ "example": 38,
+ "title": "A lift that carries the king, and one that sets him ashore",
+ "doc": "riders: \"carry\" and \"ashore\"; a dock level with a ledge joins it",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex38",
+  "name": "Example 38: Lift",
+  "levels": [
+   {
+    "id": "ex38",
+    "name": "Example 38: Lift",
+    "description": "",
+    "host": "Nordfels",
+    "base": "flat",
+    "waveSet": "ex38-nights",
+    "terrain": {
+     "origin": [
+      -56.0,
+      -92.0
+     ],
+     "cell": 2.0,
+     "size": [
+      67,
+      58
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dBBCQAgFETBj6mMYkSjWEq0gHgQBIWZ454eGwEAALCXhw+AM80FAA8rabXWrkOHDh06/uwAbpo=",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AY2uDBf7IBM8OIAQA="
+     }
+    },
+    "logic": {
+     "places": [
+      {
+       "id": "lift",
+       "kind": "prop",
+       "body": {
+        "box": [
+         7,
+         7
+        ],
+        "height": 1.0,
+        "walkable": true
+       },
+       "pos": [
+        25.6,
+        -0.9,
+        0.0
+       ],
+       "mover": {
+        "docks": {
+         "low": {
+          "offset": [
+           0,
+           0,
+           0
+          ]
+         },
+         "high": {
+          "offset": [
+           3,
+           6,
+           0
+          ]
+         }
+        },
+        "at": "low",
+        "speed": 3
+       }
+      },
+      {
+       "id": "shelf",
+       "kind": "prop",
+       "body": {
+        "box": [
+         7,
+         7
+        ],
+        "height": 1.0,
+        "walkable": true
+       },
+       "pos": [
+        25.6,
+        -0.9,
+        -18.0
+       ],
+       "mover": {
+        "docks": {
+         "low": {
+          "offset": [
+           0,
+           0,
+           0
+          ]
+         },
+         "high": {
+          "offset": [
+           0,
+           6,
+           0
+          ]
+         }
+        },
+        "at": "low",
+        "speed": 3,
+        "riders": "ashore"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "ex38-nights",
+    "name": "ex38-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     }
+    ],
+    "startingGold": 200
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "agent invulnerable on"
+   },
+   {
+    "cmd": "agent god on"
+   },
+   {
+    "cmd": "agent teleport 17 0"
+   },
+   {
+    "cmd": "agent fast off"
+   },
+   {
+    "cmd": "run 0.7 0.7 0.5"
+   },
+   {
+    "wait": 0.8
+   },
+   {
+    "expect": "king.pos.x > 22.5 and king.pos.x < 29",
+    "within": 5
+   },
+   {
+    "do": [
+     {
+      "do": "signal",
+      "name": "high",
+      "to": "@lift"
+     }
+    ]
+   },
+   {
+    "expect": "@lift.dock == 'high'",
+    "within": 12
+   },
+   {
+    "expect": "king.pos.y > 4.5",
+    "within": 5
+   },
+   {
+    "cmd": "agent fast off"
+   },
+   {
+    "cmd": "run 0.7 0.7 0.8"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "expect": "king.pos.x > 33 and king.pos.y > 5",
+    "within": 5
+   },
+   {
+    "cmd": "agent teleport 17 -18"
+   },
+   {
+    "cmd": "agent fast off"
+   },
+   {
+    "cmd": "run 0.7 0.7 0.5"
+   },
+   {
+    "wait": 0.8
+   },
+   {
+    "expect": "king.pos.x > 22.5 and king.pos.x < 29",
+    "within": 5
+   },
+   {
+    "do": [
+     {
+      "do": "signal",
+      "name": "high",
+      "to": "@shelf"
+     }
+    ]
+   },
+   {
+    "expect": "@shelf.dock == 'high'",
+    "within": 12
+   },
+   {
+    "expect": "king.pos.y < 1",
+    "within": 5
+   }
+  ]
+ }
+}

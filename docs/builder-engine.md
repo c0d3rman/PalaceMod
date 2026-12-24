@@ -202,6 +202,21 @@ Events: `arrive` (at each point; `event.value` is the index), `end` (once/pingpo
 (the fliers' graph excluded); the navmesh follows it at most 4 times a second. Units it would trap are pushed to the
 nearest walkable point, the same fix as the terrain stuck bug.
 
+**Docked movers** (`mover.docks`, `Logic/Bodies/DockedMover.cs`, `DockGates.cs`, `Model/Logic/DockMath.cs`): a
+walkable deck that glides between named docks (the format is in builder-primitives.md, section 3). Events `depart`
+and `dock` (`event.name` is the dock).
+
+- Every dock has an unseen ghost of the deck that the level-start scan rasterizes; while the deck is elsewhere,
+  NavmeshCuts hide what no other deck covers of it. A move is two cut updates, not a scan. A dock that meets no ground
+  (sunk, in mid-river) is "away": it stays off the graphs.
+- The deck itself glides (one object, `LateUpdate` order 50), and `DeckCarrier` (order 100) carries its riders, who
+  don't walk until the graph shows the deck at its new dock (1 s at most).
+- An empty dock's open edges (`DeckOpenings.Top.Runs`) get barriers, colliders for the king; units keep off by the
+  graphs. Rails keep the king aboard during a glide.
+- Savestates keep the dock or the progress of the glide, the order it waits with and who rides.
+- In an off-map space a docked deck has no edges built, so it has no barriers there.
+- Dev: `dev.py cmd "logic-l2 docks"` prints each deck's dock or glide, its riders, and the barriers and cuts of each dock.
+
 **Walkable surfaces** (`body.walkable`): a prop whose top ground units walk on, such as a bridge, a raft or a frozen
 lake's ice. Ground graphs can't gain triangles locally, so the level-start scan rasterizes every walkable surface in
 every pose it can take, and a non-dual NavmeshCut, limited to the surface's height band, hides each one that is
@@ -680,6 +695,7 @@ keep rules readable.
 | `enter` / `exit` / `inside` / `empty` / `occupied` | | (areas) see "area" | entity |
 | `impact` / `expire` | | (projectiles, anything with a lifetime, or spawned with `for` when its time is up) | hit entity / — |
 | `arrive` / `end` | | (movers, path followers, `moveTo`) | — / point index |
+| `depart` / `dock` | `name` | (movers with `docks`) it leaves a dock / has arrived at one; `event.name` is the dock | — / — |
 | `bump` | | (units) a knockback (`push`, or the game's own) was stopped short by something solid: a wall, a building, a solid body, a cliff, the map's edge | the building or body it hit (none for terrain) / metres of push left; `event.pos` where it stopped |
 | `pickup` / `interact` | | (pickups, interactables) | collector / king |
 | `interactRefused` | | (interactables) the king tried to use it without enough gold or `pay` items (`event.name`: what was short) | king / the gold cost |
@@ -1415,6 +1431,11 @@ limits), and `reference.md` gets the generated schema.
   handles (`PlaceHandles`, through `Studio.AddPointerHandler`, asked by the Select tool first): drag a path point, a
   circle's edge, a rectangle's corner or a polygon's corner (one undo step on release); Ctrl-click removes a point;
   pressing the small ring in a side's middle inserts one there and drags it.
+- **Docks** (`DockTools`): the selected deck shows its outline at every dock, the glide's line, and a fence where a
+  barrier will close an empty dock (from the graphs in edit mode). Drag a dock to move it, its knob to turn it (15°
+  steps, Alt free), Ctrl-click to remove it; the dock at the deck's own place moves with the deck. The Mover part
+  lists the docks with what each one meets, adds them by name, and has Preview: the deck glides round them at its real
+  speed. The Wire tool offers a deck's docks as inputs.
 - **Wire tool** (J): drag (or click, click) from one thing to another; the panel lists the source's outputs, then its
   events; then the target's built-in inputs, its own "gets signal" inputs, or a new signal (which opens the target's
   new listener). Wires draw as arcs labelled "event → input", coloured by signal; all of them while the tool is

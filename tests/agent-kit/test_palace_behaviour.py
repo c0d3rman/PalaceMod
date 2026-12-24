@@ -87,6 +87,23 @@ class Ops(unittest.TestCase):
         with self.assertRaisesRegex(palace.Fail, "no unit 'ghost'"):
             ops.run([{"op": "rule", "on": "unit:ghost", "rule": {"when": "death", "do": []}}])
 
+    def test_docks_and_a_wire_to_one(self):
+        data, ops = fresh()
+        ops.run([{"op": "place", "id": "ferry", "kind": "prop", "at": [0, 0], "body": {"box": [4, 8]}},
+                 {"op": "docks", "place": "ferry", "docks": {"west": {"offset": [0, 0, 0]}, "east": {"at": [10, 0], "rotY": 90}},
+                  "start": "west", "speed": 5, "riders": "ashore"},
+                 {"op": "place", "id": "lever", "kind": "logic", "at": [2, 2], "interact": {"prompt": "Go"}},
+                 {"op": "wire", "from": "place:lever", "event": "interact", "to": "ferry", "input": "east"}])
+        ferry = next(p for p in data["levels"][0]["logic"]["places"] if p["id"] == "ferry")
+        self.assertTrue(ferry["body"]["walkable"])
+        self.assertEqual(ferry["mover"]["at"], "west")
+        self.assertEqual(ferry["mover"]["docks"]["east"], {"rotY": 90, "pos": [10.0, 2, 0.0]})   # on the ground there
+        self.assertNotIn("rules", ferry)              # a dock's name is an input of its own: no listener
+        ops.run([{"op": "docks", "place": "ferry", "docks": {"west": None}}])
+        self.assertEqual(list(ferry["mover"]["docks"]), ["east"])
+        with self.assertRaisesRegex(palace.Fail, "no place 'raft'"):
+            ops.run([{"op": "docks", "place": "raft", "docks": {"a": {}}}])
+
     def test_wire_writes_both_rules(self):
         data, ops = fresh()
         ops.run([{"op": "place", "id": "lever", "kind": "logic", "at": [0, 0], "interact": {"prompt": "Pull"}},

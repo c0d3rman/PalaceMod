@@ -1056,6 +1056,16 @@ Use one in a rules list as `{"preset": "<id>", "with": {params}}`, or place a lo
 - `mode` (enum; default "pingpong"): How it travels.
 - `wait` (number; default 1): Seconds paused at each point.
 
+**`ferry`** (Logic, places a prop): A deck that glides between docks at {speed} m/s, carrying who stands on it. Signal a dock's name (west, middle, east) to send it there. Drag its docks on the map.
+
+- `speed` (number; default 5): m/s.
+- `start` (text; default "west"): The dock it starts at.
+
+**`drawbridge`** (Logic, places a prop): A bridge that sinks out of the way. Signals "down" (across) and "sunk" (away); units detour while it's gone.
+
+- `speed` (number; default 5): m/s.
+- `start` (text; default "down"): "down" or "sunk".
+
 **`sign`** (Logic, places a prop): Shows "{text}" when the king comes near.
 
 - `text` (text; default "Beware!"): The message.

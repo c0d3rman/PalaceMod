@@ -5723,6 +5723,117 @@
       }
     },
     {
+      "id": "ferry",
+      "name": "Ferry",
+      "description": "A deck that glides between docks at {speed} m/s, carrying who stands on it. Signal a dock's name (west, middle, east) to send it there. Drag its docks on the map.",
+      "category": "Logic",
+      "kind": "prop",
+      "params": {
+        "speed": {
+          "type": "number",
+          "default": 5,
+          "min": 0.1,
+          "description": "m/s."
+        },
+        "start": {
+          "type": "text",
+          "default": "west",
+          "description": "The dock it starts at."
+        }
+      },
+      "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+      },
+      "body": {
+        "box": [
+          6,
+          24
+        ],
+        "height": 1,
+        "walkable": true
+      },
+      "mover": {
+        "docks": {
+          "west": {
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          },
+          "middle": {
+            "offset": [
+              20,
+              0,
+              0
+            ]
+          },
+          "east": {
+            "offset": [
+              40,
+              0,
+              0
+            ]
+          }
+        },
+        "at": "{start}",
+        "speed": "{speed}"
+      }
+    },
+    {
+      "id": "drawbridge",
+      "name": "Drawbridge",
+      "description": "A bridge that sinks out of the way. Signals \"down\" (across) and \"sunk\" (away); units detour while it's gone.",
+      "category": "Logic",
+      "kind": "prop",
+      "params": {
+        "speed": {
+          "type": "number",
+          "default": 5,
+          "min": 0.1,
+          "description": "m/s."
+        },
+        "start": {
+          "type": "text",
+          "default": "down",
+          "description": "\"down\" or \"sunk\"."
+        }
+      },
+      "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+      },
+      "body": {
+        "box": [
+          6,
+          24
+        ],
+        "height": 1,
+        "walkable": true
+      },
+      "mover": {
+        "docks": {
+          "down": {
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          },
+          "sunk": {
+            "offset": [
+              0,
+              -9,
+              0
+            ]
+          }
+        },
+        "at": "{start}",
+        "speed": "{speed}"
+      }
+    },
+    {
       "id": "sign",
       "name": "Sign",
       "description": "Shows \"{text}\" when the king comes near.",
