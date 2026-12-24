@@ -140,7 +140,7 @@
     "description": "Makes tools.",
     "visual": [
      {
-      "mesh": "mesh:Defense Tower lvl1",
+      "mesh": "mesh:Defense Tower lvl 1",
       "meshScale": 0.9
      }
     ],

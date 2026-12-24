@@ -2278,6 +2278,12 @@ class _Walker:
                 seen.add(cid)
                 if not (_s(ch, "label") or "").strip():
                     self.warn(cp + ".label", "has no label; the popup shows its id")
+                icon, icons = _s(ch, "icon"), self.schema.data.get("resourceIcons") or []
+                if icon and icon.startswith("asset:"):
+                    if icon[6:] not in (_dict(self.pack.get("assets")) or {}):
+                        self.error(cp + ".icon", f'no asset "{icon[6:]}" in this pack\'s "assets"')
+                elif icon and icons and icon not in icons:
+                    self.error(cp + ".icon", f'no icon "{icon}" (built in: {", ".join(icons)}; or "asset:<key>")')
                 for f in ("cost", "pay", "days", "repeat"):
                     if f in ch:
                         self.error(f"{cp}.{f}", f'"{f}" belongs to the level: every choice costs the same (it\'s paid before the popup opens)')

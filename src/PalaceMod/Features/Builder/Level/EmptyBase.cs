@@ -124,8 +124,9 @@ namespace PalaceMod.Builder.Level
 
         private static bool Kept(Transform t, HashSet<Transform> keep)
         {
+            // Added slots bring things beside them (a geyser trap's geysers, a template's look before it's built).
             for (var p = t; p != null; p = p.parent)
-                if (keep.Contains(p)) return true;
+                if (keep.Contains(p) || p.name.StartsWith(LayoutScene.AddedPrefix, StringComparison.Ordinal)) return true;
             return false;
         }
 

@@ -138,9 +138,9 @@
     "name": "Chilled",
     "duration": 2,
     "stacking": "refresh",
-    "stats": {
+    "mods": {
      "moveSpeed": {
-      "mul": 0.6
+      "mult": 0.6
      }
     },
     "visual": {
@@ -355,6 +355,7 @@
        {
         "id": "fire",
         "label": "Fire pit",
+        "icon": "oil",
         "description": "More damage.",
         "show": [
          "fire"
@@ -377,6 +378,7 @@
        {
         "id": "frost",
         "label": "Frost plate",
+        "icon": "frost",
         "description": "Slows them down.",
         "show": [
          "frost"

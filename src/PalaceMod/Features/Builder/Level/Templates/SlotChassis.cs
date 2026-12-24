@@ -172,7 +172,7 @@ namespace PalaceMod.Builder.Level.Templates
                     var pick = l.Choices is { Count: > 0 } ? l.Choices[c] : null;
                     // The popup and the game's translation keys read the choice's name: unique per purchase.
                     var choice = new Choice($"{i + 1}-{pick?.Id ?? "built"}", pick?.Description ?? "");
-                    if (pick?.Icon != null && entry != null) choice.icon = BuilderServices.Assets.GetSprite(entry, pick.Icon);
+                    if (pick != null) choice.icon = Icon(pick.Icon, entry);
                     var look = i > 0 ? (pick?.Visual ?? l.Visual) is { Count: > 0 } v ? SlotLook.Get(v, entry, notes) : null : null;
                     var branch = new BuildSlot.UpgradeBranch
                     {
@@ -190,6 +190,11 @@ namespace PalaceMod.Builder.Level.Templates
                 slot.upgrades.Add(up);
             }
         }
+
+        /// <summary>A choice's icon in the popup: an image of the pack or one of the level resources' built-in icons.</summary>
+        private static Sprite Icon(string icon, PackEntry entry) =>
+            (icon?.StartsWith("asset:") == true ? entry != null ? BuilderServices.Assets.GetSprite(entry, icon) : null : icon != null ? LevelResources.BuiltIn(icon) : null)
+            ?? LevelResources.BuiltIn("star");
 
         private static void Name(BuildSlot slot, SlotTemplateDef t, List<SlotLevelDef> purchases)
         {

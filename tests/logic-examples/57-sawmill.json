@@ -1,0 +1,240 @@
+{
+ "example": 57,
+ "title": "A building that takes a day and pays wood",
+ "doc": "An upgrade in work for a day pays nothing yet; income and prices in gold and a level resource",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex57",
+  "name": "Example 57: A building that takes a day and pays wood",
+  "levels": [
+   {
+    "id": "ex57",
+    "name": "Example 57: A building that takes a day and pays wood",
+    "host": "Nordfels",
+    "base": "flat",
+    "terrain": {
+     "origin": [
+      -60.0,
+      -40.0
+     ],
+     "cell": 2.0,
+     "size": [
+      60,
+      60
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dKxCQAwDANBj5X9K22VzGCMIcVdL75RFQAAAPCvc7uLtPcZN5Wn5bg6AACseQ==",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AYkeDD///yP/7bP/j//3/j///M/6DcoegVAA=="
+     }
+    },
+    "spawnLines": {
+     "add": [
+      {
+       "id": "north",
+       "pos": [
+        -4.0,
+        0.0,
+        66.0
+       ],
+       "rotY": 0.0,
+       "width": 12.0,
+       "ground": true,
+       "large": true,
+       "flying": true
+      }
+     ]
+    },
+    "waveSet": "ex57-nights",
+    "buildSlots": {
+     "add": [
+      {
+       "id": "saw",
+       "template": "ex57-saw",
+       "pos": [
+        8,
+        0,
+        14
+       ],
+       "rotY": 180,
+       "requires": {
+        "slot": "castle",
+        "level": 0
+       }
+      }
+     ]
+    },
+    "logic": {
+     "resources": [
+      {
+       "id": "wood",
+       "name": "Wood",
+       "icon": "wood",
+       "color": "#b0743c",
+       "start": 2
+      }
+     ]
+    }
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "ex57-nights",
+    "name": "nights",
+    "host": "Nordfels",
+    "startingGold": 60,
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "slotTemplates": [
+   {
+    "id": "ex57-saw",
+    "name": "Sawmill",
+    "description": "Saws wood each day.",
+    "visual": [
+     {
+      "mesh": "mesh:Defense Tower lvl 1",
+      "meshScale": 0.9
+     }
+    ],
+    "levels": [
+     {
+      "cost": 3,
+      "income": {
+       "gold": 1,
+       "wood": 2
+      }
+     },
+     {
+      "name": "Bigger saw",
+      "description": "Three more wood each day.",
+      "cost": 2,
+      "pay": {
+       "wood": 2
+      },
+      "days": 1,
+      "hp": 10,
+      "income": {
+       "wood": 3
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "hold ex57-saw"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "hold ex57-saw"
+   },
+   {
+    "expect": "$wood == 0",
+    "within": 6
+   },
+   {
+    "wait": 1
+   },
+   {
+    "cmd": "slot-template"
+   },
+   {
+    "cmd": "agent night 1"
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "isDay",
+    "within": 60
+   },
+   {
+    "wait": 3
+   },
+   {
+    "expect": "$wood == 5",
+    "within": 8
+   },
+   {
+    "cmd": "slot-template"
+   },
+   {
+    "cmd": "agent night 2"
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "isDay",
+    "within": 60
+   },
+   {
+    "wait": 3
+   },
+   {
+    "expect": "$wood == 10",
+    "within": 8
+   }
+  ]
+ }
+}

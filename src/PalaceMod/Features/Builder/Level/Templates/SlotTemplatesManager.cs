@@ -93,6 +93,9 @@ namespace PalaceMod
             {
                 if (string.IsNullOrEmpty(__result) || TemplateSlot.Of(__instance) is not { } t || __instance.Level >= t.Purchases.Count) return;
                 var l = t.Purchases[__instance.Level];
+                // "Build Rubble:" reads as the level's own name when it has one.
+                int head = __result.IndexOf(":\n", StringComparison.Ordinal);
+                if (l.Name is { Length: > 0 } name && head > 0) __result = $"<style=\"Tooltip Header\">{t.Def.Name ?? t.Def.Id}: {name}" + __result.Substring(head + 1);
                 if (l.Gone == true)
                 {
                     int at = __result.IndexOf("<style=\"Tooltip Numerals\">", StringComparison.Ordinal);

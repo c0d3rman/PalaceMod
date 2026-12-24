@@ -104,6 +104,8 @@ namespace PalaceMod.Builder.Model.Logic
                             if (ch == null) { Error(cp, "is empty"); continue; }
                             if (!Ids.IsValid(ch.Id) || !choiceIds.Add(ch.Id)) Error(cp + ".id", "each choice needs its own id (a-z, 0-9, '.', '_', '-')");
                             if (string.IsNullOrWhiteSpace(ch.Label)) Warn(cp + ".label", "has no label; the popup shows its id");
+                            if (ch.Icon?.StartsWith("asset:") == true) { if (pack.Assets?.ContainsKey(ch.Icon.Substring(6)) != true) Error(cp + ".icon", $"no asset \"{ch.Icon.Substring(6)}\" in this pack's \"assets\""); }
+                            else if (ch.Icon != null && ResourceIcons.Find(ch.Icon) == null) Error(cp + ".icon", $"no icon \"{ch.Icon}\" (built in: {string.Join(", ", ResourceIcons.Names)}; or \"asset:<key>\")");
                             foreach (var field in new[] { "cost", "pay", "days", "repeat" })
                                 if (ch.Extra?.ContainsKey(field) == true) Error($"{cp}.{field}", $"\"{field}\" belongs to the level: every choice costs the same (it's paid before the popup opens)");
                             CheckStep(t, ch, cp, owner, names);

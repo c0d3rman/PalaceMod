@@ -220,9 +220,6 @@
     "cmd": "agent night 1"
    },
    {
-    "cmd": "agent kill"
-   },
-   {
     "cmd": "agent endnight"
    },
    {
@@ -241,9 +238,6 @@
    },
    {
     "cmd": "agent night 2"
-   },
-   {
-    "cmd": "agent kill"
    },
    {
     "cmd": "agent endnight"

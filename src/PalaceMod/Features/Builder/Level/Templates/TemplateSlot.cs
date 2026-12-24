@@ -76,6 +76,9 @@ namespace PalaceMod.Builder.Level.Templates
             }
         }
 
+        /// <summary>Dawns purchase i (0-based) keeps the building busy, for the planner; null for other slots.</summary>
+        public static int? DaysOf(BuildSlot slot, int i) => Of(slot) is { } t && i < t.Purchases.Count ? t.Purchases[i].Days ?? 0 : null;
+
         // ---- Looks ---------------------------------------------------------------------------------------------------
 
         public SlotLook Look(int level, IReadOnlyList<int> picks, List<string> notes) => SlotLook.Get(SlotTemplates.Look(Def, level, picks), Pack, notes);
@@ -270,6 +273,8 @@ namespace PalaceMod.Builder.Level.Templates
         public void Dawn()
         {
             partsDawn = true;
+            // The game repairs what's the player's; a building enemies leave alone isn't, but its own rules can break it.
+            if (KnockedOut && !SlotChassis.Hittable(Def)) Hp.Revive();
             if (!working || loading || Slot.Interactor != null && Slot.Interactor.KnockedOutTonight) return;
             if (--daysLeft > 0) return;
             string name = Purchases[done].Name;
