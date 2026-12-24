@@ -51,6 +51,8 @@ namespace PalaceMod
                 "Stages the debug menu marked beaten; they don't grant their Steam achievement until won for real.", null, new SettingTags { Hidden = true }));
             AchievementGuard.Level = plugin.Config.Bind(FeatureSection, "Achievement guard level", false, new ConfigDescription(
                 "The debug menu raised the player level; the map doesn't grant the max-level achievement.", null, new SettingTags { Hidden = true }));
+            AchievementGuard.CraaghelmLevel = plugin.Config.Bind(FeatureSection, "Achievement guard Craaghelm level", false, new ConfigDescription(
+                "The debug menu raised the Craaghelm level; the map doesn't grant its max-level achievement.", null, new SettingTags { Hidden = true }));
             GameplayImpact.Reset += OnImpactReset;
             SceneManager.sceneLoaded += (_, _) =>
             {
@@ -157,9 +159,12 @@ namespace PalaceMod
                 page.Text("Only available during a level.");
                 return;
             }
-            page.Header("Gold");
-            Number(page, "Your gold", () => DebugActions.Gold, DebugActions.SetGold, 0, 9999999,
-                "Your gold. Left/right add or take 10.", step: 10);
+            page.Header(Capitalize(DebugActions.GoldName));
+            Number(page, $"Your {DebugActions.GoldName}", () => DebugActions.Gold, DebugActions.SetGold, 0, 9999999,
+                $"Your {DebugActions.GoldName}. Left/right add or take 10.", step: 10);
+            if (DebugActions.InCraaghelm)
+                Number(page, "Energy cores", () => DebugActions.EnergyCores, DebugActions.SetEnergyCores, 0, 9999,
+                    "Craaghelm's second currency, for power-ups and building boosts.");
 
             int night = DebugActions.CurrentNight, count = DebugActions.NightCount;
             page.Header(DebugActions.IsNight ? $"Night {night} of {count}" : $"Day {night} of {count}");
@@ -361,6 +366,10 @@ namespace PalaceMod
         private void BuildProgressTab(ModPage page)
         {
             page.Text(ProfileNote);
+            if (DlcConfiguration.IsDlcAvailable(IDlcProvider.DlcId.CRAAGHELM))
+                page.Text(DebugActions.InCraaghelm
+                    ? "Everything here is for Craaghelm only; the main game keeps its own level, stages and unlocks."
+                    : "Everything here is for the main game only; Craaghelm keeps its own level, stages and unlocks.");
             page.Header("Level");
             Number(page, "Player level", () => ProgressionActions.Level, ProgressionActions.SetLevel, 1, MaxPlayerLevel,
                 "Your level (XP goes to 0). Each level up to the last reward unlocks the next weapon, perk or mutator.", format: LevelText);
@@ -460,8 +469,30 @@ namespace PalaceMod
         [HarmonyPatch(typeof(AchievementManager), nameof(AchievementManager.UnlockAchievement))]
         private class AchievementManager_UnlockAchievement_Patch
         {
-            private static bool Prefix(AchievementManager.Achievements _achievement) =>
-                _achievement != AchievementManager.Achievements.MAXLEVEL_REACHED || AchievementGuard.AllowMaxLevel();
+            private static bool Prefix(AchievementManager.Achievements _achievement) => _achievement switch
+            {
+                AchievementManager.Achievements.MAXLEVEL_REACHED => AchievementGuard.AllowMaxLevel(craaghelm: false),
+                AchievementManager.Achievements.CRAAGHELM_MAXLEVEL_REACHED => AchievementGuard.AllowMaxLevel(craaghelm: true),
+                _ => true,
+            };
+        }
+
+        [HarmonyPatch(typeof(AchievementManager), nameof(AchievementManager.LevelAllQuestsComplete))]
+        private class AchievementManager_AllQuests_Patch
+        {
+            private static bool Prefix(string _scene) => AchievementGuard.AllowAllQuests(_scene);
+        }
+
+        [HarmonyPatch(typeof(AchievementManager), nameof(AchievementManager.GiveCrownsAchievement))]
+        private class AchievementManager_Crowns_Patch
+        {
+            private static void Prefix(ref int _crownsAchieved) => _crownsAchieved -= AchievementGuard.CheatedCrowns(craaghelm: false);
+        }
+
+        [HarmonyPatch(typeof(AchievementManager), nameof(AchievementManager.GiveDwarvenCrownsAchievement))]
+        private class AchievementManager_DwarvenCrowns_Patch
+        {
+            private static void Prefix(ref int _crownsAchieved) => _crownsAchieved -= AchievementGuard.CheatedCrowns(craaghelm: true);
         }
 
         // ---- Damage block -----------------------------------------------------------------------------------------
@@ -563,7 +594,7 @@ namespace PalaceMod
             DevCommands.Register("dbg.state", "dbg.state              gold, night, speed and cheats", _ =>
             {
                 if (!DebugActions.InLevel) throw new InvalidOperationException("not in a level");
-                return $"gold {DebugActions.Gold}, {(DebugActions.IsNight ? "night" : "day")} {DebugActions.CurrentNight}/{DebugActions.NightCount}, " +
+                return $"gold {DebugActions.Gold}, energy cores {DebugActions.EnergyCores}, {(DebugActions.IsNight ? "night" : "day")} {DebugActions.CurrentNight}/{DebugActions.NightCount}, " +
                        $"speed x{DebugActions.Speed:0.##}, god {DebugActions.GodMode}, invulnerable {DebugActions.InvulnerableKingdom}, " +
                        $"king hp {KingHpText()}, nearest {DebugActions.BuildingName(DebugActions.NearestBuilding())}, loadout " +
                        string.Join(", ", PerkManager.instance.CurrentlyEquipped.Select(e => e.name));
@@ -581,6 +612,8 @@ namespace PalaceMod
                 int n = int.Parse(args[0], CultureInfo.InvariantCulture);
                 return args[0].StartsWith("+") || args[0].StartsWith("-") ? DebugActions.AddGold(n) : DebugActions.SetGold(n);
             });
+            DevCommands.Register("dbg.cores", "dbg.cores <n>          set energy cores (Craaghelm maps)", args =>
+                DebugActions.SetEnergyCores(int.Parse(args.FirstOrDefault() ?? throw new ArgumentException("usage: dbg.cores <n>"), CultureInfo.InvariantCulture)));
             DevCommands.Register("dbg.night", "dbg.night <start|end|n>   start or end the night, or make night n the next one", args =>
             {
                 string arg = args.FirstOrDefault() ?? throw new ArgumentException("usage: dbg.night <start|end|n>");
