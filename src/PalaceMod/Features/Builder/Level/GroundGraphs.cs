@@ -231,6 +231,7 @@ namespace PalaceMod.Builder.Level
         private static void Prepare(List<System.Action> restore, bool flyer)
         {
             var astar = AstarPath.active;
+            HostMeshes.MakeReadable();
             foreach (var helper in Object.FindObjectsOfType<NavmeshBakeHelper>())
             {
                 var t = Traverse.Create(helper);

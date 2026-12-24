@@ -21,7 +21,7 @@ namespace PalaceMod.Builder.Level
 
     internal sealed class TerrainGrid
     {
-        /// <summary>World y floor: below -10 the game respawns the king.</summary>
+        /// <summary>World y floor on most maps: below -10 the game respawns the king. See MinWorld.</summary>
         public const float MinHeight = -8f;
         /// <summary>The ceiling: at least MaxHeight world, and always MaxAbove over the grid's y (the castle's height),
         /// so a high host (Sturmklamm, castle y 31) still has room to build up.</summary>
@@ -71,6 +71,9 @@ namespace PalaceMod.Builder.Level
         public float PaintStep => Cell / PaintRes;
         /// <summary>World ceiling for this grid (see MaxAbove).</summary>
         public float MaxWorld => Math.Max(MaxHeight, Y + MaxAbove);
+        /// <summary>World floor for this grid: MinHeight, or as far under the castle on a map that lies lower than that
+        /// (Craaghelm's caves, castle y -18 on Zentrum).</summary>
+        public float MinWorld => Y < MinHeight ? Y + MinHeight : MinHeight;
         public int CellIndex(int x, int z) => z * W + x;
         public float CornerX(int x) => OriginX + x * Cell;
         public float CornerZ(int z) => OriginZ + z * Cell;
@@ -97,8 +100,8 @@ namespace PalaceMod.Builder.Level
             return Y + Lerp(Lerp(a, b, tx), Lerp(c, d, tx), tz);
         }
 
-        /// <summary>Clamps a relative height so its world height stays in [MinHeight, MaxWorld], to the cm.</summary>
-        public float ClampHeight(float rel) => (float)Math.Round(Clamp(rel, MinHeight - Y, MaxWorld - Y) * 100f) / 100f;
+        /// <summary>Clamps a relative height so its world height stays in [MinWorld, MaxWorld], to the cm.</summary>
+        public float ClampHeight(float rel) => (float)Math.Round(Clamp(rel, MinWorld - Y, MaxWorld - Y) * 100f) / 100f;
 
         /// <summary>The painted material at a world point (the paint sample under it), Ground off the grid.</summary>
         public GroundMaterial MaterialAt(float x, float z)
@@ -156,7 +159,7 @@ namespace PalaceMod.Builder.Level
             // Clip the ray to the grid's box (heights between the floor and the ceiling).
             float t0 = 0f, t1 = 5000f;
             if (!Slab(ox, dx, OriginX, OriginX + SizeX, ref t0, ref t1) || !Slab(oz, dz, OriginZ, OriginZ + SizeZ, ref t0, ref t1) ||
-                !Slab(oy, dy, MinHeight - 1f, MaxWorld + 1f, ref t0, ref t1)) return false;
+                !Slab(oy, dy, MinWorld - 1f, MaxWorld + 1f, ref t0, ref t1)) return false;
             float step = Cell / 4f, prevT = t0;
             if (oy + dy * t0 - SurfaceAt(ox + dx * t0, oz + dz * t0) < 0f) return false;   // starts under the ground
             for (float t = t0 + step; ; t += step)

@@ -184,7 +184,7 @@ namespace PalaceMod.Builder.Level
         /// <summary>The empty base's look: the scenery hidden (and, for a flat field, the ground replaced).</summary>
         private static int ApplyBaseLook(Scene scene, LevelDef level, List<ValidationIssue> issues)
         {
-            int hidden = EmptyBase.HideScenery(scene);
+            int hidden = EmptyBase.HideScenery(scene, level.Base == LevelBases.Flat);
             // A flat field's ground is replaced by GroundLayer.Apply, called after this.
             return hidden;
         }

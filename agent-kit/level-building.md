@@ -485,7 +485,8 @@ cell you move off the host's ground is replaced by the terrain's (the host's gro
 and digging work as well as raising); untouched cells stay the host's own.
 
 - Grid: `origin` [x,z] is the min corner, `cell` metres (default 2), `size` [W,H] cells (each ≤ 400). Corner heights,
-  metres relative to `y` (default: the castle's height). Heights reach from world y -8 (the king respawns below -10)
+  metres relative to `y` (default: the castle's height). Heights reach from world y -8 (the king respawns below -10;
+  8 m under the castle on a Craaghelm map that lies lower than that)
   up to **30 m above `y`** (at least world +30), so a high host like Sturmklamm (castle y 31) can still build up.
   reference.md > "What the host decides" lists each host's headroom. A flat field's edge is a wall. `terrain_init`
   without origin/size covers the map's walkable area.

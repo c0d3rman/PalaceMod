@@ -79,6 +79,14 @@ namespace PalaceMod.Tests
             Throws(() => GroundCodec.Decode(def), "too large");
         }
 
+        public static void LowMapsKeepRoomBelow()
+        {
+            var low = new TerrainGrid(4, 4, 2f, 0f, 0f, -18.4f);
+            Check(low.ClampHeight(0f) == 0f, $"the castle's ground stays at its height, got {low.ClampHeight(0f)}");
+            Check(Math.Abs(low.MinWorld + 26.4f) < 0.01f, $"floor {low.MinWorld}");
+            Check(new TerrainGrid(4, 4, 2f, 0f, 0f, 11f).MinWorld == TerrainGrid.MinHeight, "other maps keep theirs");
+        }
+
         public static void HeightsAreClampedToTheWorldRange()
         {
             var g = Field();

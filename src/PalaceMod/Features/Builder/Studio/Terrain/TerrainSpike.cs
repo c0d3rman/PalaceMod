@@ -34,6 +34,8 @@ namespace PalaceMod.Builder.Level
             {
                 case "clippers":
                 {
+                    foreach (var m in Object.FindObjectsOfType<RecastNavmeshModifier>())
+                        sb.AppendLine($"RecastNavmeshModifier {Path(m.transform)} at {m.transform.position} layer={m.gameObject.layer} enabled={m.enabled} source={m.geometrySource} mode={m.mode} include={m.includeInScan} renderer={m.GetComponent<Renderer>()?.enabled}");
                     // Navmesh cuts and adds (what changes the graphs without a rescan, e.g. a building's footprint).
                     foreach (var c in Resources.FindObjectsOfTypeAll<NavmeshClipper>())
                     {
@@ -91,7 +93,7 @@ namespace PalaceMod.Builder.Level
                     if (pm == null) return "no king";
                     var cc = pm.GetComponent<CharacterController>();
                     int layer = pm.gameObject.layer;
-                    sb.AppendLine($"king layer {layer}:{LayerMask.LayerToName(layer)} cc={cc != null} slope={cc?.slopeLimit} step={cc?.stepOffset} radius={cc?.radius} height={cc?.height}");
+                    sb.AppendLine($"king layer {layer}:{LayerMask.LayerToName(layer)} cc={cc != null} respawnsBelow={Traverse.Create(pm).Field("yFallThroughMapDetection").GetValue()} slope={cc?.slopeLimit} step={cc?.stepOffset} radius={cc?.radius} height={cc?.height}");
                     sb.AppendLine("collides with: " + string.Join(",", Enumerable.Range(0, 32).Where(l => !string.IsNullOrEmpty(LayerMask.LayerToName(l)) && !Physics.GetIgnoreLayerCollision(layer, l)).Select(l => $"{l}:{LayerMask.LayerToName(l)}")));
                     // What the king stands on.
                     if (Physics.Raycast(pm.transform.position + Vector3.up, Vector3.down, out var hit, 20f, ~0, QueryTriggerInteraction.Ignore))
@@ -118,6 +120,14 @@ namespace PalaceMod.Builder.Level
                     int groundLayer = LayerMask.NameToLayer("Ground");
                     var cols = Object.FindObjectsOfType<Collider>().Where(c => c.gameObject.scene == scene && c.gameObject.layer == groundLayer).ToList();
                     sb.AppendLine($"ground-layer colliders: {cols.Count} ({string.Join(", ", cols.GroupBy(c => c.GetType().Name).Select(g => g.Key + "x" + g.Count()))}) e.g. {string.Join(", ", cols.Take(5).Select(c => c.name))}");
+                    break;
+                }
+                case "cleared":
+                {
+                    // What an empty base would hide among the renderers the graphs are made from.
+                    int groundLayer = LayerMask.NameToLayer("Ground");
+                    foreach (var r in EmptyBase.Scenery(scene, out _, false).Where(r => r.gameObject.layer == groundLayer).OrderByDescending(r => r.bounds.size.x * r.bounds.size.z))
+                        sb.AppendLine($"{r.name} mats={string.Join("+", r.sharedMaterials.Select(m => m?.name))} size={r.bounds.size:0} y={r.bounds.min.y:0.0}..{r.bounds.max.y:0.0} on={r.gameObject.activeInHierarchy} collider={r.GetComponent<Collider>()?.GetType().Name}");
                     break;
                 }
                 case "mats":
@@ -261,7 +271,7 @@ namespace PalaceMod.Builder.Level
                     break;
                 }
                 default:
-                    return "usage: builder-terrain spike graphs|clippers|helper|king|ground|mats|paints|water|update|scan";
+                    return "usage: builder-terrain spike graphs|clippers|helper|king|ground|cleared|mats|paints|water|update|scan";
             }
             return sb.ToString();
         }
