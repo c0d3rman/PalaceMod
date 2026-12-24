@@ -130,6 +130,18 @@ namespace PalaceMod.Tests
             return e;
         }
 
+        /// <summary>[1, 3] is a position unless the variable says it's a list.</summary>
+        public static void ADeclaredListOfTwoNumbersIsAList()
+        {
+            var w = NewWorld("""{ "vars": { "nights": { "type": "list", "value": [1, 3] }, "three": { "type": "list", "value": [4, 5, 6] }, "spots": { "type": "list", "value": [[1, 3], [2, 4]] }, "bare": [1, 3], "at": { "type": "position", "value": [1, 3] } } }""");
+            Assert.Equal(0, w.CompileErrors.Count, string.Join("; ", w.CompileErrors));
+            Assert.Equal("true", Values.Format(w.Evaluate("$nights.has(1) and $nights.has(3) and not $nights.has(0)")), "a declared list");
+            Assert.Equal("true", Values.Format(w.Evaluate("$three.has(5)")), "three numbers");
+            Assert.Equal("3", Values.Format(w.Evaluate("$spots.at(0).z")), "positions inside a list");
+            Assert.Equal("3", Values.Format(w.Evaluate("$bare.z")), "a bare pair");
+            Assert.Equal("3", Values.Format(w.Evaluate("$at.z")), "a declared position");
+        }
+
         public static void SelectorsOptInToDisabledDeadAndUnbuilt()
         {
             var w = NewWorld("{}");

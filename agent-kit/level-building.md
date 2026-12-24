@@ -1249,9 +1249,8 @@ Write one per mechanic you want to keep working, next to your ops, and re-run it
   savestates keep the new spot. Moving it onto units pushes them out; keep it on open, walkable ground.
 - No new scenes, fog or arbitrary code (light: 12.7a). Pending `wait`s and Builder projectiles in flight aren't kept by
   savestates; keep state that matters in variables.
-- No world queries beyond entities: expressions can't ask for the ground height at a point (`vec(x, z).y` is 0, not
-  the ground), whether a point is walkable, the terrain material under it, or how lit it is. Track such state yourself
-  (areas, labels, variables).
+- `vec(x, z).y` is 0, not the ground's height. Ask for the world at a point with `groundY(p)`, `walkable(p, who)`,
+  `ground(p)` (the material), `waterDepth(p)`, `lightAt(p)`, `sight(a, b)` and `raycast(a, b)`.
 - Game coins on the ground aren't entities (`count('coin')` doesn't see `dropCoins` or kill drops; `game status`
   `coinsPending` does). A pickup entity is a coin you can see and count.
 - Ranges the checker enforces: a status `duration` 0.05 to 36000 s (leave it out for a permanent status, 12.8), `every`
