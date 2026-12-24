@@ -70,6 +70,8 @@ namespace PalaceMod.Builder.Model.Logic
         public JArray Entries;
         public bool StartsOn = true;
         public string[] Poses = [], Docks = [], Phases = [];
+        /// <summary>Phases with an `until`: they end by themselves, so they show only on the night they start.</summary>
+        public string[] ShortPhases = [];
         /// <summary>The pose or dock it starts at (null: where it was placed, which is none of them).</summary>
         public string StartAt;
 
@@ -176,7 +178,10 @@ namespace PalaceMod.Builder.Model.Logic
                 Docks = docks?.Properties().Select(p => p.Name).ToArray() ?? [],
                 Phases = (def["phases"] as JArray)?.OfType<JObject>().Select(p => (string)p["id"]).Where(x => x != null).ToArray() ?? [],
             };
-            if (o.Docks.Length > 0) o.StartAt = (string)mover["at"] ?? o.Docks[0];
+            o.ShortPhases = (def["phases"] as JArray)?.OfType<JObject>().Where(p => p["until"] is JObject { HasValues: true }).Select(p => (string)p["id"]).Where(x => x != null).ToArray() ?? [];
+            if (o.Docks.Length > 0)
+                o.StartAt = mover["at"]?.Type == JTokenType.String && Array.IndexOf(o.Docks, (string)mover["at"]) >= 0 ? (string)mover["at"]
+                    : docks.Properties().FirstOrDefault(p => p.Value is JObject v && IsPlacement(v, own))?.Name ?? o.Docks[0];
             else if (o.Poses.Length > 0)
             {
                 o.StartAt = poses.Properties().LastOrDefault(p => p.Value is JObject v && IsPlacement(v, own))?.Name;
@@ -219,6 +224,7 @@ namespace PalaceMod.Builder.Model.Logic
             for (int n = 1; n <= Math.Max(1, nights); n++)
             {
                 now = now.Copy(n);
+                if (Array.IndexOf(o.ShortPhases, now.Phase) >= 0) now.Phase = null;
                 foreach (int i in At(o.Entries, n))
                 {
                     var e = (JObject)o.Entries[i];
@@ -244,7 +250,7 @@ namespace PalaceMod.Builder.Model.Logic
                 case ScheduleEffect.Toggle: s.On = !s.On; break;
                 case ScheduleEffect.Destroy: s.On = false; s.Gone = true; break;
                 case ScheduleEffect.Place: s.At = name; break;
-                case ScheduleEffect.Phase: s.Phase = name; break;
+                case ScheduleEffect.Phase: if (s.On) s.Phase = name; break;   // one that's off doesn't hear it
                 default: s.Signals.Add(name); break;
             }
         }

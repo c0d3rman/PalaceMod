@@ -264,6 +264,7 @@ namespace PalaceMod
             public BuildSlot Root;
             public string Name;
             public int Cost, Cores;   // paid: one or the other
+            public List<Builder.Logic.Bodies.BuilderInteractor.PayItem> Resources = [];   // paid too, on custom levels
             public int LevelBefore, LevelAfter;
             public Choice Choice;
             public string Label;
@@ -412,6 +413,7 @@ namespace PalaceMod
         /// <summary>The other end of a Craaghelm tunnel, which is built along with this one, or null.</summary>
         private static BuildSlot TunnelEnd(BuildSlot slot)
         {
+            if (Builder.Level.Templates.TemplateSlot.Of(slot) is { } template) return template.Partner != null ? template.Partner.Slot : null;
             var tunnel = slot.GetComponentsInChildren<Tunnel>(true).FirstOrDefault(t => tunnelSlot.GetValue(t) as BuildSlot == slot || t.gameObject == slot.gameObject);
             return tunnel != null && tunnelPair.GetValue(tunnel) is Tunnel pair && pair != null
                 ? tunnelSlot.GetValue(pair) as BuildSlot ?? pair.GetComponent<BuildSlot>() : null;
@@ -601,6 +603,7 @@ namespace PalaceMod
             if (action.Slots[0].Hp != null && action.LevelBefore > 0 && action.Slots[0].HpValue <= 0f)
                 MarkUnrevertible(action, "it was knocked out");
             CheckNewObjects(action, action.NewObjects);
+            if (Builder.Level.Templates.TemplateSlot.UndoBlocker(root) is { } blocker) MarkUnrevertible(action, blocker);
 
             action.SettleFrame = Time.frameCount + SettleFrames;
             stack.Add(action);
@@ -793,9 +796,28 @@ namespace PalaceMod
         }
 
         /// <summary>" (+5 gold)", " (+2 energy cores)" or nothing.</summary>
-        private static string Refunded(UndoAction a) => a.Cores > 0 ? $" (+{a.Cores} energy core{(a.Cores == 1 ? "" : "s")})" : a.Cost > 0 ? $" (+{a.Cost} {Currency.Name})" : "";
+        private static string Refunded(UndoAction a)
+        {
+            var parts = a.Resources.Select(p => $"+{p.Amount:0.##} {p.Rich}").ToList();
+            if (a.Cost > 0) parts.Insert(0, $"+{a.Cost} {Currency.Name}");
+            if (a.Cores > 0) parts.Insert(0, $"+{a.Cores} energy core{(a.Cores == 1 ? "" : "s")}");
+            return parts.Count > 0 ? $" ({string.Join(", ", parts)})" : "";
+        }
 
-        private static string Amount(UndoAction a) => a.Cores > 0 ? $"{a.Cores} cores" : a.Cost.ToString();
+        private static string Amount(UndoAction a) => string.Join(" + ", a.Resources.Select(p => $"{p.Amount:0.##} {p.Label}")
+            .Prepend(a.Cores > 0 ? $"{a.Cores} cores" : a.Cost > 0 || a.Resources.Count == 0 ? a.Cost.ToString() : null).Where(x => x != null));
+
+        /// <summary>SlotPayManager took these for <paramref name="slot"/>'s build or upgrade: undoing it gives them back.
+        /// The purchase may still be waiting for its postfix, or already be recorded.</summary>
+        internal static void NotePaid(BuildSlot slot, List<Builder.Logic.Bodies.BuilderInteractor.PayItem> pays)
+        {
+            var root = RootOf(slot);
+            var action = pending is { } p && p.Root == root ? p : window?.Action is { } w && w.Root == root ? w : stack.LastOrDefault(a => a.Root == root && a.LevelAfter == root.Level);
+            if (action != null) action.Resources = pays;
+        }
+
+        /// <summary>The building's name as the game shows it.</summary>
+        internal static string NameOf(BuildSlot slot) => BuildingName(slot);
 
         private static bool Alive(UndoAction a)
         {
@@ -834,6 +856,7 @@ namespace PalaceMod
                 coreBalance(player) += action.Cores;
                 player.onEnergyCoreBalanceGain?.Invoke(action.Cores);
             }
+            Builder.Logic.Bodies.BuilderInteractor.Refund(action.Resources);
         }
 
         private static void DropBuilds() => stack.RemoveAll(a => !a.IsCustom);
@@ -843,13 +866,14 @@ namespace PalaceMod
         /// <paramref name="cost"/>); <paramref name="alive"/> says whether there is still something to undo (a teleporter
         /// picked up since was already refunded); <paramref name="unrevertible"/> says why it can't be undone, which also keeps
         /// what came before it from being undone. Does nothing while Undo upgrade is off or outside the day.</summary>
-        public static void RecordCustom(string label, string name, int cost, Vector3 at, Func<bool> alive, Action undo, int cores = 0, string unrevertible = null)
+        internal static void RecordCustom(string label, string name, int cost, Vector3 at, Func<bool> alive, Action undo, int cores = 0, string unrevertible = null,
+            List<Builder.Logic.Bodies.BuilderInteractor.PayItem> resources = null)
         {
             if (!Recording || undo == null) return;
             if (unrevertible != null) DropBuilds();
             stack.Add(new UndoAction
             {
-                Label = label, Name = name, Cost = Math.Max(0, cost), Cores = Math.Max(0, cores), Unrevertible = unrevertible, At = at, CustomAlive = alive, CustomUndo = undo,
+                Label = label, Name = name, Cost = Math.Max(0, cost), Cores = Math.Max(0, cores), Resources = resources ?? [], Unrevertible = unrevertible, At = at, CustomAlive = alive, CustomUndo = undo,
                 Committed = true, Settled = true,
             });
         }
@@ -1320,7 +1344,7 @@ namespace PalaceMod
             });
             DevCommands.Register("undo-status", "undo-status            list today's undoable actions, newest last", _ =>
                 stack.Count == 0 ? "nothing to undo" : string.Join("\n", stack.Select(a =>
-                    $"{a.Label}: +{Amount(a)}{(a.Cores > 0 ? "" : " gold")}, {a.Changes.Count} fields, {a.NewObjects.Count} new objects, {a.Recreate.Count} to recreate" +
+                    $"{a.Label}: +{Amount(a)}{(a.Cores > 0 || a.Resources.Count > 0 ? "" : " gold")}, {a.Changes.Count} fields, {a.NewObjects.Count} new objects, {a.Recreate.Count} to recreate" +
                     (a.Unrevertible != null ? $" [not undoable: {a.Unrevertible}]" : a.Settled ? "" : " [settling]"))));
             DevCommands.Register("buy", "buy [name] [branch]    pay for and build/upgrade the nearest slot matching name (no name: list slots)", Buy);
             DevCommands.Register("slot", "slot <name>            level, branches, gold income, hp, units and cost of the nearest matching building", args =>
@@ -1412,7 +1436,7 @@ namespace PalaceMod
         {
             var player = PlayerInteraction.instance ?? throw new InvalidOperationException("not in a level");
             return Slots()
-                .Where(s => s.buildingName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 && (!buyable || s.CanBeUpgraded || boost && (s.IsBoostAvailable || CanPowerUp(s))))
+                .Where(s => s.buildingName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 && (!buyable || s.CanBeUpgraded || boost && (s.IsBoostAvailable || CanPowerUp(s) || s.Interactor != null && s.Interactor.CanBeInteractedWith)))
                 .OrderBy(s => Vector3.Distance(s.transform.position, player.transform.position))
                 .FirstOrDefault() ?? throw new InvalidOperationException($"no {(buyable ? "upgradable " : "")}building matching '{name}'");
         }
@@ -1442,7 +1466,7 @@ namespace PalaceMod
             int level = interactor.targetBuilding.Level;
             bool boosted = interactor.targetBuilding.isBoosted;
             bool powering = CanPowerUp(interactor.targetBuilding);
-            while (Time.time < end && interactor.targetBuilding.Level == level && powering == CanPowerUp(interactor.targetBuilding) && interactor.targetBuilding.isBoosted == boosted && !interactor.IsWaitingForChoice)
+            while (Time.time < end && interactor.targetBuilding.Level == level && powering == CanPowerUp(interactor.targetBuilding) && interactor.targetBuilding.isBoosted == boosted && interactor.CanBeInteractedWith && !interactor.IsWaitingForChoice)
             {
                 interactor.InteractionHold(player);
                 yield return null;

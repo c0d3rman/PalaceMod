@@ -83,6 +83,7 @@ namespace PalaceMod.Builder.Model.Logic
             Each(root["units"], (o, p) => ctx.Owner(o, "units" + p, true));
             Each(root["entities"], (o, p) => ctx.Owner(o, "entities" + p, true));
             Each(root["statuses"], (o, p) => ctx.Owner(o, "statuses" + p, false));
+            Each(root["slotTemplates"], (o, p) => ctx.Owner(o, "slotTemplates" + p, false));
             Each(root["levels"], (lv, lp) =>
             {
                 if (lv["logic"] is not JObject logic) return;

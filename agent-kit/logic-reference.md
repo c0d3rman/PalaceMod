@@ -94,6 +94,7 @@ Names an expression can use for entities in a rule.
 | `attack` | `attack` | target (target = other) |  | It attacks (any attack, vanilla ones included). |
 | `hit` |  | victim (victim = other) | number: the damage dealt | Its attack, projectile or damage action damaged something. event.types / event.weapon as for damaged. Fields: event.types, event.weapon. |
 | `kill` |  | victim (victim = other) |  | Something it damaged died from that damage. event.types / event.weapon as for damaged. Fields: event.types, event.weapon. |
+| `phase` (unit) | `name` |  | number: hpPct | One of its phases (a unit's `phases`) starts, or the last one ends. event.name is the phase's id, 'none' when it's back to its normal self. Fields: event.name. |
 | `targetChanged` |  | target (target = other) |  | Its attack or move target changes. |
 
 ### Time
@@ -126,6 +127,9 @@ Names an expression can use for entities in a rule.
 | Event | Params | other | event.value | Fires when |
 |---|---|---|---|---|
 | `arrive` |  |  | number: the point index | (movers, path followers, moveTo) It reached a point. |
+| `land` |  |  | number: how far it leapt (m) | It came down from a leap (the leap action). Not if it died in the air. |
+| `depart` | `name` |  |  | (movers with docks) It leaves a dock. event.name is the dock it leaves. Fields: event.name. |
+| `dock` | `name` |  |  | (movers with docks) It has arrived at a dock: units path over it again. event.name is the dock. Fields: event.name. |
 | `bump` (unit) |  | obstacle (obstacle = other) | number: the push distance left (metres) | A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped. |
 | `end` |  |  |  | (movers, path followers) It reached the end of its path (before then: destroy acts). |
 
@@ -341,6 +345,16 @@ Each action is `{"do": "<name>", ...params}`. `target` (where listed) is a selec
 
 - `target` (entities; default "self"): Who it acts on: a selector (one entity or a set; each member in turn, with `it` bound). Default self.
 - `at` (position; required): Where.
+
+**`leap`**: A unit or the king jumps in an arc to a point, over walls, water and buildings, then goes back to its path or orders. In the air it doesn't attack and isn't pushed, but it can be hit. It lands on the nearest free ground to `to`; fires land there (not if it died in the air).
+
+- `target` (entities; default "self"): Who it acts on: a selector (one entity or a set; each member in turn, with `it` bound). Default self.
+- `to` (position; required): Where it comes down (the nearest free walkable ground to it).
+- `height` (number; default 6; 0..): How high the arc rises, m.
+- `seconds` (number; default 1.2; 0.1..): Time in the air.
+- `then` (actions): Run when it lands.
+
+  `{ "do": "leap", "to": "nearest('foe and building', 40)", "then": [ { "do": "damage", "target": "all('foe', 4)", "amount": 20 } ] }`
 
 **`push`**: A one-off shove (the game's knockback), on units (flyers included).
 
@@ -653,6 +667,17 @@ Each action is `{"do": "<name>", ...params}`. `target` (where listed) is a selec
 - `strength` (number; default 1): How hard.
 - `seconds` (number; default 0.5): How long.
 
+**`camera`**: Moves the camera to a point or an entity (followed while it lives), holds, and returns. The player can skip it with the interact or back key, which also drops the cues waiting behind it. Cues queue and go straight from one to the next.
+
+- `at` (position): What to show: a position or an entity (default self).
+- `zoom` (number; default 1.4; 0.25..5): How close: 1 = the normal view, 2 = twice as close, 0.5 = twice as far.
+- `seconds` (number; default 3; 0..60): How long it holds there, in game time.
+- `in` (number; default 0.6; 0..10): Seconds to move there (0 = a cut).
+- `out` (number; default 0.6; 0..10): Seconds to return.
+- `freeze` (bool; default true): Keep the king still and unhurt until the camera is back (the rest goes on).
+
+  `{ "do": "camera", "at": "@gate", "zoom": 1.6, "seconds": 2 }`
+
 **`marker`**: A screen-edge marker like the game's wave markers.
 
 - `on` (entity; required): What it points at.
@@ -760,6 +785,7 @@ Selector functions anchor at `self`; call them as methods (`castle.count('enemy'
 | entity | `.hpPct` | number | hp / maxHp, 0..1. |
 | entity | `.alive` | bool | Not dead (a knocked-out building is not alive). |
 | entity | `.enabled` | bool | Switched on (not switched off by disable or its schedule). |
+| entity | `.phase` | text | The boss phase it is in (a unit's `phases`), 'none' outside them. |
 | entity | `.elite` | bool | An elite enemy (the game's elite flag). |
 | entity | `.pos` | position | Its position. |
 | entity | `.x` | number | Its x. |
@@ -784,6 +810,7 @@ Selector functions anchor at `self`; call them as methods (`castle.count('enemy'
 | entity | `.light` | number | How lit it is, 0..1: daylight plus the lights that reach it (lightAt(its position)). |
 | entity | `.lit` | bool | Whether it stands in the light (light >= 0.5): day, or near a light at night or in an eclipse. |
 | entity | `.weapon` | text | Its current weapon's id ("vanilla:<weapon>"; the king's is his equipped weapon's auto attack), "none" when disarmed by setWeapon, or none. |
+| entity | `.dock` | text | A docked mover's dock: its name while it is there, none while it glides (or for anything without docks). |
 | entity | `.moveSpeed` | number | Movement speed, m/s. (with modifiers) |
 | entity | `.attackCooldown` | number | Seconds between attacks. (with modifiers) |
 | entity | `.attackRange` | number | Attack range, m. (with modifiers) |
@@ -818,15 +845,20 @@ Selector functions anchor at `self`; call them as methods (`castle.count('enemy'
 
 What each JSON block accepts (a field not listed draws an "unknown field" warning). `key[]` is a list of that block, `key{}` a map of them.
 
-- **pack**: `format`, `version`, `id`, `name`, `author`, `description`, `gameVersion`, `requires`, `assets`, `units`, `waveSets`, `levels`, `entities`, `statuses`, `presets` (blocks: `units[]` → unit, `entities[]` → entity, `statuses[]` → status, `presets[]` → preset, `levels[]` → level)
-- **unit**: `id`, `side`, `base`, `name`, `description`, `visuals`, `stats`, `weapon`, `tags`, `labels`, `vars`, `targeting`, `movement`, `attacks`, `statuses`, `interact`, `parts`, `counterpart`, `light`, `rules`, `rings` (blocks: `movement` → movement, `attacks[]` → attack, `interact` → interact, `parts[]` → part, `light` → light)
+- **pack**: `format`, `version`, `id`, `name`, `author`, `description`, `gameVersion`, `requires`, `assets`, `units`, `waveSets`, `levels`, `entities`, `statuses`, `presets`, `slotTemplates` (blocks: `units[]` → unit, `entities[]` → entity, `statuses[]` → status, `presets[]` → preset, `levels[]` → level, `slotTemplates[]` → slotTemplate)
+- **unit**: `id`, `side`, `base`, `name`, `description`, `visuals`, `stats`, `weapon`, `tags`, `labels`, `vars`, `targeting`, `movement`, `attacks`, `statuses`, `interact`, `parts`, `drops`, `phases`, `bossBar`, `counterpart`, `light`, `rules`, `rings` (blocks: `movement` → movement, `attacks[]` → attack, `interact` → interact, `parts[]` → part, `light` → light, `drops[]` → drop, `phases[]` → phase, `bossBar` → bossBar)
+- **phase**: `id`, `name`, `below`, `repeat`, `statuses`, `attacks`, `movement`, `visual`, `until`, `next`, `do`, `exit` (blocks: `attacks[]` → attack, `movement` → movement, `visual` → statusVisual, `until` → phaseUntil)
+- **phaseUntil**: `seconds`, `hp`, `signal`
+- **bossBar**: `name`
+- **drop**: `resource`, `amount`, `chance`
 - **level**: `id`, `name`, `description`, `host`, `waveSet`, `base`, `buildSlots`, `spawnLines`, `props`, `terrain`, `colors`, `groups`, `logic` (blocks: `logic` → logic)
 - **entity**: `id`, `kind`, `name`, `description`, `visual`, `body`, `team`, `countsAsEnemy`, `labels`, `vars`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `schedule`, `rules` (blocks: `visual` → visual, `body` → body, `projectile` → projectile, `mover` → mover, `area` → area, `pickup` → pickup, `interact` → interact, `attacks[]` → attack, `movement` → movement, `parts[]` → part, `light` → light, `schedule[]` → schedule)
 - **place**: `id`, `entity`, `preset`, `with`, `pos`, `rotY`, `scale`, `active`, `points`, `kind`, `name`, `description`, `visual`, `body`, `team`, `countsAsEnemy`, `labels`, `vars`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `schedule`, `rules`, `_preset` (blocks: `visual` → visual, `body` → body, `projectile` → projectile, `mover` → mover, `area` → area, `pickup` → pickup, `interact` → interact, `attacks[]` → attack, `movement` → movement, `parts[]` → part, `light` → light, `schedule[]` → schedule)
 - **visual**: `icon`, `tint`, `colors`, `scale`, `mesh`, `meshScale`, `meshRotY`, `meshRotX`, `meshRotZ`, `meshOffset`, `meshLook`, `motion`, `texture`, `sounds`
 - **body**: `radius`, `height`, `box`, `solid`, `walkable`, `hittable`, `hp`, `flying`, `tags`
 - **projectile**: `speed`, `accel`, `homing`, `arc`, `gravity`, `spin`, `face`, `hits`, `hitRadius`, `pierce`, `onGround`, `range`, `impactFx`, `warn`
-- **mover**: `path`, `mode`, `speed`, `wait`, `spin`, `swing`, `running`, `pose`, `poses`, `turnSpeed` (blocks: `swing` → swing, `pose{}` → pose, `poses{}` → pose)
+- **mover**: `path`, `mode`, `speed`, `wait`, `spin`, `swing`, `running`, `pose`, `poses`, `turnSpeed`, `docks`, `at`, `riders`, `barriers` (blocks: `swing` → swing, `pose{}` → pose, `poses{}` → pose, `docks{}` → dock)
+- **dock**: `offset`, `pos`, `rotY`
 - **swing**: `angle`, `speed`
 - **pose**: `offset`, `pos`, `rotY`, `scale`
 - **area**: `shape`, `watch`, `show`, `color`, `tick`, `surface` (blocks: `shape` → shape)
@@ -840,6 +872,12 @@ What each JSON block accepts (a field not listed draws an "unknown field" warnin
 - **interact**: `prompt`, `cost`, `when`, `radius`, `repeat`, `pay`, `choices`, `offer` (blocks: `choices[]` → choice, `pay[]` → pay)
 - **choice**: `id`, `label`, `description`, `cost`, `pay`, `icon`, `if` (blocks: `pay[]` → pay)
 - **pay**: `var`, `amount`, `label`, `level`
+- **slotTemplate**: `id`, `name`, `description`, `visual`, `empty`, `body`, `hp`, `levels`, `parts`, `pair`, `vars`, `labels`, `rules` (blocks: `empty` → slotEmpty, `body` → slotBody, `levels[]` → slotLevel, `parts[]` → part, `pair` → slotPair)
+- **slotEmpty**: `visual`, `solid`
+- **slotBody**: `box`, `height`, `solid`, `hittable`, `tags`
+- **slotLevel**: `name`, `cost`, `pay`, `days`, `repeat`, `choices`, `description`, `income`, `hp`, `visual`, `show`, `hide`, `do`, `undo`, `gone` (blocks: `choices[]` → slotChoice)
+- **slotChoice**: `id`, `label`, `icon`, `description`, `income`, `hp`, `visual`, `show`, `hide`, `do`, `undo`, `gone`
+- **slotPair**: `offset`, `rotY`, `travel`, `radius`
 - **part**: `entity`, `offset`, `rotY`, `team`, `name`, `follow`, `onParentDeath`, `damageToParent`, `damageToGroup`, `damageKept`
 - **attack**: `id`, `replace`, `cooldown`, `jitter`, `range`, `minRange`, `when`, `targeting`, `launch`, `weapon`, `do` (blocks: `launch` → launch)
 - **launch**: `entity`, `from`
@@ -852,8 +890,10 @@ What each JSON block accepts (a field not listed draws an "unknown field" warnin
 - **statusVisual**: `tint`, `fx`, `glow`, `marker`
 - **preset**: `id`, `name`, `description`, `category`, `kind`, `params`, `vars`, `labels`, `rules`, `visual`, `body`, `team`, `countsAsEnemy`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `schedule` (blocks: `params{}` → presetParam)
 - **presetParam**: `type`, `default`, `min`, `max`, `options`, `description`
-- **logic**: `seed`, `vars`, `rules`, `places`, `attach`, `hud`, `kingActions`, `caps`, `game` (blocks: `places[]` → place, `attach{}` → attach, `hud[]` → hud, `kingActions[]` → kingAction, `caps` → caps, `game` → game)
-- **attach**: `name`, `labels`, `vars`, `statuses`, `targeting`, `rules`, `schedule`, `light`, `interact`, `pay` (blocks: `light` → light, `interact` → interact, `pay[]` → pay, `schedule[]` → schedule)
+- **logic**: `seed`, `vars`, `resources`, `rules`, `places`, `attach`, `hud`, `kingActions`, `caps`, `game` (blocks: `places[]` → place, `attach{}` → attach, `hud[]` → hud, `kingActions[]` → kingAction, `caps` → caps, `game` → game, `resources[]` → resource)
+- **resource**: `id`, `name`, `plural`, `icon`, `color`, `start`, `cap`
+- **boost**: `id`, `label`, `description`, `cost`, `pay`, `for`, `status`, `icon`
+- **attach**: `name`, `labels`, `vars`, `statuses`, `targeting`, `rules`, `schedule`, `light`, `interact`, `pay`, `boosts` (blocks: `light` → light, `interact` → interact, `pay[]` → pay, `boosts[]` → boost, `schedule[]` → schedule)
 - **schedule**: `afterNight`, `beforeNight`, `every`, `from`, `until`, `do`, `if`
 - **hud**: `id`, `text`, `icon`, `visible`
 - **kingAction**: `id`, `name`, `icon`, `when`, `cooldown`, `uses` (blocks: `uses` → uses)
@@ -1053,6 +1093,16 @@ Use one in a rules list as `{"preset": "<id>", "with": {params}}`, or place a lo
 - `speed` (number; default 2): m/s.
 - `mode` (enum; default "pingpong"): How it travels.
 - `wait` (number; default 1): Seconds paused at each point.
+
+**`ferry`** (Logic, places a prop): A deck that glides between docks at {speed} m/s, carrying who stands on it. Signal a dock's name (west, middle, east) to send it there. Drag its docks on the map.
+
+- `speed` (number; default 5): m/s.
+- `start` (text; default "west"): The dock it starts at.
+
+**`drawbridge`** (Logic, places a prop): A bridge that sinks out of the way. Signals "down" (across) and "sunk" (away); units detour while it's gone.
+
+- `speed` (number; default 5): m/s.
+- `start` (text; default "down"): "down" or "sunk".
 
 **`sign`** (Logic, places a prop): Shows "{text}" when the king comes near.
 

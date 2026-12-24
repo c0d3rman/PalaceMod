@@ -41,15 +41,6 @@ namespace PalaceMod.Builder.Model
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 
-    /// <summary>The maps whose colour schemes a level or prop can take ("colors").</summary>
-    public static class LevelColors
-    {
-        public static readonly string[] Maps = ["Neuland", "Nordfels", "Durststein", "Frostsee", "Uferwind", "Sturmklamm", "Wildbach", "Moorweg", "Freifort", "Totend"];
-
-        /// <summary>A display name from Maps, or a scene name such as "Neuland(Tutorial)".</summary>
-        public static bool IsMap(string map) => map != null && System.Array.IndexOf(Maps, map.Split('(')[0]) >= 0;
-    }
-
     /// <summary>A named set of a level's objects the Studio selects together. Members are Studio item keys
     /// ("slot:&lt;name&gt;", "add:&lt;id&gt;", "prop:&lt;id&gt;", "line:&lt;name&gt;").</summary>
     public sealed class GroupDef
@@ -95,7 +86,15 @@ namespace PalaceMod.Builder.Model
     public sealed class UpgradeEdit
     {
         [JsonProperty("cost")] public int? Cost { get; set; }
+        /// <summary>Resources paid with the gold for this level: resource id → amount.</summary>
+        [JsonProperty("pay")] public Dictionary<string, int> Pay { get; set; }
+        /// <summary>What this level adds to the resources the building pays each dawn (a change, like the game's gold
+        /// income per level): resource id → amount.</summary>
+        [JsonProperty("income")] public Dictionary<string, int> Income { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
+
+        /// <summary>Nothing set, so the entry can go.</summary>
+        [JsonIgnore] public bool IsEmpty => Cost == null && (Pay?.Count ?? 0) == 0 && (Income?.Count ?? 0) == 0 && (Extra?.Count ?? 0) == 0;
     }
 
     public sealed class BuildSlotAdd
@@ -104,6 +103,10 @@ namespace PalaceMod.Builder.Model
         [JsonProperty("id")] public string Id { get; set; }
         /// <summary>"scene:&lt;BuildSlot name on host&gt;" to clone.</summary>
         [JsonProperty("base")] public string Base { get; set; }
+        /// <summary>A slot template's id (pack "slotTemplates"), instead of a base.</summary>
+        [JsonProperty("template")] public string Template { get; set; }
+        /// <summary>The other half's id, for a template that comes in pairs (one of the two names the other).</summary>
+        [JsonProperty("pair")] public string Pair { get; set; }
         [JsonProperty("pos")] public float[] Pos { get; set; }
         [JsonProperty("rotY")] public float RotY { get; set; }
         /// <summary>What unlocks the slot; null keeps the host's (or, for an added slot, its base's).</summary>

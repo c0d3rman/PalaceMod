@@ -27,7 +27,10 @@ namespace PalaceMod.Builder.Studio.Logic
             Studio.AddTool(new WireTool(wireKey));
             Studio.AddOverlay(WireOverlay.Instance);
             Studio.AddOverlay(PlaceHandles.Instance);
+            Studio.AddOverlay(DockTools.Instance);
             Studio.AddPointerHandler(PlaceHandles.HandlePointer);
+            Studio.AddPointerHandler(DockTools.HandlePointer);
+            Studio.AddCancelHandler(DockTools.Cancel);
             Studio.AddCancelHandler(PlaceHandles.Cancel);
             Studio.AddItemSource(PlaceItems.Instance);
             Studio.AddPanel(LogicStudio.Tab, StudioMode.Edit, () => true, page => BehaviourPanel.Build(page, LogicStudio.SelectedOwner()));
@@ -49,8 +52,9 @@ namespace PalaceMod.Builder.Studio.Logic
             LogicEvents.Traced += LogicPlay.OnTraced;
             EnemyDock.AddTab("behaviour", "Behaviour", "abilities", LogicStudio.EnemyBehaviour);
             EnemyDock.AddTab("moves", "Moves", null, EnemyMoves.Build);
+            EnemyDock.AddTab("phases", "Phases", null, PhasePanel.Build);
             RuleText.TemplateName = LogicStudio.TemplateName;
-            DevCommands.Register("builder-logic", "builder-logic state | owner <key|level> | rules | open <i> | new <event> | act <action> | press <text> | set <path> <json> | place <object> [x z] | wire <from> <event> <to> <input> | unwire <from> <signal> | json | check <expr> | tab | close   drive the Studio's behaviour editor", LogicDev.Run);
+            DevCommands.Register("builder-logic", "builder-logic state | owner <key|level> | rules | open <i> | new <event> | act <action> | press <text> | set <path> <json> | place <object> [x z] | wire <from> <event> <to> <input> | unwire <from> <signal> | json | check <expr> | phase [add [below] | move <below> | select <i> | do | exit] | tab | close   drive the Studio's behaviour editor", LogicDev.Run);
         }
 
         // After every Awake, so the sandbox panel stays the first play tab.

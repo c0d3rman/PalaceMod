@@ -1,3 +1,4 @@
+using PalaceMod.Builder.Logic.Bodies;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -51,6 +52,8 @@ namespace PalaceMod.Builder.Studio.Play
                 if (v < SandboxActions.Floor) SandboxActions.InfiniteGold = false;
                 Run(() => DebugActions.SetGold(v));
             }, 0, 99999, 10);
+            foreach (var r in PalaceMod.Builder.Logic.LogicWorld.Current?.Resources.Values.ToList() ?? [])
+                page.Number(ModFields.TMPEscape(Model.Logic.ResourceMath.Word(r, 2)), () => (int)LevelResources.Have(r), v => LevelResources.Give(r, v - LevelResources.Have(r)), 0, r.Cap ?? 9999);
 
             page.Header(DebugActions.IsNight ? $"Night {DebugActions.CurrentNight}/{DebugActions.NightCount}" : $"Day {Math.Min(DebugActions.CurrentNight, DebugActions.NightCount)}/{DebugActions.NightCount}");
             if (DebugActions.IsNight) page.Button("End night", () => Run(DebugActions.EndNight));

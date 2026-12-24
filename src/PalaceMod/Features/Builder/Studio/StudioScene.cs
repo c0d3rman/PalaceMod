@@ -24,7 +24,18 @@ namespace PalaceMod.Builder.Studio
         /// "building:&lt;kind&gt;" base). Only a palette base, never an object on the map.</summary>
         public bool Standard;
         public List<int> Costs;
-        public GameObject Look;        // the hidden proxy template (blueprint look)
+        /// <summary>A building of the pack's own (its slot template's id; Name is "template:<id>"), else null.</summary>
+        public string Template;
+        /// <summary>The hidden proxy template (blueprint look). A standard building's is made when it's first needed:
+        /// there are dozens, and few are used.</summary>
+        public GameObject Look { get => look != null ? look : makeLook != null ? look = makeLook() : null; set => look = value; }
+        public Func<GameObject> MakeLook { set => makeLook = value; }
+        public bool HasLook => look != null || makeLook != null;
+        private GameObject look;
+        private Func<GameObject> makeLook;
+        /// <summary>Other slots a copy of it brings (a tunnel's second door), from its own pose. On the host's own map those
+        /// are slots like any other.</summary>
+        public List<(Vector3 Offset, float Yaw)> Doors = [];
         /// <summary>The units it trains, where the map has them (empty for most slots).</summary>
         public List<UnitSpot> Units = [];
     }
@@ -126,7 +137,7 @@ namespace PalaceMod.Builder.Studio
                 {
                     Name = slot.name, Type = LayoutScene.TypeName(slot), Pos = slot.transform.position, Rot = slot.transform.rotation,
                     Castle = LayoutScene.IsCastle(slot), CanBase = LayoutScene.CanBeBase(slot), CanMove = LayoutScene.CanMove(slot),
-                    AddOn = slot.ActivatorUpgradesThis,
+                    AddOn = slot.ActivatorUpgradesThis, Doors = BuildingPrefabs.OtherSlots(slot),
                     Costs = slot.OwnUpgrades.Select(u => u.cost).ToList(),
                 };
                 if (slot.ActivatorUpgradesThis) info.Costs = [];
@@ -140,20 +151,20 @@ namespace PalaceMod.Builder.Studio
                 }
                 natives[slot.name] = info;
             }
-            // Kinds the host doesn't have: the game's standard building of that kind (BuildingPrefabs).
-            var hostKinds = new HashSet<string>(natives.Values.Where(n => n.CanBase).Select(n => n.Type), StringComparer.Ordinal);
+            // The game's standard building of every kind (BuildingPrefabs): the palette's for kinds the host lacks, and
+            // what a level's "building:<kind>" slots look like, whether or not the host has its own of that kind.
             foreach (var (id, prefab) in BuildingPrefabs.All())
             {
-                string type = LayoutScene.TypeName(prefab);
-                if (!hostKinds.Add(type)) continue;
+                string type = BuildingPrefabs.TypeName(id, prefab);
                 string name = BuildingRefs.Ref(id);
-                var cached = looks.Find("look " + name);
+                var parent = looks;
                 natives[name] = new NativeSlot
                 {
                     Name = name, Type = type, Pos = Vector3.zero, Rot = prefab.transform.rotation, CanBase = true, CanMove = true, Standard = true,
                     Costs = prefab.OwnUpgrades.Select(u => u.cost).ToList(),
-                    Look = cached != null ? cached.gameObject : LayoutScene.Proxy(prefab.gameObject, looks, "look " + name),
+                    MakeLook = () => parent == null ? null : parent.Find("look " + name) is { } cached ? cached.gameObject : BuildingPrefabs.Look(prefab, parent, "look " + name),
                 };
+                natives[name].Doors = BuildingPrefabs.OtherSlots(prefab);
                 try { natives[name].Units = UnitHomes.Spots(prefab); }
                 catch (Exception e) { Log.For<BuilderManager>().Caught($"Studio: reading {name}'s units failed", e); }
             }
@@ -214,6 +225,7 @@ namespace PalaceMod.Builder.Studio
             var seen = new HashSet<string>(StringComparer.Ordinal);
             bool empty = LevelBases.IsEmpty(lv);
             ordered.Clear();
+            Buildings.BuildingSlots.Refresh(natives, looks);
 
             foreach (var n in natives.Values.OrderBy(n => n.Castle ? 0 : 1).ThenBy(n => n.Name, StringComparer.Ordinal))
             {
@@ -232,7 +244,7 @@ namespace PalaceMod.Builder.Studio
                 item.Moved = n.CanMove && (edit?.Pos != null || edit?.RotY != null);
                 item.Removed = LevelRequirements.IsRemoved(lv, HostSlots, n.Name);
                 item.BaseCosts = n.Costs;
-                if (n.Look != null)
+                if (n.HasLook)
                 {
                     EnsureProxy(item, () => UnityEngine.Object.Instantiate(n.Look, Root));
                     Pose(item, n.Rot);
@@ -244,17 +256,21 @@ namespace PalaceMod.Builder.Studio
             {
                 if (add?.Id == null) continue;
                 addIndex++;
-                var baseName = BaseName(add.Base);
-                if (baseName == null || !natives.TryGetValue(baseName, out var n) || n.Look == null) continue;
+                var baseName = add.Template != null ? Buildings.BuildingSlots.Prefix + add.Template : BaseName(add.Base);
+                if (baseName == null || !natives.TryGetValue(baseName, out var n) || !n.HasLook) continue;
                 var item = Get("add:" + add.Id, StudioItemKind.Added, add.Id);
-                if (nativeOf.TryGetValue(item.Key, out var was) && was != n && item.Proxy != null) { UnityEngine.Object.Destroy(item.Proxy); item.Proxy = null; }
+                if (nativeOf.TryGetValue(item.Key, out var was) && was != n)
+                {
+                    Unmark(item);
+                    if (item.Proxy != null) { UnityEngine.Object.Destroy(item.Proxy); item.Proxy = null; }
+                }
                 nativeOf[item.Key] = n;
                 item.Name = $"{n.Type} {add.Id.Replace("slot-", "+")}";
                 item.TypeName = n.Type;
                 item.HostSlot = n.Name;
                 item.Pos = LayoutScene.ToVector(add.Pos);
                 item.Yaw = add.RotY;
-                item.BaseCosts = n.Costs;
+                item.BaseCosts = add.Template != null && add.Pair != null ? [] : n.Costs; // a pair is paid for at its first half
                 EnsureProxy(item, () => UnityEngine.Object.Instantiate(n.Look, Root));
                 Pose(item, n.Rot);
                 seen.Add(item.Key);
@@ -341,7 +357,7 @@ namespace PalaceMod.Builder.Studio
             foreach (var key in items.Keys.Where(k => !seen.Contains(k)).ToList())
             {
                 if (items[key].Proxy != null) UnityEngine.Object.Destroy(items[key].Proxy);
-                markers?.Remove(key);
+                Unmark(items[key]);
                 items.Remove(key);
                 nativeOf.Remove(key);
                 lineOf.Remove(key);
@@ -448,7 +464,7 @@ namespace PalaceMod.Builder.Studio
         public static void Mark(StudioItem item, Vector3 pos, float yaw)
         {
             if (markers == null) return;
-            if (IsHidden(item.Key)) { markers.Remove(item.Key); return; }
+            if (IsHidden(item.Key)) { Unmark(item); return; }
             if (pos == item.Pos && NightView.TryGetValue(item.Key, out var night) && night != null) (pos, yaw) = night.Value;
             bool selected = StudioSelection.Contains(item.Key), hover = StudioSelection.Hover == item.Key;
             Color color = item.Removed ? LayoutMarkers.RemovedColor
@@ -462,6 +478,24 @@ namespace PalaceMod.Builder.Studio
             List<Vector3> poly = item.Kind == StudioItemKind.Line ? LinePoints(lineOf[item.Key], pos, yaw)
                 : spec?.Outline != null ? spec.Outline.Select(o => pos + Quaternion.Euler(0f, yaw, 0f) * o).ToList() : null;
             markers.Set(item.Key, pos, yaw, size, color, item.Removed, poly, selected, StudioViewOptions.XRay);
+            // The other door gets a marker too, with a line from the first.
+            var doors = DoorsOf(item);
+            for (int i = 0; i < doors.Count; i++)
+            {
+                var at = pos + Quaternion.Euler(0f, yaw, 0f) * doors[i].Offset;
+                markers.Set(DoorKey(item.Key, i), at, yaw + doors[i].Yaw, size, color, item.Removed, [pos, at], selected, StudioViewOptions.XRay);
+            }
+        }
+
+        private static string DoorKey(string key, int door) => $"{key} door {door + 2}";
+
+        private static List<(Vector3 Offset, float Yaw)> DoorsOf(StudioItem item) =>
+            item.Kind == StudioItemKind.Added && nativeOf.TryGetValue(item.Key, out var n) ? n.Doors : [];
+
+        private static void Unmark(StudioItem item)
+        {
+            markers?.Remove(item.Key);
+            for (int i = 0; i < DoorsOf(item).Count; i++) markers?.Remove(DoorKey(item.Key, i));
         }
 
         /// <summary>Shows an object at a pose without committing it (while dragging). A prop keeps its tilt unless
@@ -506,6 +540,11 @@ namespace PalaceMod.Builder.Studio
                 if (item.Kind == StudioItemKind.Group || hidden.Contains(item.Key)) continue;
                 float r = RadiusOf(item);
                 float d = new Vector2(item.Pos.x - p.x, item.Pos.z - p.z).magnitude;
+                foreach (var door in DoorsOf(item))
+                {
+                    var at = item.Pos + Quaternion.Euler(0f, item.Yaw, 0f) * door.Offset;
+                    d = Mathf.Min(d, new Vector2(at.x - p.x, at.z - p.z).magnitude);
+                }
                 if (d >= r) continue;
                 if (r < bestR - 0.01f || (Mathf.Abs(r - bestR) <= 0.01f && d < bestD)) { best = item; bestR = r; bestD = d; }
             }

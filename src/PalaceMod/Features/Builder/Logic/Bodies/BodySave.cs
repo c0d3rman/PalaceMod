@@ -23,6 +23,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                     ["rotY"] = go.transform.eulerAngles.y,
                 };
                 if (go.GetComponent<BuilderMover>() is { } m) o["mover"] = m.Capture();
+                if (go.GetComponent<DockedMover>() is { } k) o["mover"] = k.Capture();
                 if (go.GetComponent<BuilderArea>() is { } a) o["show"] = a.Show;
                 if (go.GetComponentInChildren<BuilderInteractor>() is { } i) { o["locked"] = i.Locked; o["used"] = i.Used; }
                 all[e.Id] = o;
@@ -44,6 +45,9 @@ namespace PalaceMod.Builder.Logic.Bodies
                 if ((string)o["show"] is { } show && go.GetComponent<BuilderArea>() is { } a) a.SetShow(show);
                 if (go.GetComponentInChildren<BuilderInteractor>() is { } i) { i.Locked = (bool?)o["locked"] ?? false; i.Used = (bool?)o["used"] ?? false; }
             }
+            // After everything is back in its place: a deck takes up what stood on it.
+            foreach (var kv in all)
+                if (kv.Value["mover"] is JObject { } mo && mo["docked"] != null && world.Find(kv.Key)?.Go()?.GetComponent<DockedMover>() is { } k) k.Restore(mo);
         }
     }
 }

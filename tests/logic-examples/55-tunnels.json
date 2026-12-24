@@ -1,0 +1,237 @@
+{
+ "example": 55,
+ "title": "Paired tunnels",
+ "doc": "Two halves of one building: bought, undone and destroyed together; the king walks in at one and out at the other",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex55",
+  "name": "Example 55: Paired tunnels",
+  "levels": [
+   {
+    "id": "ex55",
+    "name": "Example 55: Paired tunnels",
+    "host": "Nordfels",
+    "base": "flat",
+    "terrain": {
+     "origin": [
+      -60.0,
+      -40.0
+     ],
+     "cell": 2.0,
+     "size": [
+      60,
+      60
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dKxCQAwDANBj5X9K22VzGCMIcVdL75RFQAAAPCvc7uLtPcZN5Wn5bg6AACseQ==",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AYkeDD///yP/7bP/j//3/j///M/6DcoegVAA=="
+     }
+    },
+    "spawnLines": {
+     "add": [
+      {
+       "id": "north",
+       "pos": [
+        -4.0,
+        0.0,
+        66.0
+       ],
+       "rotY": 0.0,
+       "width": 12.0,
+       "ground": true,
+       "large": true,
+       "flying": true
+      }
+     ]
+    },
+    "waveSet": "ex55-nights",
+    "buildSlots": {
+     "add": [
+      {
+       "id": "west",
+       "template": "ex55-tunnel",
+       "pos": [
+        -20,
+        0,
+        10
+       ],
+       "rotY": 180,
+       "requires": {
+        "slot": "castle",
+        "level": 0
+       }
+      },
+      {
+       "id": "east",
+       "template": "ex55-tunnel",
+       "pos": [
+        30,
+        0,
+        10
+       ],
+       "rotY": 180,
+       "pair": "west",
+       "requires": {
+        "slot": "castle",
+        "level": 0
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "ex55-nights",
+    "name": "nights",
+    "host": "Nordfels",
+    "startingGold": 60,
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "slotTemplates": [
+   {
+    "id": "ex55-tunnel",
+    "name": "Tunnel",
+    "description": "Walk in at one end and out at the other.",
+    "visual": [
+     {
+      "mesh": "mesh:Totend Gate Segment",
+      "meshScale": 0.45,
+      "meshOffset": [
+       -1.6,
+       0,
+       0
+      ]
+     },
+     {
+      "mesh": "mesh:Totend Gate Segment",
+      "meshScale": 0.45,
+      "meshOffset": [
+       1.6,
+       0,
+       0
+      ]
+     },
+     {
+      "mesh": "mesh:Rock A",
+      "meshScale": 0.1,
+      "meshOffset": [
+       0,
+       0,
+       -1.4
+      ]
+     }
+    ],
+    "body": {
+     "box": [
+      4.5,
+      3.6
+     ]
+    },
+    "hp": 30,
+    "levels": [
+     {
+      "cost": 4,
+      "income": 1
+     }
+    ],
+    "pair": {
+     "offset": [
+      12,
+      0,
+      0
+     ]
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "buy ex55-tunnel"
+   },
+   {
+    "expect": "count('building and #end') == 0",
+    "within": 2
+   },
+   {
+    "cmd": "slot-template"
+   },
+   {
+    "cmd": "undo"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "cmd": "slot-template"
+   },
+   {
+    "cmd": "buy ex55-tunnel"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "cmd": "slot-template"
+   }
+  ]
+ }
+}

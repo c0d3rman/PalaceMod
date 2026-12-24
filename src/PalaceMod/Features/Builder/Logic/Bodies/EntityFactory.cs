@@ -165,14 +165,15 @@ namespace PalaceMod.Builder.Logic.Bodies
             state.Setup(body, e.Team, def.Value<bool?>("countsAsEnemy") ?? false);
 
             if (def["projectile"] is JObject proj) go.AddComponent<BuilderProjectile>().Configure(e, proj);
-            if (def["mover"] is JObject mover) go.AddComponent<BuilderMover>().Configure(e, mover);
+            if (def["mover"] is JObject { } docked && docked["docks"] is JObject { Count: > 0 }) go.AddComponent<DockedMover>().Configure(e, docked);
+            else if (def["mover"] is JObject mover) go.AddComponent<BuilderMover>().Configure(e, mover);
             if (def["area"] is JObject area) go.AddComponent<BuilderArea>().Configure(e, area);
             if (def["pickup"] is JObject pickup) go.AddComponent<BuilderPickup>().Configure(e, pickup);
             if (def["interact"] is JObject interact) BodyInteract.Add(go, e, interact);
             if (def["lifetime"] is JToken life && life.Type is JTokenType.Integer or JTokenType.Float)
                 go.AddComponent<BuilderLifetime>().Seconds = (float)life;
 
-            if (state.Walkable) Walkables.Add(state, go.GetComponent<BuilderMover>());
+            if (state.Walkable) Walkables.Add(state, go.GetComponent<BuilderMover>(), go.GetComponent<DockedMover>());
             e.Ext = state;
             go.SetActive(e.Enabled);
             LogicGame.Register(e, go);
@@ -199,6 +200,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             if (go == null || e.Def == null) return;
             if (e.Def["area"] is JObject area) go.AddComponent<BuilderArea>().Configure(e, area);
             if (e.Def["interact"] is JObject interact) BodyInteract.Add(go, e, interact);
+            if (e.Def["mover"]?["docks"] is JObject) Log.For<LogicBodiesManager>().Warn($"{e.Id}: docks need an entity of its own, not something already on the map; ignored");
             if (e.Def["mover"] is JObject mover) go.AddComponent<BuilderMover>().Configure(e, mover);
             if (e.Def["pickup"] is JObject pickup) go.AddComponent<BuilderPickup>().Configure(e, pickup);
             BodyEvents.RaiseEntityBuilt(e, go);

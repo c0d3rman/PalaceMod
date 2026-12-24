@@ -108,7 +108,15 @@ the build, 2 = the first upgrade...; none = every level). The game's build toolt
 a press while any item is short is refused before a coin is filled (a notice, and `interactRefused` on the slot with
 `event.name` = what's short), so nothing is paid; otherwise the items are taken when the build or upgrade happens
 (after the upgrade-choice popup: cancelling it costs nothing). Only the king's own purchase pays: `building` actions,
-`palace.py build` and savestates don't (`Logic/Bodies/SlotPayManager.cs`). Undoing an upgrade refunds its gold only.
+`palace.py build` and savestates don't (`Logic/Bodies/SlotPayManager.cs`). Undoing the purchase gives them back.
+
+**Level resources** (`logic.resources`, docs/builder-primitives.md section 2) are level variables with a name, icon and
+cap (`Model/Logic/ResourceDefs.cs`; `LogicWorld.Resources`, clamped in `SetVar`). `Logic/Bodies/World/`: `LevelResources`
+(amounts, icons as TMP sprites, drops on the ground, the flying icons), `LevelResourcesManager` (enemy drops, dawn
+income after the harvests, boosts on `BuildingInteractor`) and `SlotResources` (a slot's `upgrades[i].income`/`pay`
+maps; `SetBranchIncome` for one upgrade branch). Income is computed from the slot's level, and a boost is on offer when
+its status is absent, so neither needs state of its own; the save part `resources` holds what lies on the ground, and a
+wave group's drops ride on each enemy's savestate entry.
 
 ### Templates
 
@@ -201,6 +209,21 @@ Events: `arrive` (at each point; `event.value` is the index), `end` (once/pingpo
 `movement.path`; it fires before `then: "destroy"` acts). A solid mover drags a NavmeshCut on the ground graphs
 (the fliers' graph excluded); the navmesh follows it at most 4 times a second. Units it would trap are pushed to the
 nearest walkable point, the same fix as the terrain stuck bug.
+
+**Docked movers** (`mover.docks`, `Logic/Bodies/DockedMover.cs`, `DockGates.cs`, `Model/Logic/DockMath.cs`): a
+walkable deck that glides between named docks (the format is in builder-primitives.md, section 3). Events `depart`
+and `dock` (`event.name` is the dock).
+
+- Every dock has an unseen ghost of the deck that the level-start scan rasterizes; while the deck is elsewhere,
+  NavmeshCuts hide what no other deck covers of it. A move is two cut updates, not a scan. A dock that meets no ground
+  (sunk, in mid-river) is "away": it stays off the graphs.
+- The deck itself glides (one object, `LateUpdate` order 50), and `DeckCarrier` (order 100) carries its riders, who
+  don't walk until the graph shows the deck at its new dock (1 s at most).
+- An empty dock's open edges (`DeckOpenings.Top.Runs`) get barriers, colliders for the king; units keep off by the
+  graphs. Rails keep the king aboard during a glide.
+- Savestates keep the dock or the progress of the glide, the order it waits with and who rides.
+- In an off-map space a docked deck has no edges built, so it has no barriers there.
+- Dev: `dev.py cmd "logic-l2 docks"` prints each deck's dock or glide, its riders, and the barriers and cuts of each dock.
 
 **Walkable surfaces** (`body.walkable`): a prop whose top ground units walk on, such as a bridge, a raft or a frozen
 lake's ice. Ground graphs can't gain triangles locally, so the level-start scan rasterizes every walkable surface in
@@ -680,7 +703,10 @@ keep rules readable.
 | `enter` / `exit` / `inside` / `empty` / `occupied` | | (areas) see "area" | entity |
 | `impact` / `expire` | | (projectiles, anything with a lifetime, or spawned with `for` when its time is up) | hit entity / — |
 | `arrive` / `end` | | (movers, path followers, `moveTo`) | — / point index |
+| `depart` / `dock` | `name` | (movers with `docks`) it leaves a dock / has arrived at one; `event.name` is the dock | — / — |
 | `bump` | | (units) a knockback (`push`, or the game's own) was stopped short by something solid: a wall, a building, a solid body, a cliff, the map's edge | the building or body it hit (none for terrain) / metres of push left; `event.pos` where it stopped |
+| `land` | | (units, the king) a `leap` came down (not if it died in the air) | — / metres covered; `event.pos` |
+| `phase` | `name` | (units) one of its phases starts, or the last one ends (`event.name`: the phase's id, `none` back to normal). See docs/builder-primitives.md, section 5; `Runtime/Phases.cs`, `Bodies/Phases/` | — / hpPct |
 | `pickup` / `interact` | | (pickups, interactables) | collector / king |
 | `interactRefused` | | (interactables) the king tried to use it without enough gold or `pay` items (`event.name`: what was short) | king / the gold cost |
 | `linked` / `unlinked` | | it became a part of a parent / stopped being one (`unlink`, or its parent died with `drop`/`stay`) | the parent |
@@ -802,6 +828,7 @@ which accepts an entity or a position.
 | | `push` | `from` (or `toward` for a pull; entity or position), `force` (metres of travel), `up` (arc), `stun`: a one-off shove on units (flyers included, not buildings), through the game's knockback |
 | | `drift` | `dir` (a vector) or `toward`/`from` (an expression; `other`/`self` work in a status), `speed` (m/s), `for`, `key`: a continuous velocity added to movement (units and Builder projectiles): a pull, a current, wind. Drifts with different keys add up; the same key replaces |
 | | `moveTo` | `at`, `speed`, `then` (`resume`/`hold`): fires `arrive` when there |
+| | `leap` | `to`, `height` (6), `seconds` (1.2), `then` (actions on landing): an arc over walls to the nearest free ground, for units and the king; fires `land`. No attacks, pushes or steering in the air; it can be hit. `Bodies/Steering/Leaps.cs` |
 | | `setMovement` / `setTargeting` | a movement block / a targeting list, or `prepend`, `remove`, `for` (seconds; reverts after) |
 | | `taunt` | `toward` (an entity), `for`: forces the targets' aggro onto it (the game's agro mechanism) |
 | | `turn` | `facing` \| `by` \| `toward`, `speed` (deg/s): turns it (a body with its area, cut and collider; a unit's model; the king's mesh). See "Turning and reshaping" |
@@ -833,6 +860,7 @@ which accepts an entity or a position.
 | | `setVisual` | `tint`, `scale`, `mesh`, `visible`, `glow`, `for` |
 | | `hud` | `id`, `text`, `icon`, `visible`: a level HUD line (the `logic.hud` defaults, changed at runtime) |
 | | `shake` | `strength`, `seconds` |
+| | `camera` | `at` (position or entity, followed), `zoom` (1.4), `seconds` (3), `in`/`out` (0.6), `freeze` (true: the king is held still and unhurt): shows a spot and returns; the player can skip it; cues queue. `Bodies/World/CameraCues.cs` |
 | | `marker` | `on`, `icon`, `for`: a screen-edge marker like the game's wave markers |
 | | `lighting` | `brightness`, `color`, `phase` (auto/day/sunset/night), `fade`, `for`, `reset`: the level's light (an eclipse, a red dusk, day made night). See "Light" |
 | | `setLight` | the `light` fields, `remove`, `for`: a light that follows the target (a torch on the king, a lantern, a beam) |
@@ -1268,7 +1296,8 @@ Where the build settles what the text above leaves open:
   adds 0; the night's wave gold (enemies' coins, sent to the king at dawn) isn't income.
 - **Wave clones of Builder units** carry `BuilderEntity.TemplateId` (set on the template by `UnitFactory`), so they
   register in `Start` with the template's rules. They aren't "spawned" for the caps or savestates (the game restores
-  them as its own enemies).
+  them as its own enemies; `EnemyData.logicId` keeps their entity id, and `LogicManager` registers them before it
+  restores the world, so their rules, variables and timers continue).
 - **Night numbers.** `night` is the running night from the first spawn to dawn, else the coming one; `dusk` carries
   the coming night, `dawn` the night that ended.
 - **Caps** come from `logic.caps` (`entities`, `units`, `projectiles`, `perTemplate`, `firingsPerFrame`,
@@ -1343,7 +1372,7 @@ New ops (JSON, as the existing ones):
 | `remove_rule` | `on`, `id` |
 | `wire` | `from`, `event`, `to`, `input` (a built-in input or a signal name), `value`, `delay`: writes both rules |
 | `var` | `name`, `value` (level) or `on` + `name` + `value` (entity default) |
-| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (slots); any other field is an error |
+| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (slots), `boosts` (buildings); any other field is an error |
 | `king_action` | `id`, `name`, `when`, `cooldown`, `uses` |
 | `remove_unit` / `_entity` / `_status` / `_preset` | `id`, `force`: refuses while anything names it (lists the users) |
 | `rename_unit` / `_entity` / `_status` / `_preset` | `from`, `to`: rewrites every reference, or refuses listing what it can't rewrite |
@@ -1422,6 +1451,11 @@ limits), and `reference.md` gets the generated schema.
   handles (`PlaceHandles`, through `Studio.AddPointerHandler`, asked by the Select tool first): drag a path point, a
   circle's edge, a rectangle's corner or a polygon's corner (one undo step on release); Ctrl-click removes a point;
   pressing the small ring in a side's middle inserts one there and drags it.
+- **Docks** (`DockTools`): the selected deck shows its outline at every dock, the glide's line, and a fence where a
+  barrier will close an empty dock (from the graphs in edit mode). Drag a dock to move it, its knob to turn it (15°
+  steps, Alt free), Ctrl-click to remove it; the dock at the deck's own place moves with the deck. The Mover part
+  lists the docks with what each one meets, adds them by name, and has Preview: the deck glides round them at its real
+  speed. The Wire tool offers a deck's docks as inputs.
 - **Wire tool** (J): drag (or click, click) from one thing to another; the panel lists the source's outputs, then its
   events; then the target's built-in inputs, its own "gets signal" inputs, or a new signal (which opens the target's
   new listener). Wires draw as arcs labelled "event → input", coloured by signal; all of them while the tool is
@@ -1796,7 +1830,8 @@ three (projectiles in flight, surfaces and spaces above), with no feature coded 
 - **King actions:** 3 keys. The day phase has no timer in Thronefall; `logic.game.dayLength` adds one.
 - **No arbitrary code**, by design. A missing verb needs a mod update; the registry's `since` makes that explicit.
 - **Savestates** don't keep pending `wait`s or Builder projectiles in flight. A template's parts come back rebuilt
-  (full hp), not as they were.
+  (full hp), not as they were; parts that had died or come off stay off. Enemies the game made (waves, `spawnGroup`)
+  keep their entity (`GameRestoredEnemies.cs`).
 - **Links.** A rigid part is placed, not simulated: it passes through walls with its parent, and a solid part re-cuts
   the navmesh as it moves (keep moving parts not `solid`). Standing on a moving part is E2's riding (`Links.Moved`
   fires after parts are placed each frame).

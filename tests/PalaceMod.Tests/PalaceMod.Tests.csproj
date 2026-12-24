@@ -38,6 +38,7 @@
     <Compile Include="../../src/PalaceMod/Features/Builder/Model/LibraryStore.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Model/LibraryStore.Logic.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Model/Requirements.cs" />
+    <Compile Include="../../src/PalaceMod/Features/Builder/Model/PackDlc.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Requirements/ChainPreset.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Studio/StudioMath.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Model/Descriptions.cs" />
@@ -49,6 +50,9 @@
     <Compile Include="../../src/PalaceMod/Features/Builder/Assets/Loaders.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Library/AssetFileReader.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Library/SceneryCatalog.cs" />
+    <Compile Include="../../src/PalaceMod/Features/Builder/Library/SceneryKinds.cs" />
+    <Compile Include="../../src/PalaceMod/Features/Builder/Library/GameScan.cs" />
+    <Compile Include="../../src/PalaceMod/Features/Builder/Library/MapLook.cs" />
     <Compile Include="../../src/PalaceMod/Features/Economy/EconomyModel.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Logic/Runtime/AuraScan.cs" />
     <Compile Include="../../src/PalaceMod/Features/Economy/PlannerStore.cs" />
@@ -69,6 +73,7 @@
     <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Logic/RuleText.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Logic/ExprLint.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Logic/Wires.cs" />
+    <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Logic/PhaseMath.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Logic/Bodies/Stats/StatMath.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Logic/Bodies/Steering/Targeting.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Logic/Bodies/Steering/SteerExpr.cs" />

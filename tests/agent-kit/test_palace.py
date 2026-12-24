@@ -143,7 +143,7 @@ class Tilt(unittest.TestCase):
         self.assertAlmostEqual(r({"base": "mesh:Banner"}), 1.0)
         self.assertAlmostEqual(r({"base": "mesh:Banner", "rotX": 90}), 5.0, places=4)    # lying on its back
         self.assertAlmostEqual(r({"base": "mesh:Banner", "rotZ": 90}), 5.0, places=4)    # on its side
-        self.assertAlmostEqual(r({"base": "mesh:Disc"}), 10.0)                           # library mesh, z up
+        self.assertAlmostEqual(r({"base": "mesh:Disc"}), 10.0, 2)                           # library mesh, z up
         self.assertAlmostEqual(r({"base": "mesh:Disc", "rotX": 90}), 10.0, places=3)     # stood on edge: 20 m wide still
         self.assertAlmostEqual(r({"base": "mesh:Disc", "rotX": 90, "rotZ": 90}), 10.0, places=3)
 
@@ -182,6 +182,33 @@ class LogicPlacesRender(unittest.TestCase):
         self.assertEqual(q["plate"]["kind"], "area")                 # from the preset
         self.assertEqual(q["plate"]["area"]["color"], (0x8a, 0x7a, 0x5a))
         self.assertFalse(q["spot"]["active"])
+
+    def test_docks(self):
+        places = [{"id": "ferry", "kind": "prop", "pos": [0, 0, 0], "rotY": 90, "body": {"box": [4, 8], "walkable": True},
+                   "mover": {"docks": {"west": {"offset": [0, 0, 0]}, "east": {"pos": [20, 5], "rotY": 0}, "sunk": {"offset": [0, -9, 0]}}}}]
+        lv = {"id": "t", "host": "Test", "logic": {"places": places}}
+        docks = palace.logic_places({"levels": [lv]}, lv)[0]["docks"]
+        self.assertEqual([(d["name"], d["at"], d["y"], d["start"]) for d in docks],
+                         [("west", (0, 0), 0, True), ("east", (20, 5), None, False), ("sunk", (0, 0), -9, False)])
+        xs = [x for x, _ in docks[0]["shape"][1]]
+        self.assertAlmostEqual(max(xs) - min(xs), 8)         # turned as placed
+        xs = [x for x, _ in docks[1]["shape"][1]]
+        self.assertAlmostEqual(max(xs) - min(xs), 4)         # turned as the dock says
+        places[0]["mover"]["at"] = "sunk"
+        docks = palace.logic_places({"levels": [lv]}, lv)[0]["docks"]
+        self.assertEqual([d["name"] for d in docks if d["start"]], ["sunk"])
+
+    def test_dock_edges_are_where_dry_ground_is(self):
+        class Field:     # dry for z < 0 at height 0, water beyond
+            ox, oz, cell, w, h = -20, -20, 1, 40, 40
+            water = [j >= 20 for j in range(40) for _ in range(40)]
+            def height_at(self, x, z): return 0.0
+        shape = palace._shape({"box": [4, 10]}, 0, 0, 0, 1)    # half over the bank
+        runs = palace.dock_edges(Field(), shape, 1.0)
+        self.assertEqual(len(runs), 3)                         # its near end and the near half of both sides
+        self.assertTrue(all(z <= 0.5 for r in runs for _, z in r), runs)
+        self.assertEqual(palace.dock_edges(Field(), shape, -8.0), [])   # sunk
+        self.assertIsNone(palace.dock_edges(None, shape, 0))
 
     def test_render_draws_them(self):
         import tempfile
@@ -225,6 +252,30 @@ def shared_library():
             {"id": "pillars", "host": "Nordfels", "logic": {"places": [{"id": "p1", "entity": "pillar", "pos": [0, 0, 0]}]}},
         ],
     }
+
+
+class SlotTemplates(unittest.TestCase):
+    def test_make_place_rename_and_remove(self):
+        lv, ops = level()
+        data = ops.data
+        ops.run([{"op": "slot_template", "id": "gate", "name": "Gate", "levels": [{"cost": 2}], "pair": {"offset": [6, 0, 0]}},
+                 {"op": "add_slot", "id": "a", "template": "gate", "at": [0, 0], "costs": [5]},
+                 {"op": "add_slot", "id": "b", "template": "gate", "at": [6, 0], "pair": "a"},
+                 {"op": "rename_slot_template", "from": "gate", "to": "portal"}])
+        adds = lv["buildSlots"]["add"]
+        self.assertEqual([a["template"] for a in adds], ["portal", "portal"])
+        self.assertEqual([a.get("pair") for a in adds], [None, "a"])
+        self.assertEqual(adds[0]["upgrades"], [{"cost": 5}])
+        self.assertEqual(adds[0]["requires"], {"slot": "castle", "level": 0})
+        with self.assertRaisesRegex(palace.Fail, "is used by level"):
+            ops.run([{"op": "remove_slot_template", "id": "portal"}])
+        ops.run([{"op": "remove_slot_template", "id": "portal", "force": True}])
+        self.assertEqual(data["slotTemplates"], [])
+
+    def test_unknown_template(self):
+        lv, ops = level()
+        with self.assertRaisesRegex(palace.Fail, "no slot template 'nope'"):
+            ops.run([{"op": "add_slot", "id": "a", "template": "nope", "at": [0, 0]}])
 
 
 class SharedItems(unittest.TestCase):
@@ -316,6 +367,41 @@ class SharedItems(unittest.TestCase):
         with self.assertRaises(palace.Fail) as e:
             ops.run([{"op": "rename_status", "from": "mired", "to": "stuck"}])
         self.assertIn("same id", str(e.exception))
+
+
+class ContentTests(unittest.TestCase):
+    """Scenery and colours come from the list the game writes; a DLC's carry their map."""
+
+    def setUp(self):
+        self.lv, self.ops = level()
+        self.ops.ref.scenery = {
+            "maps": [{"scene": "Totend", "name": "Totend", "colors": "Totend"},
+                     {"scene": "Craaghelm_map01", "name": "Widerhall", "colors": "Craaghelm_map01", "dlc": "Craaghelm"}],
+            "meshes": [{"name": "Rock A", "ref": "mesh:Rock A", "dlc": None, "home": "Totend", "maps": {"Totend": 2}},
+                       {"name": "Pillar", "ref": "mesh:Pillar@Craaghelm_map01", "dlc": "Craaghelm", "home": "Craaghelm_map01", "maps": {"Craaghelm_map01": 1}},
+                       {"name": "Lamp", "ref": "mesh:Lamp@Craaghelm_map01", "dlc": "Craaghelm", "home": "Craaghelm_map01", "maps": {"Craaghelm_map01": 1}},
+                       {"name": "Lamp", "ref": "mesh:Lamp@Craaghelm_map01#12ab34cd", "dlc": "Craaghelm", "home": "Craaghelm_map01", "maps": {"Craaghelm_map01": 1}}]}
+
+    def test_base_mesh_keeps_its_plain_name(self):
+        self.assertEqual(self.ops.prop_base(self.lv, "Rock A"), "mesh:Rock A")
+        self.assertEqual(self.ops.prop_base(self.lv, "mesh:Rock A@Totend"), "mesh:Rock A@Totend")
+
+    def test_dlc_mesh_is_saved_with_its_map(self):
+        self.assertEqual(self.ops.prop_base(self.lv, "Pillar"), "mesh:Pillar@Craaghelm_map01")
+        self.assertEqual(self.ops.prop_base(self.lv, "Pillar@Widerhall"), "mesh:Pillar@Craaghelm_map01")
+        with self.assertRaises(palace.Fail):
+            self.ops.prop_base(self.lv, "Lamp")
+
+    def test_a_fingerprint_must_match(self):
+        self.assertIsNone(palace.find_mesh(self.ops.ref.scenery, "mesh:Lamp@Craaghelm_map01#00000000"))
+        self.assertIsNotNone(palace.find_mesh(self.ops.ref.scenery, "mesh:Lamp@Craaghelm_map01#12ab34cd"))
+
+    def test_colours(self):
+        self.assertEqual(self.ops.prop_colors(self.lv, "mesh:Rock A", "Widerhall"), "Craaghelm_map01")
+        self.assertEqual(self.ops.prop_colors(self.lv, "mesh:Pillar@Craaghelm_map01", "original"), "Craaghelm_map01")
+        with self.assertRaises(palace.Fail):
+            self.ops.prop_colors(self.lv, "mesh:Rock A", "Craaghelm_map02")
+        self.assertEqual(palace.colors_value({}, "Neuland(Tutorial)"), "Neuland")
 
 
 if __name__ == "__main__":

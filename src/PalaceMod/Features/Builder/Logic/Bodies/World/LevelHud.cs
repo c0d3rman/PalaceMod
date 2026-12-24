@@ -32,6 +32,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             public Image IconImage;
             public string Shown;             // last drawn text
             public bool Warned;
+            public Model.Logic.ResourceDef Resource;   // a level resource's counter: made from the level, never saved
         }
 
         private static readonly List<Line> lines = [];
@@ -39,6 +40,8 @@ namespace PalaceMod.Builder.Logic.Bodies
         private static GameObject template;
         private static bool defaultsLoaded, lastShow;
 
+        /// <summary>The Studio's test play has its sandbox panel in this corner (a sandbox opened without the Studio has none).</summary>
+        private const float SandboxPanelWidth = 352f;
         private const float Gutter = 24f, Gap = 8f, PadX = 18f, PadY = 8f, IconSize = 26f, FontSize = 24f, MaxWidth = 420f;
 
         public static void Register()
@@ -54,6 +57,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         {
             Clear();
             defaultsLoaded = true;
+            foreach (var r in LogicWorld.Current?.Resources.Values.ToList() ?? []) lines.Add(new Line { Id = "resource:" + r.Id, Text = "", Icon = r.Icon ?? Model.Logic.ResourceIcons.Default, Resource = r });
             foreach (var o in (hud as JArray)?.OfType<JObject>() ?? [])
             {
                 string id = (string)o["id"];
@@ -131,7 +135,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                     try
                     {
                         visible = Visible(world, l);
-                        if (visible) text = world.Interpolate(l.Text);
+                        if (visible) text = l.Resource != null ? LevelResources.Counter(l.Resource) : world.Interpolate(l.Text);
                     }
                     catch (Exception e) when (e is LogicError or FormatException or InvalidCastException)
                     {
@@ -168,7 +172,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             foreach (var l in lines)
             {
                 if (l.Panel == null || !l.Panel.gameObject.activeSelf) continue;
-                l.Panel.anchoredPosition = new Vector2(-Gutter, -y);
+                l.Panel.anchoredPosition = new Vector2(-Gutter - (Studio.Studio.Mode == Studio.StudioMode.Play ? SandboxPanelWidth : 0f), -y);
                 y += l.Panel.sizeDelta.y + Gap;
             }
         }
@@ -222,6 +226,19 @@ namespace PalaceMod.Builder.Logic.Bodies
             return true;
         }
 
+        /// <summary>One panel in the HUD lines' look with this text, for other parts of the level HUD (the caller places and
+        /// destroys it); null while the game's HUD isn't there.</summary>
+        internal static GameObject NewPanel(string name, string text)
+        {
+            if (!EnsureTemplate()) return null;
+            var l = new Line { Id = name };
+            Build(l);
+            l.Panel.name = name;
+            l.Panel.gameObject.SetActive(true);
+            Layout(l, text);
+            return l.Panel.gameObject;
+        }
+
         private static void Build(Line l)
         {
             var obj = Object.Instantiate(template, template.transform.parent, false);
@@ -234,8 +251,9 @@ namespace PalaceMod.Builder.Logic.Bodies
         private static void Layout(Line l, string text)
         {
             l.Shown = text;
-            var sprite = IconSprite(l.Icon);
+            var sprite = l.Resource != null ? LevelResources.Sprite(l.Resource) : IconSprite(l.Icon);
             l.IconImage.sprite = sprite;
+            if (l.Resource != null) l.IconImage.color = LevelResources.Tint(l.Resource);
             l.IconImage.enabled = sprite != null;
             float left = PadX + (sprite != null ? IconSize + 8f : 0f);
             l.Label.text = text ?? "";
@@ -276,7 +294,7 @@ namespace PalaceMod.Builder.Logic.Bodies
 
         // ------------------------------------------------------------------ savestates and dev
 
-        internal static JToken Capture() => new JArray(lines.Select(l => new JObject { ["id"] = l.Id, ["text"] = l.Text, ["icon"] = l.Icon, ["visible"] = l.Visible?.DeepClone() }));
+        internal static JToken Capture() => new JArray(lines.Where(l => l.Resource == null).Select(l => new JObject { ["id"] = l.Id, ["text"] = l.Text, ["icon"] = l.Icon, ["visible"] = l.Visible?.DeepClone() }));
 
         internal static void Restore(JToken state)
         {

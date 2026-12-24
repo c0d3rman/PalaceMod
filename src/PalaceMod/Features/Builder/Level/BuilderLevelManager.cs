@@ -128,7 +128,7 @@ namespace PalaceMod
         private void RegisterDevCommand()
         {
             DevCommands.Register("builder-level",
-                "builder-level paths | graphs | enemies | islands [on|off] | spike ... | buildings [kind] | mines | <any builder-studio subcommand>   level tools (editing: see builder-studio)", args =>
+                "builder-level paths | graphs | enemies | islands [on|off] | spike ... | buildings [kind] | beside | traps | mines | <any builder-studio subcommand>   level tools (editing: see builder-studio)", args =>
             {
                 string sub = args.FirstOrDefault()?.ToLowerInvariant();
                 switch (sub)
@@ -182,6 +182,14 @@ namespace PalaceMod
                             return $"{Where(m)}: level {(m.MyBuildSlot != null ? m.MyBuildSlot.Level : -1)}, hp {Where(hp)} set up={hp != null && hp.TaggedObj != null}";
                         }));
                     }
+                    case "beside":
+                        // What each of the map's slots is copied with (SlotCopy).
+                        return "\n" + SlotCopy.Describe(EnemySpawner.instance.gameObject.scene);
+                    case "traps":
+                        // Every trap of the map: its state, targets in reach and where its own hit areas are.
+                        return "\n" + string.Join("\n", UnityEngine.Object.FindObjectsOfType<AutoAttackTrap>().Select(t =>
+                            $"{t.GetComponentInParent<BuildSlot>()?.name ?? t.name}: {t.State}, {t.Targets.Count} in reach, hits at " +
+                            string.Join(" ", (Priv.Get<List<TrapController>>(t, "_traps") ?? []).Select(x => x == null ? "none" : $"{x.transform.position:0.0}{(x.gameObject.activeInHierarchy ? "" : " (off)")}"))));
                     case "buildings":
                         return "\n" + (args.Length > 1 ? BuildingPrefabs.Diff(EnemySpawner.instance.gameObject.scene, args[1]) : BuildingPrefabs.Describe(EnemySpawner.instance != null ? EnemySpawner.instance.gameObject.scene : default));
                     default:

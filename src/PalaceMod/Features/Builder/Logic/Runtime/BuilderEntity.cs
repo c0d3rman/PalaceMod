@@ -17,15 +17,23 @@ namespace PalaceMod.Builder.Logic
 
         [System.NonSerialized] public LogicEntity Entity;
 
-        private void Start()
+        private void Start() => RegisterUnit();
+
+        /// <summary>Makes a clone of a unit template an entity. Also called when the world starts, for units that were
+        /// there before it: their Start found no world.</summary>
+        internal void RegisterUnit()
         {
             if (Entity != null || string.IsNullOrEmpty(TemplateId)) return;
-            var world = LogicWorld.Current;
-            if (world == null) return;
+            if (LogicWorld.Current is { } world) Adopt(world, null);
+        }
+
+        /// <summary>Become an entity of the template. <paramref name="id"/>: the one it had before a savestate load.</summary>
+        internal void Adopt(LogicWorld world, string id)
+        {
             var tagged = GetComponentInChildren<TaggedObject>(true);
             string team = tagged != null && tagged.Tags.Contains(TagManager.ETag.PlayerOwned) ? "player"
                 : tagged != null && tagged.Tags.Contains(TagManager.ETag.EnemyOwned) ? "enemy" : null;
-            var e = world.Describe(TemplateId, null, null, team, null);
+            var e = world.Describe(TemplateId, null, id, team, null);
             e.Kind = "unit";
             // Made by the game (a wave), not by a rule: not counted against the spawn caps, and savestates restore
             // it as the game's own enemy, not as a respawned Builder entity.

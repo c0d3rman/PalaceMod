@@ -127,7 +127,7 @@ namespace PalaceMod.Builder.Model
         private static void PruneEdit(LevelDef l, BuildSlotEdit e)
         {
             if (e.Pos != null || e.RotY != null || e.Requires != null || e.UpgradeCap != null || (e.Extra?.Count ?? 0) > 0) return;
-            if (e.Upgrades != null && e.Upgrades.Any(u => u != null && (u.Cost != null || (u.Extra?.Count ?? 0) > 0))) return;
+            if (e.Upgrades != null && e.Upgrades.Any(u => u is { IsEmpty: false })) return;
             l.BuildSlots.Edit.Remove(e);
         }
 
@@ -168,7 +168,7 @@ namespace PalaceMod.Builder.Model
                     {
                         string baseName = ContentRef.Parse(a.Base ?? "").Id;
                         // A standard building (building:<kind>) has no map prerequisite of its own: castle level 1.
-                        r = LevelBases.IsEmpty(l) || BuildingRefs.IsBuilding(a.Base) ? CastleLevel(1)
+                        r = LevelBases.IsEmpty(l) || BuildingRefs.IsBuilding(a.Base) || a.Template != null ? CastleLevel(1)
                             : baseName != null && host.Native.TryGetValue(baseName, out var nb) ? nb : null;
                     }
                 }

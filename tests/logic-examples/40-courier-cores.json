@@ -1,0 +1,146 @@
+{
+ "example": 40,
+ "title": "Couriers drop energy cores",
+ "doc": "A level resource: enemies of a kind and one wave group drop it; it counts at the dawn at the latest and never goes over its cap",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex40",
+  "name": "Example 40: Couriers drop energy cores",
+  "units": [
+   {
+    "id": "courier",
+    "name": "Courier",
+    "base": "vanilla:E Racer",
+    "drops": [
+     {
+      "resource": "cores",
+      "amount": 2
+     }
+    ]
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "waves40",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 3,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       },
+       {
+        "unit": "vanilla:E Racer",
+        "count": 2,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0,
+        "drops": [
+         {
+          "resource": "cores"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 3,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex40",
+    "name": "Example 40: Couriers drop energy cores",
+    "host": "Nordfels",
+    "waveSet": "waves40",
+    "logic": {
+     "resources": [
+      {
+       "id": "cores",
+       "name": "Energy core",
+       "plural": "Energy cores",
+       "icon": "bolt",
+       "color": "#7fd6ff",
+       "start": 0,
+       "cap": 7
+      }
+     ],
+     "vars": {
+      "wood": 0
+     }
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "expect": "$cores == 0",
+    "within": 5
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "count('enemy') == 5",
+    "within": 20
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "isDay and $cores == 7",
+    "within": 60
+   },
+   {
+    "do": [
+     {
+      "do": "addVar",
+      "name": "$cores",
+      "value": "-3"
+     }
+    ]
+   },
+   {
+    "expect": "$cores == 4",
+    "within": 5
+   },
+   {
+    "do": [
+     {
+      "do": "addVar",
+      "name": "$cores",
+      "value": "-30"
+     }
+    ]
+   },
+   {
+    "expect": "$cores == 0",
+    "within": 5
+   }
+  ]
+ }
+}

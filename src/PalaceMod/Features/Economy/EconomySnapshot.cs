@@ -338,7 +338,7 @@ namespace PalaceMod.Economy
                         StartsCastleUp = Activates<UpgradeCastleUp>(branch),
                         DoublesHarbour = Activates<FishingHarbourUpgrade>(branch),
                         BusyUntilDawn = Activates<TempleUpgrade>(branch),
-                        BusyDawns = Research(branch),
+                        BusyDawns = Builder.Level.Templates.TemplateSlot.DaysOf(slot, i) ?? Research(branch),
                         Prayers = Activates<TemplePrayers>(branch),
                     });
                     var added = step.Branches[step.Branches.Count - 1];

@@ -115,7 +115,14 @@ namespace PalaceMod.Builder
             tool.Place(Vector2.zero);
             tool.Applied += () => OpenThing(null);
             ModTooltip.Attach(tool, "New thing", () => "A projectile, prop, pickup, area or logic object for your enemies and levels");
-            page.AddElementRow([tool]);
+            var building = ModTile.Create(bar, "tool New building", new Vector2(190f, BarH), null, "New building", 20f);
+            building.Label.alignment = TMPro.TextAlignmentOptions.Center;
+            building.Place(new Vector2(180f, 0f));
+            building.Applied += () => OpenBuilding(null);
+            ModTooltip.Attach(building, "New building", () => "A building of your own: its levels, prices, looks and rules. Levels place it from their Slots palette");
+            page.AddElementRow([tool, building]);
+            BuildBuildings(page, lib, width);
+            page.Header("Things");
             var things = lib.LogicIds(LibraryStore.LogicKind.Entity).Select(lib.Entity).Where(e => e != null)
                 .OrderBy(e => e.Name ?? e.Id, StringComparer.OrdinalIgnoreCase).ToList();
             if (things.Count == 0) page.Text("No things yet. Design a projectile for an enemy to throw, a pickup or a prop with rules.");
@@ -130,6 +137,33 @@ namespace PalaceMod.Builder
                 ModTooltip.Attach(tile, e.Name ?? e.Id, () => $"{kind}. Id: {e.Id}.\nClick to open in the Entity Studio.");
                 return tile;
             });
+        }
+
+        /// <summary>Buildings of the player's own (slot templates), opened in the building editor (Studio/Buildings).</summary>
+        private static void BuildBuildings(ModPage page, LibraryStore lib, float width)
+        {
+            var buildings = lib.LogicIds(LibraryStore.LogicKind.Slot).Select(lib.SlotTemplate).Where(t => t != null).OrderBy(t => t.Name ?? t.Id, StringComparer.OrdinalIgnoreCase).ToList();
+            if (buildings.Count == 0) return;
+            page.Header("Buildings");
+            Grid(page, width, buildings.Count, (parent, i, at, size) =>
+            {
+                var t = buildings[i];
+                string about = Studio.Buildings.BuildingPanels.Summary(t);
+                var tile = Card(parent, "building " + t.Id, at, size, t.Name ?? t.Id, about,
+                    Studio.Entities.EntityStudio.PortraitFor(DesignLibrary.PackId, Studio.Entities.EntityStudio.BuildingKey(t.Id)));
+                tile.Key = "building:" + t.Id;
+                tile.Applied += () => OpenBuilding(t.Id);
+                ModTooltip.Attach(tile, t.Name ?? t.Id, () => $"{t.Description ?? about}\nId: {t.Id}.\nClick to edit it.");
+                return tile;
+            });
+        }
+
+        internal static void OpenBuilding(string id)
+        {
+            var draft = DesignLibrary.OpenEnemies();
+            if (draft == null) return;
+            if (!Studio.Buildings.BuildingStudio.Open(draft, id, _ => Refresh(), out string error))
+                Notify.Show("Can't open the building editor: " + error, NotifyKind.Error, 5f, "builder-library");
         }
 
         internal static void OpenThing(string id)

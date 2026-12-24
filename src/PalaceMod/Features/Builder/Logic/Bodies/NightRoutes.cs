@@ -78,7 +78,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                     if (!seen.TryGetValue(key, out var routes))
                     {
                         foreach (var t in scheduled) if (Show(t, states[t], stand)) touched = true;
-                        if (touched) Flush();
+                        if (touched) { DockedMover.RefreshAll(); Flush(); }
                         seen[key] = routes = PathCheck.Check(scene, lineStart, withPoints, include, added);
                     }
                     check.Routes = routes.Where(r => !closed.Contains(r.Line)).ToList();
@@ -96,6 +96,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                     if (probe != null) { probe.enabled = false; Object.Destroy(probe.gameObject); }
                     if (cut != null) { cut.enabled = was; if (was) cut.ForceUpdate(); }
                 }
+                DockedMover.EndPreview();
                 foreach (var t in scheduled) if (t.Body != null && Walkables.DeckOf(t.Body) is { } d) Walkables.Refresh(d);
                 if (touched) Flush();
             }
@@ -166,7 +167,12 @@ namespace PalaceMod.Builder.Logic.Bodies
             var mover = o.Def?["mover"] as JObject;
             var pose = (at == null ? null : mover?["docks"]?[at] ?? (mover?["pose"] ?? mover?["poses"])?[at]) as JObject;
             if (pose == null) return (pos, rot);
-            if (Point(pose["pos"], pos) is Vector3 p) pos = p;
+            if (Point(pose["pos"], pos) is Vector3 p)
+            {
+                pos = p;
+                // A dock given as [x, z] rests on the ground there (DockedMover.Place).
+                if (mover["docks"]?[at] != null && pose["pos"] is JArray { Count: 2 } && BodyGround.Below(new Vector3(p.x, 0f, p.z), out float ground)) pos.y = ground;
+            }
             else if (Point(pose["offset"], Vector3.zero) is Vector3 off) pos += off;
             if (pose["rotY"]?.Type is JTokenType.Integer or JTokenType.Float) rot = Quaternion.Euler(0f, (float)pose["rotY"], 0f);
             return (pos, rot);
@@ -183,8 +189,12 @@ namespace PalaceMod.Builder.Logic.Bodies
         {
             Object = s.Object,
             Body = s.Entity.Go()?.GetComponent<BuilderBody>(),
-            Cut = AttachedSwitch.PropCut(s.Entity.Go()),
+            Cut = AttachedSwitch.PropCut(s.Entity.Go()) ?? UnclearedCut(s.Entity.Go()),
         }).ToList();
+
+        /// <summary>What an unbuilt building of the level's own closes until it's cleared (rubble), if it still stands.</summary>
+        private static NavmeshCut UnclearedCut(GameObject go) =>
+            go != null && go.GetComponentInChildren<Level.Templates.TemplateSlot>(true) is { Empty: { activeSelf: true } empty } ? empty.GetComponent<NavmeshCut>() : null;
 
         /// <summary>The running level, nights 1.. (or one of them), as each will be.</summary>
         public static List<NightCheck> CheckLive(int? only = null, bool withPoints = false)

@@ -95,9 +95,12 @@ class Scheduled:
         self.dock_defs = _dict(mover.get("docks"))
         self.poses, self.docks = list(self.pose_defs), list(self.dock_defs)
         self.phases = [p["id"] for p in _list(self.d.get("phases")) if isinstance(p, dict) and isinstance(p.get("id"), str)]
+        # They end by themselves, so they show only on the night they start.
+        self.short_phases = [p["id"] for p in _list(self.d.get("phases")) if isinstance(p, dict) and isinstance(p.get("id"), str) and _dict(p.get("until"))]
         self.start_at = None
         if self.docks:
-            self.start_at = mover.get("at") if isinstance(mover.get("at"), str) else self.docks[0]
+            here = [k for k, v in self.dock_defs.items() if isinstance(v, dict) and _is_placement(v, own)]
+            self.start_at = mover["at"] if mover.get("at") in self.docks else here[0] if here else self.docks[0]
         elif self.poses:
             here = [k for k, v in self.pose_defs.items() if isinstance(v, dict) and _is_placement(v, own)]
             self.start_at = here[-1] if here else self.poses[0] if _dict(self.d.get("body")).get("walkable") is True else None
@@ -124,6 +127,8 @@ class Scheduled:
         out, now = [], {"on": self.starts_on, "gone": False, "at": self.start_at, "phase": None, "conditional": False}
         for n in range(1, max(1, nights) + 1):
             now = {**now, "night": n, "signals": [], "changes": []}
+            if now["phase"] in self.short_phases:
+                now["phase"] = None
             for i in at(self.entries, n):
                 e = self.entries[i]
                 name = _do(e)
@@ -143,7 +148,8 @@ class Scheduled:
                 elif effect == "place":
                     now["at"] = name
                 elif effect == "phase":
-                    now["phase"] = name
+                    if now["on"]:   # one that's off doesn't hear it
+                        now["phase"] = name
                 else:
                     now["signals"].append(name)
                 if e.get("if") is not None and before != [now[k] for k in ("on", "gone", "at", "phase")]:
@@ -169,6 +175,9 @@ def template_of(data, id_):
 def objects(data, level):
     """Every place and attached object of a level, scheduled or not."""
     logic = _dict(level.get("logic"))
+    if any(isinstance(p, dict) and "preset" in p for p in _list(logic.get("places"))):
+        import palace_logic   # a preset can bring the docks, the poses or the schedule
+        logic = _dict(palace_logic.expand_presets({**data, "levels": [level]}, [])["levels"][0].get("logic"))
     out = [Scheduled("place:" + p["id"], p["id"], p, template_of(data, p.get("entity")))
            for p in _list(logic.get("places")) if isinstance(p, dict) and isinstance(p.get("id"), str)]
     return out + [Scheduled(k, k, a) for k, a in _dict(logic.get("attach")).items() if isinstance(a, dict)]
@@ -293,7 +302,9 @@ def footprints(objs, night, mesh_size=None):
             seen, k = mesh_size(look["mesh"]), look.get("scale") if _num(look.get("scale")) else 1
             if seen and not look.get("offset") and not look.get("rot") and min(w, seen[0] * k) >= 1 and min(d, seen[1] * k) >= 1:
                 w, d = min(w, seen[0] * k), min(d, seen[1] * k)
-        out.append({"x": pos[0], "z": pos[2], "w": w, "d": d, "yaw": yaw, "top": pos[1] + h,
+        dock = s["at"] in o.dock_defs
+        out.append({"rest": dock and isinstance(pose.get("pos"), list) and len(pose["pos"]) == 2, "rise": h, "dock": dock,
+                    "x": pos[0], "z": pos[2], "w": w, "d": d, "yaw": yaw, "top": pos[1] + h,
                     "walk": walk, "round": box is None and not walk, "fixed": not (o.poses or o.docks)})
     return out
 
@@ -318,7 +329,10 @@ def open_decks(prints, ground, cell):
         around = [(f["x"] + i * cell / 2, f["z"] + j * cell / 2) for i in range(-n, n + 1) for j in range(-n, n + 1)]
         touching[k] = [p for p in around if inside(f, p[0], p[1], cell / 2)]
         under = max([h for h in (ground(x, z) for x, z in touching[k] if inside(f, x, z)) if h is not None] or [f["top"]])
-        if f["fixed"]:
+        if f.get("rest"):
+            here = ground(f["x"], f["z"])
+            f["top"] = (under - f["rise"] if here is None else here) + f["rise"]
+        if f["fixed"] or f.get("dock") and under - f["top"] <= MAX_STEP:
             f["top"] = max(f["top"], under)
         elif under > f["top"] + CLIMB:
             touching[k] = []   # buried where it meets its bank: the ground is a wall there

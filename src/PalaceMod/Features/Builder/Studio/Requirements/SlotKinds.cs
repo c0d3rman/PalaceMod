@@ -20,7 +20,7 @@ namespace PalaceMod.Builder.Studio.Requirements
         [
             ("castle", SlotKind.Castle),
             ("house", SlotKind.Economy), ("mill", SlotKind.Economy), ("field", SlotKind.Economy), ("mine", SlotKind.Economy),
-            ("harb", SlotKind.Economy), ("treasur", SlotKind.Economy), ("farm", SlotKind.Economy), ("fish", SlotKind.Economy),
+            ("harb", SlotKind.Economy), ("treasur", SlotKind.Economy), ("farm", SlotKind.Economy), ("fish", SlotKind.Economy), ("brewer", SlotKind.Economy), ("kegs", SlotKind.Economy),
             ("gate", SlotKind.Wall), ("wall", SlotKind.Wall), ("barricade", SlotKind.Wall), ("bridge", SlotKind.Wall),
             ("tower", SlotKind.Military), ("outpost", SlotKind.Military), ("archer", SlotKind.Military), ("barrack", SlotKind.Military),
             ("hero", SlotKind.Military), ("knight", SlotKind.Military), ("stable", SlotKind.Military),
@@ -105,7 +105,7 @@ namespace PalaceMod.Builder.Studio.Requirements
         private static string Card(string key, StudioItem item, SlotKind kind, List<int> costs)
         {
             var sb = new StringBuilder();
-            if (Descriptions.For(DescKind.SlotKind, kind.ToString()) is string what) sb.AppendLine($"<color=#{ModStyle.Hex(ModStyle.Dim)}>{Label(kind)}: {what}</color>");
+            if (StudioScene.NativeFor(item)?.Template == null && Descriptions.For(DescKind.SlotKind, kind.ToString()) is string what) sb.AppendLine($"<color=#{ModStyle.Hex(ModStyle.Dim)}>{Label(kind)}: {what}</color>");
             var income = RequirementState.Income(key);
             if (income.Any(i => i != 0))
             {

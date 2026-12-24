@@ -156,7 +156,7 @@ namespace PalaceMod.Tests
 
             var pack = Read(V1Pack(@"{ ""id"": ""m"", ""base"": ""building:mill"", ""pos"": [1,0,1] },
                                       { ""id"": ""z"", ""base"": ""building:castle"", ""pos"": [1,0,5] }"));
-            var errors = Validator.Validate(pack).Where(i => i.Severity == Severity.Error).ToList();
+            var errors = Validator.Validate(pack, new ContentTests.Game()).Where(i => i.Severity == Severity.Error).ToList();
             Assert.Equal(1, errors.Count, "only the unknown kind is an error: " + string.Join("; ", errors));
             Assert.True(errors[0].Path.EndsWith("add[1].base"), "error on the unknown kind");
         }

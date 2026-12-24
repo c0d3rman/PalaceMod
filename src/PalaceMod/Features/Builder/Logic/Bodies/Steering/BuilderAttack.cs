@@ -34,6 +34,10 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
         internal ActionList Do;
         internal string Source;
         internal LogicEntity LastTarget;
+        /// <summary>It belongs to a boss phase, and goes with it.</summary>
+        internal bool OfPhase;
+        /// <summary>A phase with a `replace` attack rests it.</summary>
+        internal bool Resting;
         private float cooldown = -1;
         private AutoAttack baseAttack;
         private TaggedObject tagged;
@@ -102,18 +106,18 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
             tagged = GetComponent<TaggedObject>();
             hp = GetComponent<Hp>();
             movement = GetComponent<PathfindMovement>();
-            cooldown = baseAttack != null ? Mathf.Max(baseAttack.cooldownAfterSpawn, 0) : 0;
+            cooldown = OfPhase ? 0 : baseAttack != null ? Mathf.Max(baseAttack.cooldownAfterSpawn, 0) : 0;
         }
 
         private void Update()
         {
             var world = LogicWorld.Current;
-            if (world == null || Entity == null) return;
+            if (world == null || Entity == null || Resting) return;
             var cycle = DayNightCycle.Instance;
             bool day = cycle == null || cycle.CurrentTimestate == DayNightCycle.Timestate.Day;
             if ((When == "night" && day) || (When == "day" && !day)) return;
             if (hp != null && hp.KnockedOut) return;
-            if (movement != null && !movement.enabled) return;   // knocked back, or the game froze it
+            if (movement != null && !movement.enabled || Leaps.Flying(gameObject)) return;   // knocked back, leaping, or the game froze it
             if (StatusFlags.Has(gameObject, "stunned") || StatusFlags.Has(gameObject, "disarmed")) return;
             cooldown -= Time.deltaTime;
             if (cooldown > 0) return;

@@ -121,6 +121,13 @@ namespace PalaceMod.Builder.Studio.Logic
         {
             var fake = new JObject { ["when"] = prms == null ? ev : new JObject(prms.Properties().Select(p => new JProperty(p.Name, p.Value))) { ["on"] = ev } };
             page.Text(LogicFields.Dim($"When {LogicFields.Esc(source.Title)} {LogicFields.Esc(RuleText.When(fake, source.Kind).Replace("this ", ""))}, {LogicFields.Esc(target.Title)}…"));
+            var docks = DockTools.Names(target);
+            if (docks.Count > 0) StudioDock.SmallHeader(page, "Its docks");
+            foreach (var dock in docks)
+            {
+                string input = dock;
+                StudioDock.DetailRow(page, input, "glides to this dock", false, null, () => Write(source, target, ev, prms, input));
+            }
             StudioDock.SmallHeader(page, "Built in");
             foreach (var (name, desc) in Wires.BuiltIns)
             {
@@ -150,7 +157,7 @@ namespace PalaceMod.Builder.Studio.Logic
                 var s = LogicDoc.Node(logic, source.Kind, source.Id, true);
                 var t = LogicDoc.Node(logic, target.Kind, target.Id, true);
                 if (s == null || t == null || name == null) throw new InvalidOperationException("can't wire these");
-                listener = Wires.Add(s, t, name, ev, prms, input);
+                listener = Wires.Add(s, t, name, ev, prms, input, builtIn: DockTools.Names(target).Contains(input));
             }));
             RuleEditor.Close();
             LogicStudio.Changed();

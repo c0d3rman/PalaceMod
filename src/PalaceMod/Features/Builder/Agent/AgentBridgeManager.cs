@@ -132,6 +132,7 @@ namespace PalaceMod.Builder.Agent
                 nextStatus = Time.unscaledTime + 2f;
                 WriteStatus();
             }
+            WriteContent();
             if (Time.unscaledTime < nextPoll) return;
             nextPoll = Time.unscaledTime + 0.1f;
             if (!File.Exists(CommandRequest)) return;
@@ -171,6 +172,28 @@ namespace PalaceMod.Builder.Agent
             string lower = line.ToLowerInvariant();
             if (ReadOnly.Any(r => lower == r || lower.StartsWith(r + " "))) return;
             GameplayImpact.Mark("Agent bridge command");
+        }
+
+        private string contentFor;
+
+        /// <summary>What this player's game has to build with, for `palace.py ref scenery` and its checks: written once
+        /// the game's files are read, and again when a DLC becomes available.</summary>
+        private void WriteContent()
+        {
+            if (!Library.GameContent.Ready || !Catalog.GameReady) return;
+            string owned = Library.Dlc.Owned;
+            if (contentFor == owned) return;
+            contentFor = owned;
+            try
+            {
+                string path = Path.Combine(KitDir, "reference", "scenery.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, Library.GameContent.ToJson().ToString(Newtonsoft.Json.Formatting.None));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"Couldn't write the scenery list for the agent kit: {e.Message}");
+            }
         }
 
         private void WriteStatus()
@@ -214,18 +237,6 @@ namespace PalaceMod.Builder.Agent
                 using var file = File.Create(path);
                 stream.CopyTo(file);
                 n++;
-            }
-            // The cross-map scenery library's catalog, for `palace.py ref scenery` and prop checks.
-            using (var scenery = asm.GetManifestResourceStream("PalaceMod.Assets.scenery.json"))
-            {
-                if (scenery != null)
-                {
-                    string path = Path.Combine(KitDir, "reference", "scenery.json");
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    using var file = File.Create(path);
-                    scenery.CopyTo(file);
-                    n++;
-                }
             }
             return n;
         }

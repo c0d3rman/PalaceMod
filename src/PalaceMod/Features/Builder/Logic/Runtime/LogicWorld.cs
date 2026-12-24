@@ -111,9 +111,18 @@ namespace PalaceMod.Builder.Logic
             if (logic["vars"] is JObject vars)
                 foreach (var p in vars.Properties())
                     Level.Vars[p.Name] = StartValue(p.Value, ctx, $"{levelPath}.logic.vars.{p.Name}");
+            foreach (var r in (logic["resources"] as JArray ?? []).OfType<JObject>())
+                if (r.ToObject<Model.Logic.ResourceDef>() is { Id: { Length: > 0 } } res)
+                {
+                    Resources[res.Id] = res;
+                    Level.Vars[res.Id] = Value.Number(Model.Logic.ResourceMath.Clamp(res, res.Start ?? 0));
+                }
 
             AttachRules(Level, logic["rules"] as JArray, $"{levelPath}.logic.rules");
         }
+
+        /// <summary>The level's resources by id, in the order declared (each is the level variable of that name).</summary>
+        public readonly Dictionary<string, Model.Logic.ResourceDef> Resources = new(StringComparer.Ordinal);
 
         /// <summary>The level's `logic` block as loaded (after preset expansion): hud, kingActions, ... for L2/L3.</summary>
         public JObject LevelLogic { get; private set; } = new();
@@ -274,6 +283,8 @@ namespace PalaceMod.Builder.Logic
             if (place?["rules"] is JArray pr) AttachRules(e, pr, $"{ppath}.rules");
             AttachSchedule(e, place, tdef, ppath, tpath);
 
+            SetUpPhases(e, (e.Def?["phases"] ?? tdef?["phases"]) as JArray, $"{tpath}.phases");
+
             if (e.Spawned) { liveSpawned++; CountCap(e, +1); }
             RulesChanged?.Invoke(e);
             Raise("spawn", e, e.Owner, 0, null, null, 0);
@@ -362,6 +373,7 @@ namespace PalaceMod.Builder.Logic
             }
             timers.RemoveAll(ri => ri.Owner == e);
             nears.RemoveAll(ri => ri.Owner == e);
+            if (e.Phases != null) { if (e.Phases.Now != null) Depart(e, e.Phases); phased.Remove(e); }
             foreach (var n in nears) n.NearInside?.Remove(e);
             // Links: a gone part leaves its parent quietly; a gone parent's parts follow their onParentDeath.
             if (e.Parent != null) { e.Parent.Children.Remove(e); Linked.Remove(e); e.Parent = null; e.Link = null; }
@@ -389,6 +401,7 @@ namespace PalaceMod.Builder.Logic
                 if (r.Event == "every" && !timers.Contains(ri)) { ri.NextTime = LocalTime(e) + r.Seconds; timers.Add(ri); }
                 if (r.Event == "near" && !nears.Contains(ri)) { ri.NearInside = []; nears.Add(ri); }
             }
+            if (e.Phases != null && !phased.Contains(e)) phased.Add(e);
             if (raiseSpawn) Raise("spawn", e, e.Owner, 0, null, null, 0);
         }
 
@@ -514,6 +527,7 @@ namespace PalaceMod.Builder.Logic
             {
                 if (byEvent.TryGetValue("signal", out var all))
                     foreach (var ri in all.ToArray()) if (ri.Rule.Of == null) TryFire(ri, e);
+                foreach (var p in phased.ToArray()) PhaseSignal(p, e.Text, e.Depth);
                 return;
             }
             if (RuleCompiler.GlobalEvents.Contains(e.Name))
@@ -529,6 +543,7 @@ namespace PalaceMod.Builder.Logic
                     foreach (var ri in s.Rules.ToArray())
                         if (ri.Rule.Of == null && ri.Rule.Event == e.Name) TryFire(ri, e);
                 if (e.Name is "damaged" or "healed") HpCrossings(s, e);
+                if (e.Name == "damaged" && s.Phases != null) TickPhases(s, hit: true, depth: e.Depth);
             }
             if (ofByEvent.TryGetValue(e.Name, out var ofs) && ofs.Count > 0 && s != null)
                 foreach (var ri in ofs.ToArray())
@@ -561,6 +576,7 @@ namespace PalaceMod.Builder.Logic
             }
             foreach (var ri in t.Rules.ToArray())
                 if (ri.Rule.Event == "signal" && ri.Rule.Of == null) TryFire(ri, e);
+            if (t.Phases != null) PhaseSignal(t, e.Text, e.Depth);
         }
 
         /// <summary>`hpBelow`: edge-triggered on the owner's damage, re-armed when healed above.</summary>
@@ -666,6 +682,7 @@ namespace PalaceMod.Builder.Logic
                 stepCount++;
                 AdvanceClocks();
                 RunTimers(stepTime);
+                if (phased.Count > 0) foreach (var e in phased.ToArray()) TickPhases(e);
                 if (stepCount % 2 == 0)
                 {
                     PollNear();
@@ -799,6 +816,7 @@ namespace PalaceMod.Builder.Logic
             if (LogicServices.Stats == null) return;
             foreach (var ri in timers) Advance(ri.Owner);
             foreach (var t in waiting) Advance(t.Clock);
+            foreach (var e in phased) Advance(e);
         }
 
         private void Advance(LogicEntity e)
@@ -863,6 +881,8 @@ namespace PalaceMod.Builder.Logic
         {
             e ??= Level;
             if (name.StartsWith("$")) name = name.Substring(1);
+            // A resource stays between 0 and its cap, whatever changes it (a rule, a drop, income).
+            if (e == Level && v.Kind == ValueKind.Number && Resources.TryGetValue(name, out var res)) v = Value.Number(Model.Logic.ResourceMath.Clamp(res, v.Num));
             bool changed = !e.Vars.TryGetValue(name, out var old) || !old.Equals(v);
             e.Vars[name] = v;
             if (changed) Raise("varChanged", e, null, v.Kind is ValueKind.Number or ValueKind.Bool ? v.Num : 0, null, name, depth);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using PalaceMod.Builder.Level;
+using PalaceMod.Builder.Level.Templates;
 using PalaceMod.Builder.Logic;
 using PalaceMod.Builder.Logic.Bodies;
 using PalaceMod.Builder.Model;
@@ -43,7 +44,7 @@ namespace PalaceMod.Builder.Studio.Logic
         {
             if (objects != null) return;
             var lv = Studio.Level;
-            pack = Studio.Draft != null && lv != null ? JObject.Parse(PackSerializer.WriteCompact(Studio.Draft.Pack)) : [];
+            pack = Studio.Draft != null && lv != null ? JObject.Parse(PackSerializer.WriteCompact(Model.Logic.Presets.Expand(Studio.Draft.Pack, []))) : [];
             level = (pack["levels"] as JArray)?.OfType<JObject>().FirstOrDefault(l => (string)l["id"] == lv.Id) ?? [];
             objects = ScheduleTimeline.Objects(pack, level);
         }
@@ -80,7 +81,7 @@ namespace PalaceMod.Builder.Studio.Logic
             Read();
             var l = (JObject)level.DeepClone();
             foreach (var f in new[] { "waveSet", "name", "description" }) l.Remove(f);
-            var t = new JObject { ["level"] = l, ["entities"] = pack["entities"]?.DeepClone() };
+            var t = new JObject { ["level"] = l, ["entities"] = pack["entities"]?.DeepClone(), ["slots"] = pack["slotTemplates"]?.DeepClone() };
             foreach (var p in t.Descendants().OfType<JProperty>().Where(p => p.Name is "schedule" or "rules" or "vars" or "labels").ToList()) p.Remove();
             // An attach entry made only to hold a schedule, once empty, is no change to the ground.
             if (l["logic"] is JObject logic)
@@ -127,6 +128,7 @@ namespace PalaceMod.Builder.Studio.Logic
         {
             foreach (var (thing, root) in things)
             {
+                if (root != null && root.GetComponent<DockedMover>() is { } docked) docked.Discard();
                 if (thing.Body != null && Walkables.DeckOf(thing.Body) is { } deck)
                 {
                     foreach (var g in deck.Ghosts.Values) { if (g.hide != null) Object.DestroyImmediate(g.hide.gameObject); if (g.ghost != null) Object.DestroyImmediate(g.ghost); }
@@ -169,6 +171,20 @@ namespace PalaceMod.Builder.Studio.Logic
                 }
                 catch (Exception e) { Log.For<ScheduleManager>().Caught($"A stand-in for {o.Key} failed", e); }
             }
+            // Buildings of the pack's own that close the way until the player clears them (rubble): nobody knows on which
+            // night that is, so they stand.
+            foreach (var add in Studio.Level.BuildSlots?.Add ?? [])
+            {
+                if (add?.Template == null || Studio.Draft.Pack.SlotTemplates?.FirstOrDefault(t => t?.Id == add.Template) is not { Empty: not null } template) continue;
+                if (StudioScene.Find("add:" + add.Id) is not { Removed: false } item) continue;
+                try
+                {
+                    if (SlotChassis.EmptyCut(template, BuilderServices.Packs.Find(Studio.Draft.Pack.Id), item.Pos, item.Yaw) is not { } cut) continue;
+                    if (things.Select(t => t.thing).FirstOrDefault(t => t.Object.Key == "add:" + add.Id) is { } thing) thing.Cut = cut;
+                    else things.Add((new NightRoutes.Thing { Object = new ScheduledObject { Key = "add:" + add.Id, Id = add.Id, Def = [] }, Cut = cut }, null));
+                }
+                catch (Exception e) { Log.For<ScheduleManager>().Caught($"A stand-in for {add.Id} failed", e); }
+            }
             layout = Layout();
             scanned = true;
         }
@@ -193,13 +209,20 @@ namespace PalaceMod.Builder.Studio.Logic
             shape.Remove("hittable");
             body.Setup(shape, "neutral", false);
             BuilderMover mover = null;
-            if (o.Def["mover"] is JObject m)
+            DockedMover docked = null;
+            if (o.Def["mover"] is JObject { } dm && dm["docks"] is JObject { Count: > 0 })
+            {
+                docked = go.AddComponent<DockedMover>();
+                docked.StandIn = true;
+                docked.Configure(entity, dm);
+            }
+            else if (o.Def["mover"] is JObject m)
             {
                 mover = go.AddComponent<BuilderMover>();
                 mover.enabled = false;
                 mover.Configure(entity, m);
             }
-            if (body.Walkable) Walkables.Add(body, mover);
+            if (body.Walkable) Walkables.Add(body, mover, docked);
             foreach (var r in go.GetComponentsInChildren<Renderer>(true)) if (r.gameObject.layer != 6) r.enabled = false;
             if (go.transform.Find(BodyVisual.ChildName) is { } look) Object.DestroyImmediate(look.gameObject);
             go.SetActive(o.StartsOn);

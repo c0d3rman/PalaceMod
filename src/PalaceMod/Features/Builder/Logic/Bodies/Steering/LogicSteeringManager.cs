@@ -47,7 +47,9 @@ namespace PalaceMod
             Teams.Convert = (e, go, team) => SteerTeams.Convert(e, go, team);
             SteerActions.Register();
             LogicSaveState.Register("steering", SteerSave.Capture, SteerSave.Restore);
-            DevCommands.Register("logic-steer", "logic-steer apply <role> <json> | state <role> | units   steering (L2): apply a unit template's targeting/movement/attacks to live units, inspect", SteerDev.Run);
+            LogicSaveState.Register("leaps", Leaps.Capture, Leaps.Restore);
+            LogicWorld.Ending += _ => Leaps.Clear();
+            DevCommands.Register("logic-steer", "logic-steer apply <role> <json> | state <role> | units | leaps   steering (L2): apply a unit template's targeting/movement/attacks to live units, inspect", SteerDev.Run);
         }
 
         // ------------------------------------------------------------------ registry
@@ -116,7 +118,8 @@ namespace PalaceMod
 
         internal static IEnumerable<SteerState> States => states.Values;
 
-        internal static void Suppress(AutoAttack a) { if (a != null) suppressed.Add(a.GetInstanceID()); }
+        internal static bool Suppress(AutoAttack a) => a != null && suppressed.Add(a.GetInstanceID());
+        internal static void Unsuppress(AutoAttack a) { if (a != null) suppressed.Remove(a.GetInstanceID()); }
 
         // ------------------------------------------------------------------ `.target` and targetChanged
 
@@ -242,6 +245,7 @@ namespace PalaceMod
             }
             float dt = Time.deltaTime;
             if (dt <= 0) return;
+            if (Leaps.Any) Leaps.Tick(dt);
             if (Drifts.Any) ApplyDrifts(dt);
             pollTimer += dt;
             if (pollTimer < 0.1f) return;
@@ -271,7 +275,7 @@ namespace PalaceMod
                 if (go == null || !e.Alive) continue;
                 var v = Drifts.Velocity(e);
                 if (v.sqrMagnitude < 1e-6f) continue;
-                if (StatusFlags.Has(go, "rooted")) continue;
+                if (StatusFlags.Has(go, "rooted") || Leaps.Flying(go)) continue;
                 var step = new Vector3(v.x, 0, v.z) * dt;
                 var pm = go.GetComponent<PathfindMovement>();
                 if (pm is PathfindMovementEnemy en) go.transform.position = SnapNear(go.transform.position + step, en.GetNearestGroundPosition(go.transform.position + step), en);
@@ -372,7 +376,7 @@ namespace PalaceMod
                     if (Declared(t, nameof(AutoAttack.Update)) is { } m) yield return m;
             }
 
-            private static bool Prefix(AutoAttack __instance) => suppressed.Count == 0 || !suppressed.Contains(__instance.GetInstanceID());
+            private static bool Prefix(AutoAttack __instance) => (suppressed.Count == 0 || !suppressed.Contains(__instance.GetInstanceID())) && !Leaps.Held(__instance);
         }
 
         // ------------------------------------------------------------------ patches: movement
@@ -469,6 +473,7 @@ namespace PalaceMod
                 __state = -1;
                 if (LogicWorld.Current == null) return true;
                 var go = __instance.gameObject;
+                if (Leaps.Flying(go)) return false;
                 if (StatusFlags.Has(go, "rooted") || StatusFlags.Has(go, "stunned")) return false;
                 if (states.Count == 0) return true;
                 var st = Get(__instance);
@@ -528,6 +533,36 @@ namespace PalaceMod
                 if (__state < 0) return;
                 if (__instance is PathfindMovementEnemy en) en.movementSpeed = __state;
                 else if (__instance is PathfindMovementPlayerunit pu) pu.movementSpeed = __state;
+            }
+        }
+
+        // ------------------------------------------------------------------ patches: leaps
+
+        /// <summary>The game's knockback and jumps would fight a leap over the unit's position.</summary>
+        [HarmonyPatch]
+        private static class LeapOwnsPosition
+        {
+            private static IEnumerable<MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(typeof(KnockbackBehavior), nameof(KnockbackBehavior.ApplyKnockback));
+                yield return AccessTools.Method(typeof(JumpBehaviour), "Update");
+                yield return AccessTools.Method(typeof(UnitDashJumpEnemy), "Update");
+                yield return AccessTools.Method(typeof(UnitDashJump), "Update");
+            }
+
+            private static bool Prefix(MonoBehaviour __instance) => !Leaps.Flying(__instance.gameObject);
+        }
+
+        /// <summary>A leaping king isn't steered: he faces and moves the way he flies.</summary>
+        [HarmonyPatch(typeof(PlayerMovement), nameof(PlayerMovement.MoveScript))]
+        private static class KingLeap
+        {
+            private static bool Prefix(PlayerMovement __instance)
+            {
+                if (Leaps.KingVelocity is not { } v) return true;
+                Leaps.kingVelocity(__instance) = v;
+                Leaps.kingFall(__instance) = 0f;
+                return false;
             }
         }
 

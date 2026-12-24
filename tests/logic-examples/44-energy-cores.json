@@ -1,0 +1,264 @@
+{
+ "example": 44,
+ "title": "Energy cores, start to finish",
+ "doc": "Couriers drop cores, a house pays them each dawn, its upgrade costs them and a tower is boosted for one night, over two dawns",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex44",
+  "name": "Example 44: Energy cores, start to finish",
+  "statuses": [
+   {
+    "id": "volley",
+    "name": "Volley",
+    "mods": {
+     "attackCooldown": {
+      "mult": 0.5
+     }
+    }
+   }
+  ],
+  "units": [
+   {
+    "id": "courier",
+    "name": "Courier",
+    "base": "vanilla:E Racer",
+    "drops": [
+     {
+      "resource": "cores"
+     }
+    ]
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "waves44",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 4,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     },
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 4,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     },
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 4,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     },
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 4,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex44",
+    "name": "Example 44: Energy cores, start to finish",
+    "host": "Nordfels",
+    "waveSet": "waves44",
+    "buildSlots": {
+     "edit": [
+      {
+       "ref": "House Variant (4)",
+       "upgrades": [
+        {
+         "income": {
+          "cores": 1
+         }
+        },
+        {
+         "pay": {
+          "cores": 3
+         },
+         "income": {
+          "cores": 1
+         }
+        }
+       ]
+      },
+      {
+       "ref": "Defense Tower Variant",
+       "upgradeCap": 1
+      }
+     ]
+    },
+    "logic": {
+     "resources": [
+      {
+       "id": "cores",
+       "name": "Energy core",
+       "plural": "Energy cores",
+       "icon": "bolt",
+       "color": "#7fd6ff",
+       "start": 0,
+       "cap": 20
+      }
+     ],
+     "attach": {
+      "slot:House Variant (4)": {
+       "name": "house"
+      },
+      "slot:Defense Tower Variant": {
+       "name": "tower",
+       "boosts": [
+        {
+         "id": "volley",
+         "label": "Volley",
+         "description": "Shoots twice as fast.",
+         "pay": {
+          "cores": 1
+         },
+         "for": "night",
+         "status": "volley"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle 2"
+   },
+   {
+    "cmd": "agent gold 100"
+   },
+   {
+    "do": [
+     {
+      "do": "building",
+      "slot": "@tower",
+      "op": "build"
+     }
+    ]
+   },
+   {
+    "cmd": "agent teleport -10.7 17"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "cmd": "hold House"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "expect": "@house.level == 1 and $cores == 0",
+    "within": 5
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "count('enemy') == 4",
+    "within": 20
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "isDay",
+    "within": 60
+   },
+   {
+    "expect": "$cores == 5",
+    "within": 10
+   },
+   {
+    "cmd": "agent teleport -10.7 17"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "cmd": "hold House"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "expect": "@house.level == 2 and $cores == 2",
+    "within": 5
+   },
+   {
+    "cmd": "agent teleport -18 -20"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "cmd": "hold Defense Tower"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "expect": "$cores == 1 and @tower.stacks('volley') == 1",
+    "within": 5
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "count('enemy') == 4 and @tower.stacks('volley') == 1",
+    "within": 20
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "isDay",
+    "within": 60
+   },
+   {
+    "expect": "$cores == 7 and @tower.stacks('volley') == 0",
+    "within": 10
+   }
+  ]
+ }
+}

@@ -1,0 +1,262 @@
+{
+ "example": 37,
+ "title": "Two decks that share docks",
+ "doc": "A deck waits for a taken dock, two that want each other's dock swap, and a new order mid-glide turns the deck round",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex37",
+  "name": "Example 37: Shared dock",
+  "levels": [
+   {
+    "id": "ex37",
+    "name": "Example 37: Shared dock",
+    "description": "",
+    "host": "Nordfels",
+    "base": "flat",
+    "waveSet": "ex37-nights",
+    "terrain": {
+     "origin": [
+      -56.0,
+      -92.0
+     ],
+     "cell": 2.0,
+     "size": [
+      67,
+      58
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dSxDQAwCANBxmL/iq3CBmkiIRTdLeCvHAEAAHCXZ36zVlTo0KHjtaNcKAAAAB9o",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AY2uDBfzCob4DQ/5n/QGh5qMR/BijN/gNC2x+ACjAyMYwYAAA="
+     }
+    },
+    "logic": {
+     "places": [
+      {
+       "id": "ferry",
+       "kind": "prop",
+       "body": {
+        "box": [
+         6,
+         24
+        ],
+        "height": 1.0,
+        "walkable": true
+       },
+       "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+       },
+       "pos": [
+        -34.0,
+        -1.0,
+        -39.0
+       ],
+       "mover": {
+        "docks": {
+         "west": {
+          "offset": [
+           0,
+           0,
+           0
+          ]
+         },
+         "middle": {
+          "offset": [
+           30,
+           0,
+           0
+          ]
+         },
+         "east": {
+          "offset": [
+           60,
+           0,
+           0
+          ]
+         }
+        },
+        "at": "west",
+        "speed": 6
+       },
+       "rules": [
+        {
+         "note": "fixture observer",
+         "when": "dock",
+         "do": [
+          {
+           "do": "addVar",
+           "name": "$arrivals",
+           "value": 1
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "skiff",
+       "kind": "prop",
+       "body": {
+        "box": [
+         6,
+         24
+        ],
+        "height": 1.0,
+        "walkable": true
+       },
+       "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+       },
+       "pos": [
+        -4.0,
+        -1.0,
+        -39.0
+       ],
+       "mover": {
+        "docks": {
+         "west": {
+          "offset": [
+           -30,
+           0,
+           0
+          ]
+         },
+         "middle": {
+          "offset": [
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        "at": "middle",
+        "speed": 6
+       }
+      }
+     ],
+     "vars": {
+      "arrivals": 0
+     }
+    }
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "ex37-nights",
+    "name": "ex37-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     }
+    ],
+    "startingGold": 200
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "agent invulnerable on"
+   },
+   {
+    "cmd": "agent god on"
+   },
+   {
+    "cmd": "agent teleport 40 0"
+   },
+   {
+    "do": [
+     {
+      "do": "signal",
+      "name": "middle",
+      "to": "@ferry"
+     }
+    ]
+   },
+   {
+    "wait": 3
+   },
+   {
+    "expect": "@ferry.dock == 'west' and @skiff.dock == 'middle'",
+    "within": 5
+   },
+   {
+    "do": [
+     {
+      "do": "signal",
+      "name": "west",
+      "to": "@skiff"
+     }
+    ]
+   },
+   {
+    "expect": "@ferry.dock == 'middle' and @skiff.dock == 'west'",
+    "within": 15
+   },
+   {
+    "expect": "$arrivals == 1",
+    "within": 5
+   },
+   {
+    "do": [
+     {
+      "do": "signal",
+      "name": "east",
+      "to": "@ferry"
+     },
+     {
+      "do": "wait",
+      "seconds": 1.5
+     },
+     {
+      "do": "signal",
+      "name": "middle",
+      "to": "@ferry"
+     }
+    ]
+   },
+   {
+    "wait": 2
+   },
+   {
+    "expect": "@ferry.dock == 'middle'",
+    "within": 12
+   },
+   {
+    "expect": "$arrivals == 2",
+    "within": 5
+   }
+  ]
+ }
+}

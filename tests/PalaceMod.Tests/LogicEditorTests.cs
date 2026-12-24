@@ -13,7 +13,7 @@ namespace PalaceMod.Tests
         public static void CatalogCoversTheDocsEventsAndActions()
         {
             string[] events = ["spawn", "death", "damaged", "healed", "hpBelow", "attack", "hit", "kill", "every", "after", "near", "enter", "exit", "inside", "empty", "occupied",
-                "impact", "expire", "arrive", "end", "pickup", "interact", "signal", "varChanged", "statusStart", "statusEnd", "statusTick", "targetChanged", "built", "upgraded",
+                "impact", "expire", "arrive", "depart", "dock", "end", "pickup", "interact", "signal", "varChanged", "statusStart", "statusEnd", "statusTick", "targetChanged", "built", "upgraded",
                 "repaired", "coinDrop", "coinPickup", "lineSpawn", "levelStart", "dusk", "nightStart", "dawn", "day", "waveCleared", "goldChanged", "kingAction", "levelEnd"];
             foreach (var e in events) Assert.True(LogicCatalog.Event(e) != null, "event " + e);
             string[] actions = ["spawn", "launch", "spawnGroup", "replace", "damage", "heal", "kill", "revive", "setHp", "setStat", "applyStatus", "removeStatus", "convert",

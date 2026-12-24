@@ -27,6 +27,9 @@ namespace PalaceMod
         private const float PadLeft = 34f, PadRight = 20f, PadY = 8f;
         private const float FontSize = 24f;
 
+        /// <summary>Room something else takes at the top centre (the Builder's boss bars); messages go under it.</summary>
+        internal static float Above;
+
         private class Message
         {
             public string Text, Key;
@@ -91,7 +94,7 @@ namespace PalaceMod
             SyncScale();
             float now = Time.unscaledTime;
             float dt = Time.unscaledDeltaTime;
-            float y = TopMargin;
+            float y = TopMargin + Above;
             for (int i = 0; i < messages.Count; i++)
             {
                 var m = messages[i];

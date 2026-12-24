@@ -38,6 +38,7 @@ namespace PalaceMod.Builder.Studio.Entities
         {
             var all = EntityStudio.All.ToList();
             var cur = EntityStudio.Entity;
+            bool here = EntityStudio.Active && !Buildings.BuildingStudio.On;
             foreach (var group in all.GroupBy(ThingKinds.Of).OrderBy(g => Array.FindIndex(ThingKinds.All, k => k.Id == g.Key) is int i && i >= 0 ? i : 99))
             {
                 StudioDock.SmallHeader(page, ThingKinds.Label(group.Key) + (group.Count() > 1 ? "s" : ""));
@@ -49,7 +50,7 @@ namespace PalaceMod.Builder.Studio.Entities
                     });
             }
             if (all.Count == 0) page.Text(Dim("No things yet: projectiles, props, pickups, areas and logic objects your enemies and levels use."));
-            EnemyDock.Grid(page, "Thing", new[] { "new" }, 82f, _ => ("new", null, "+ New", null, EntityStudio.Active && cur == null, "New thing", "A projectile, prop, pickup, area or logic object."),
+            EnemyDock.Grid(page, "Thing", new[] { "new" }, 82f, _ => ("new", null, "+ New", null, here && cur == null, "New thing", "A projectile, prop, pickup, area or logic object."),
                 _ => { if (EntityStudio.Active) EntityStudio.Select(null); else EntityStudio.Enter(null); });
             if (cur == null) return;
             page.Button("Duplicate", EntityStudio.Duplicate, "Makes a copy of this thing to vary.");
@@ -67,6 +68,7 @@ namespace PalaceMod.Builder.Studio.Entities
 
         public static void Inspector(ModPage page, Action<IReadOnlyList<(string id, string label)>, Func<string>, Action<string>> tabs)
         {
+            if (Buildings.BuildingStudio.On) { Buildings.BuildingPanels.Inspector(page, tabs); return; }
             var e = EntityStudio.Entity;
             if (e == null) { KindPicker(page); return; }
             if (EntityStudio.PanelTabs.All(t => t.id != EnemyDock.PanelTab)) EnemyDock.PanelTab = "look";
@@ -104,44 +106,50 @@ namespace PalaceMod.Builder.Studio.Entities
             page.Row("Source", mesh == null ? Dim("none (invisible)") : Esc(mesh), "Its model: a scenery mesh, a unit's model or an imported file. Pick one in the palette's Look tab.",
                 () => { EnemyDock.PaletteTab = "look"; EnemyDock.RefreshAll(); });
             if (mesh == null) { page.Text(Dim("Pick a model in the palette's Look tab, or leave it invisible (areas and logic objects usually are).")); return; }
-            page.Number("Scale", () => EntityStudio.Entity?.Visual?.MeshScale ?? 1f, x => EntityStudio.EditVisual("Set model scale", vis => vis.MeshScale = Mathf.Abs(x - 1f) < 1e-4f ? null : Mathf.Max(0.001f, x), coalesce: "meshScale"),
+            ModelFit(page, () => EntityStudio.Entity?.Visual, (label, change, coalesce) => EntityStudio.EditVisual(label, change, coalesce: coalesce));
+            if (e.Projectile?.Spin is { Length: 3 } spin && spin.Any(s => Mathf.Abs(s) > 0.01f))
+                page.Text(Dim($"Spins {spin[0]:0}/{spin[1]:0}/{spin[2]:0}°/s in flight (Parts › Flight); Launch shows it."));
+        }
+
+        /// <summary>A model's fit: its scale, place, turn and tint (a thing's model, or one of a building's).</summary>
+        internal static void ModelFit(ModPage page, Func<VisualsDef> get, Action<string, Action<VisualsDef>, string> edit)
+        {
+            page.Number("Scale", () => get()?.MeshScale ?? 1f, x => edit("Set model scale", vis => vis.MeshScale = Mathf.Abs(x - 1f) < 1e-4f ? null : Mathf.Max(0.001f, x), "meshScale"),
                 0.01f, 100f, 0.05f, x => x.ToString("0.###") + "×", () => "The model's size (1: as the map draws it).");
             string[] axes = ["X", "Y", "Z"];
             for (int i = 0; i < 3; i++)
             {
                 int k = i;
-                page.Number("Move " + axes[k], () => EntityStudio.Entity?.Visual?.MeshOffset is { Length: 3 } o ? o[k] : 0f,
-                    x => EntityStudio.EditVisual("Move the model", vis =>
+                page.Number("Move " + axes[k], () => get()?.MeshOffset is { Length: 3 } o ? o[k] : 0f,
+                    x => edit("Move the model", vis =>
                     {
                         var o = vis.MeshOffset is { Length: 3 } cur ? (float[])cur.Clone() : new float[3];
                         o[k] = Mathf.Clamp(x, -50f, 50f);
                         vis.MeshOffset = o.All(c => Mathf.Abs(c) < 1e-4f) ? null : o;
-                    }, coalesce: "meshOffset" + k), -50f, 50f, 0.05f, x => x.ToString("0.##") + " m",
-                    () => k switch { 0 => "Right (+) or left, in metres.", 1 => "Up (+) or down, in metres (lift a projectile's model to its middle).", _ => "Forward (+) or back, in metres." });
+                    }, "meshOffset" + k), -50f, 50f, 0.05f, x => x.ToString("0.##") + " m",
+                    () => k switch { 0 => "Right (+) or left, in metres.", 1 => "Up (+) or down, in metres.", _ => "Forward (+) or back, in metres." });
             }
             for (int i = 0; i < 3; i++)
             {
                 int k = i;
-                Func<VisualsDef, float?> get = k switch { 0 => vis => vis?.MeshRotX, 1 => vis => vis?.MeshRotY, _ => vis => vis?.MeshRotZ };
-                page.Number("Turn " + axes[k], () => get(EntityStudio.Entity?.Visual) ?? 0f,
-                    x => EntityStudio.EditVisual("Turn the model", vis =>
+                Func<VisualsDef, float?> turn = k switch { 0 => vis => vis?.MeshRotX, 1 => vis => vis?.MeshRotY, _ => vis => vis?.MeshRotZ };
+                page.Number("Turn " + axes[k], () => turn(get()) ?? 0f,
+                    x => edit("Turn the model", vis =>
                     {
                         float? val = Mathf.Abs(x) < 1e-3f ? null : Mathf.Clamp(x, -360f, 360f);
                         if (k == 0) vis.MeshRotX = val; else if (k == 1) vis.MeshRotY = val; else vis.MeshRotZ = val;
-                    }, coalesce: "meshRot" + k), -360f, 360f, 5f, x => x.ToString("0.#") + "°",
-                    () => k switch { 0 => "Tilts it forward or back (a tree thrown flat: 90).", 1 => "Turns it to face its way of travel.", _ => "Tilts it sideways." });
+                    }, "meshRot" + k), -360f, 360f, 5f, x => x.ToString("0.#") + "°",
+                    () => k switch { 0 => "Tilts it forward or back (a tree thrown flat: 90).", 1 => "Turns it round: a projectile flies forward, a building faces its front mark.", _ => "Tilts it sideways." });
             }
-            string hex = v.Tint;
+            string hex = get()?.Tint;
             page.Row("Tint", hex != null && ColorTools.TryParseHex(hex, out var tc) ? $"<color=#{ColorUtility.ToHtmlStringRGB(tc)}>■■</color>  {hex}" : Dim("none"),
                 "Multiplies the model's colours.", () =>
                 {
-                    string cur = EntityStudio.Entity?.Visual?.Tint;
+                    string cur = get()?.Tint;
                     ModColorPicker.Open("Tint", cur != null && ColorTools.TryParseHex(cur, out var c) ? c : null,
-                        picked => EntityStudio.EditVisual(picked == null ? "Remove tint" : "Set tint", vis => vis.Tint = picked is Color pc ? "#" + ColorUtility.ToHtmlStringRGB(pc).ToLowerInvariant() : null, coalesce: "tint"),
+                        picked => edit(picked == null ? "Remove tint" : "Set tint", vis => vis.Tint = picked is Color pc ? "#" + ColorUtility.ToHtmlStringRGB(pc).ToLowerInvariant() : null, "tint"),
                         null, allowNone: true, noneLabel: "No tint");
                 });
-            if (e.Projectile?.Spin is { Length: 3 } spin && spin.Any(s => Mathf.Abs(s) > 0.01f))
-                page.Text(Dim($"Spins {spin[0]:0}/{spin[1]:0}/{spin[2]:0}°/s in flight (Parts › Flight); Launch shows it."));
         }
 
         // ---- Test ---------------------------------------------------------------------------------------------------
@@ -155,6 +163,7 @@ namespace PalaceMod.Builder.Studio.Entities
 
         public static void Arena(ModPage page)
         {
+            if (Buildings.BuildingStudio.On) { Buildings.BuildingPanels.Shown(page); return; }
             var e = EntityStudio.Entity;
             if (e == null) { StudioDock.SmallHeader(page, "Test"); page.Text(Dim("Pick a kind first.")); return; }
             bool projectile = EntityStudio.IsProjectile;
@@ -175,6 +184,7 @@ namespace PalaceMod.Builder.Studio.Entities
 
         public static void Readout(ModPage page)
         {
+            if (Buildings.BuildingStudio.On) { Buildings.BuildingPanels.Readout(page); return; }
             var e = EntityStudio.Entity;
             if (e == null) { StudioDock.SmallHeader(page, "New thing"); page.Text(Dim("Pick its kind in the panel on the right.")); return; }
             if (EntityTest.Running || EntityTest.HasResult)

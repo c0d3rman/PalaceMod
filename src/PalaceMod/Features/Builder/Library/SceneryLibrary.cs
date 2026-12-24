@@ -10,14 +10,15 @@ using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 /*
-    The cross-map scenery library: every scenery mesh of the main maps, placeable on any map.
+    The cross-map scenery library: every scenery mesh of every map, placeable on any map.
 
-    The meshes are read from the player's own install (Application.dataPath, AssetFileReader) the first time the library
-    is used, copied into new readable Meshes and kept for the game session; nothing is shipped with the mod or written
-    to the game's files. Each mesh is drawn with the loaded level's own material of the same name (the five FlatKit
-    materials that ColorAndLightManager recolours per level), so library props take the host map's colours. An entry
-    that can't be read (another game version, a moved file, a material the level doesn't have) is hidden from the
-    browser and logged once; a level that uses it gets the usual "no scenery" warning.
+    What there is comes from GameContent. A mesh is read from the player's own install (Application.dataPath,
+    AssetFileReader) the first time it's needed, copied into a new readable Mesh and kept for the game session; nothing
+    is shipped with the mod or written to the game's files. Each is drawn with the loaded level's own material of the
+    same name (the FlatKit materials that ColorAndLightManager recolours per level), so library props take the host
+    map's colours; a material only its own map has is rebuilt from the files (FileMaterials). An entry that can't be
+    read is hidden from the browser and logged once; a level that uses it gets the usual "no scenery" warning. A DLC's
+    scenery is only listed and drawn for a player who has the DLC.
 
     Resolution of a prop base "mesh:<name>[@Map]": the host scene's own scenery first (so levels made before the
     library look the same), then the library.
@@ -26,78 +27,59 @@ namespace PalaceMod.Builder.Library
 {
     internal static class SceneryLibrary
     {
-        private static SceneryCatalog catalog;
+        /// <summary>Marks a material this library made, so a map's own of that name is never mistaken for it.</summary>
+        internal const string OwnSuffix = " (PalaceMod)";
+
         private static readonly Dictionary<string, Mesh> meshes = new(StringComparer.Ordinal);
         private static readonly Dictionary<string, string> failed = new(StringComparer.Ordinal);
-        private static bool loaded;
+        private static readonly Dictionary<string, AssetFileReader> open = new(StringComparer.Ordinal);
+        private static float openUntil;
 
         private static PalaceMod.Log Log => PalaceMod.Log.For<BuilderManager>();
 
-        public static SceneryCatalog Catalog
-        {
-            get
-            {
-                if (catalog != null) return catalog;
-                try { catalog = SceneryCatalog.FromResource(); }
-                catch (Exception e)
-                {
-                    Log.Error("Couldn't read the scenery library catalog", e);
-                    catalog = new SceneryCatalog();
-                }
-                return catalog;
-            }
-        }
+        /// <summary>Everything the game has, including what this player can't use; Available is what they can.</summary>
+        public static SceneryCatalog Catalog => GameContent.Catalog;
 
-        /// <summary>Entries whose mesh loaded (loads them all on first use).</summary>
-        public static IEnumerable<SceneryEntry> Available
-        {
-            get
-            {
-                EnsureLoaded();
-                return Catalog.Meshes.Where(m => meshes.ContainsKey(m.Name));
-            }
-        }
+        public static IEnumerable<SceneryEntry> Available => Catalog.Meshes.Where(m => GameContent.Has(m.Dlc) && !failed.ContainsKey(m.Ref));
 
-        public static IReadOnlyDictionary<string, string> Failed { get { EnsureLoaded(); return failed; } }
+        public static IReadOnlyDictionary<string, string> Failed => failed;
 
+        /// <summary>An entry's mesh, read from the install the first time it's needed. Null if it can't be used (Failed
+        /// says why, logged once).</summary>
         public static Mesh MeshOf(SceneryEntry entry)
         {
-            EnsureLoaded();
-            return entry != null && meshes.TryGetValue(entry.Name, out var m) ? m : null;
+            if (entry == null || failed.ContainsKey(entry.Ref)) return null;
+            if (meshes.TryGetValue(entry.Ref, out var m) && m != null) return m;
+            if (!GameContent.Has(entry.Dlc)) return null;
+            try
+            {
+                var raw = Reader(entry.File).ReadMesh(entry.PathId);
+                // The catalogue is of these very files; a mesh that isn't the one it saw is never drawn in its place.
+                if (raw.Name != entry.Name || Fnv.Of(raw) != entry.Hash) throw new InvalidDataException($"object {entry.PathId} is another mesh (\"{raw.Name}\"): the game's files changed while it ran");
+                return meshes[entry.Ref] = ToMesh(raw);
+            }
+            catch (Exception e)
+            {
+                failed[entry.Ref] = e.Message;
+                Log.Warn($"Scenery library: \"{entry.Ref}\" ({entry.File}:{entry.PathId}) can't be used: {e.Message}");
+                return null;
+            }
         }
 
-        /// <summary>Reads every catalog mesh from the install. About 400 KB in total; done once per game session.</summary>
-        public static void EnsureLoaded()
+        /// <summary>The files read lately stay open for a few seconds: a gallery asks for hundreds of meshes in a row.</summary>
+        private static AssetFileReader Reader(string file)
         {
-            if (loaded) return;
-            loaded = true;
-            var watch = Stopwatch.StartNew();
-            var cat = Catalog;
-            foreach (var group in cat.Meshes.GroupBy(m => m.File))
-            {
-                string path = Path.Combine(DataFolder, group.Key);
-                try
-                {
-                    using var file = new AssetFileReader(path);
-                    if (file.UnityVersion != cat.Unity) throw new InvalidDataException($"{group.Key} is from Unity {file.UnityVersion}; the catalog is for {cat.Unity}");
-                    foreach (var entry in group)
-                    {
-                        try
-                        {
-                            var raw = file.ReadMesh(entry.PathId);
-                            if (raw.Name != entry.Name) throw new InvalidDataException($"object {entry.PathId} is \"{raw.Name}\"");
-                            if (raw.VertexCount != entry.Vertices) throw new InvalidDataException($"{raw.VertexCount} vertices, the catalog says {entry.Vertices}");
-                            meshes[entry.Name] = ToMesh(raw);
-                        }
-                        catch (Exception e) { Fail(entry, e.Message); }
-                    }
-                }
-                catch (Exception e)
-                {
-                    foreach (var entry in group) Fail(entry, e.Message);
-                }
-            }
-            Log.Info($"Scenery library: {meshes.Count} of {cat.Meshes.Count} meshes read from the game in {watch.ElapsedMilliseconds} ms");
+            openUntil = Time.unscaledTime + 3f;
+            if (!open.TryGetValue(file, out var r)) open[file] = r = new AssetFileReader(Path.Combine(DataFolder, file));
+            return r;
+        }
+
+        /// <summary>Closes the files once they've been idle; called every frame.</summary>
+        public static void Tick()
+        {
+            if (open.Count == 0 || Time.unscaledTime < openUntil) return;
+            foreach (var r in open.Values) r.Dispose();
+            open.Clear();
         }
 
         /// <summary>Where the player's game keeps its asset files: Thronefall_Data on Windows and Linux
@@ -110,12 +92,6 @@ namespace PalaceMod.Builder.Library
                 string mac = Path.Combine(data, "Resources", "Data");
                 return File.Exists(Path.Combine(data, "globalgamemanagers")) || !Directory.Exists(mac) ? data : mac;
             }
-        }
-
-        private static void Fail(SceneryEntry entry, string why)
-        {
-            failed[entry.Name] = why;
-            Log.Warn($"Scenery library: \"{entry.Name}\" ({entry.File}:{entry.PathId}) can't be used: {why}");
         }
 
         /// <summary>A readable Mesh with the raw buffers copied in as they are.</summary>
@@ -182,6 +158,7 @@ namespace PalaceMod.Builder.Library
 
         private static int materialScene = -1;
         private static readonly Dictionary<string, Material> materials = new(StringComparer.Ordinal);
+        private static readonly Dictionary<string, float> missing = new(StringComparer.Ordinal);
 
         /// <summary>The loaded level's material by name: ColorAndLightManager's (the ones it recolours) first, then any
         /// loaded material of that name. Null if the level has none.</summary>
@@ -191,6 +168,7 @@ namespace PalaceMod.Builder.Library
             if (scene != materialScene)
             {
                 materials.Clear();
+                missing.Clear();
                 materialScene = scene;
                 var light = UnityEngine.Object.FindObjectOfType<ColorAndLightManager>();
                 if (light != null)
@@ -200,8 +178,11 @@ namespace PalaceMod.Builder.Library
             }
             if (name == null) return null;
             if (materials.TryGetValue(name, out var found) && found != null) return found;
+            // Looking through everything loaded is slow, and a gallery asks for the same missing name again and again.
+            if (missing.TryGetValue(name, out float until) && Time.unscaledTime < until) return null;
             found = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name == name);
             if (found != null) materials[name] = found;
+            else missing[name] = Time.unscaledTime + 5f;
             return found;
         }
 
@@ -209,14 +190,16 @@ namespace PalaceMod.Builder.Library
         public static PropBase BaseOf(SceneryEntry entry, out string why)
         {
             why = null;
+            if (!GameContent.Has(entry.Dlc)) { why = Dlc.Missing(entry.Ref, entry.Dlc); return null; }
             var mesh = MeshOf(entry);
-            if (mesh == null) { why = failed.TryGetValue(entry.Name, out var f) ? f : "not loaded"; return null; }
+            if (mesh == null) { why = failed.TryGetValue(entry.Ref, out var f) ? f : "not loaded"; return null; }
             var mats = new Material[Math.Max(1, mesh.subMeshCount)];
             for (int i = 0; i < mats.Length; i++)
             {
                 string name = i < entry.Materials.Count ? entry.Materials[i] : entry.Materials.LastOrDefault();
-                // A material this level doesn't load falls back to the rock material, which every level recolours.
-                mats[i] = LiveMaterial(name) ?? LiveMaterial("Mountain");
+                // A material this level doesn't load is rebuilt from the files, or falls back to the rock material, which
+                // every level recolours.
+                mats[i] = LiveMaterial(name) ?? FileMaterials.Get(i < entry.MaterialRefs.Count ? entry.MaterialRefs[i] : entry.MaterialRefs.LastOrDefault()) ?? LiveMaterial("Mountain");
                 if (mats[i] == null) { why = $"no material \"{name}\" in this level"; return null; }
             }
             var u = entry.Upright;
@@ -245,13 +228,14 @@ namespace PalaceMod.Builder.Library
         public static PropBase Resolve(Scene scene, string baseRef, out string why)
         {
             why = null;
-            if (!SceneryCatalog.TryParseRef(baseRef, out var name, out var map)) { why = "not a \"mesh:<name>\" ref"; return null; }
-            if (map == null || map == scene.name || map == SceneryCatalog.DisplayMap(scene.name))
+            if (!SceneryCatalog.TryParseRef(baseRef, out var name, out var map, out var hash)) { why = "not a \"mesh:<name>\" ref"; return null; }
+            if (hash == null && OnHost(scene, map))
             {
                 var host = HostBases(scene);
                 if (host.TryGetValue(SceneryCatalog.Prefix + name, out var b)) return b;
             }
-            var entry = Catalog.Find(baseRef);
+            // A plain name on a DLC's map means that map's own mesh before any other's.
+            var entry = (map == null ? Catalog.Find($"{SceneryCatalog.Prefix}{name}@{scene.name}") : null) ?? Catalog.Find(baseRef);
             if (entry == null) { why = "not on this map or in the library"; return null; }
             return BaseOf(entry, out why);
         }
@@ -259,10 +243,14 @@ namespace PalaceMod.Builder.Library
         /// <summary>Whether Resolve takes this ref from the host's own scenery (not the library).</summary>
         public static bool IsHostMesh(Scene scene, string baseRef)
         {
-            if (!SceneryCatalog.TryParseRef(baseRef, out var name, out var map)) return false;
-            if (map != null && map != scene.name && map != SceneryCatalog.DisplayMap(scene.name)) return false;
+            if (!SceneryCatalog.TryParseRef(baseRef, out var name, out var map, out var hash) || hash != null) return false;
+            if (!OnHost(scene, map)) return false;
             return HostBases(scene).ContainsKey(SceneryCatalog.Prefix + name);
         }
+
+        /// <summary>Whether a ref's "@Map" is the loaded map (or it has none). One with a fingerprint says which of
+        /// several meshes of a name it means, which the scene's objects can't tell.</summary>
+        private static bool OnHost(Scene scene, string map) => map == null || map == scene.name || map == SceneryCatalog.Short(scene.name);
 
         /// <summary>The host's scenery by id, cached for the frame (LayoutScene.Props walks every mesh in the scene).</summary>
         private static Dictionary<string, PropBase> HostBases(Scene scene)
