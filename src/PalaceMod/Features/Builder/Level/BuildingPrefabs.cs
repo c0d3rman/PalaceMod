@@ -30,7 +30,9 @@ namespace PalaceMod.Builder.Level
             if (path == null) return null;
             var go = Resources.Load<GameObject>(path);
             // Some prefabs are a small scene around the slot (a drawbridge and its lever).
-            s = go != null ? go.GetComponentInChildren<BuildSlot>(true) : null;
+            // One has a disabled leftover slot script beside the real one.
+            var found = go != null ? go.GetComponentsInChildren<BuildSlot>(true) : [];
+            s = found.FirstOrDefault(x => x.enabled) ?? found.FirstOrDefault();
             if (s == null) Log.For<BuilderManager>().Warn($"No standard building \"{path}\" in the game's resources");
             cache[id] = s;
             return s;
@@ -41,6 +43,17 @@ namespace PalaceMod.Builder.Level
         {
             var r = ContentRef.Parse(baseRef ?? "");
             return r.Kind == RefKind.Building ? Load(r.Id) : null;
+        }
+
+        /// <summary>Puts right in a copy of a standard building what its map would have: a leftover slot script goes,
+        /// and a slot without a mesh tracker (the drawbridges' prefabs: building one threw) gets one that does nothing,
+        /// so its meshes just aren't combined with the level's.</summary>
+        public static void Complete(BuildSlot slot)
+        {
+            foreach (var other in slot.GetComponents<BuildSlot>())
+                if (other != slot && !other.enabled) UnityEngine.Object.DestroyImmediate(other);
+            if (slot.buildingMeshTracker == null)
+                slot.buildingMeshTracker = slot.GetComponentInChildren<BuildingMeshTracker>(true) ?? slot.gameObject.AddComponent<UncombinedMesh>();
         }
 
         /// <summary>Every standard building the player can use that loads, with its kind id.</summary>
@@ -69,7 +82,7 @@ namespace PalaceMod.Builder.Level
             var sb = new System.Text.StringBuilder();
             foreach (var (id, s) in All())
             {
-                sb.AppendLine($"{id}: \"{s.buildingName}\" ({LayoutScene.TypeName(s)}) {Tree(s)} cap={s.RequiredRootLevelDifference} startDeactivated={s.StartDeactivated} children={Count(s)}");
+                sb.AppendLine($"{id}: \"{s.buildingName}\" ({LayoutScene.TypeName(s)}) {Tree(s)} cap={s.RequiredRootLevelDifference} startDeactivated={s.StartDeactivated} children={Count(s)}{(s.buildingMeshTracker == null ? " no mesh tracker" : "")}{(s.GetComponents<BuildSlot>().Length > 1 ? " leftover slot script" : "")}");
                 var same = host.Where(h => h.buildingName == s.buildingName && LayoutScene.CanBeBase(h)).ToList();
                 if (same.Count == 0) { sb.AppendLine("    map: none"); continue; }
                 foreach (var g in same.GroupBy(h => $"{Tree(h)} cap={h.RequiredRootLevelDifference} children={Count(h)}"))
@@ -105,5 +118,12 @@ namespace PalaceMod.Builder.Level
                 $"{(b.choiceDetails != null ? b.choiceDetails.name : "?")}+{b.goldIncomeChange}g+{b.hpChange}hp"))));
 
         private static int Count(BuildSlot s) => s.GetComponentsInChildren<Transform>(true).Length;
+    }
+
+    /// <summary>A mesh tracker for a building whose meshes aren't combined.</summary>
+    internal sealed class UncombinedMesh : BuildingMeshTracker
+    {
+        public override void Unfreeze() { }
+        public override void FreezeMeshWithDelay() { }
     }
 }

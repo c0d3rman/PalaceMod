@@ -2726,7 +2726,7 @@ def box_extents(rot, half):
 
 def prop_radius(ref, level, p):
     """Half the footprint of a placed prop, metres: the host map's own use of the mesh if it has one (map dump,
-    footprint x/z), else the scenery library's (mesh size x/y before it's stood upright), else 1.5. A tilted prop
+    footprint x/z), else the scenery library's (mesh size before it's stood upright), else 1.5. A tilted prop
     (rotX/rotZ) gets its tilted bounding box's footprint, centred on its position (an approximation: the mesh's pivot
     isn't known here)."""
     name = p["base"][5:].split("@")[0]
@@ -2737,13 +2737,13 @@ def prop_radius(ref, level, p):
     if size is None:
         m_ = find_mesh(ref.scenery, p["base"])
         if m_ and m_.get("size"):
-            size, upright = m_["size"], m_.get("upright") or [-0.70711, 0, 0, 0.70711]   # mesh space, z up
+            size, upright = m_["size"], m_.get("upright") or [-0.70711, 0, 0, 0.70711]   # mesh space, usually z up
     scale = float(p.get("scale", 1))
     tx, tz = float(p.get("rotX", 0) or 0), float(p.get("rotZ", 0) or 0)
     if size is None:
         return 1.5 * scale
-    if not tx and not tz:
-        return (max(size[0], size[1]) if upright else max(size[0], size[2])) / 2 * scale
+    if not tx and not tz and not upright:
+        return max(size[0], size[2]) / 2 * scale
     half = [v / 2 for v in size]
     if upright:
         half = box_extents(quat_matrix(upright), half)

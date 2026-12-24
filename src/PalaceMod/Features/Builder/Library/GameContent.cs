@@ -111,7 +111,9 @@ namespace PalaceMod.Builder.Library
                 ["name"] = e.Name, ["ref"] = e.Ref, ["dlc"] = e.Dlc, ["home"] = e.Home, ["category"] = e.Category,
                 ["maps"] = JObject.FromObject(e.Maps.Where(kv => HasMap(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value)),
                 ["materials"] = new JArray(e.Materials), ["upright"] = new JArray(e.Upright), ["scale"] = new JArray(e.Scale),
-                ["vertices"] = e.Vertices, ["size"] = new JArray(e.Size),
+                ["vertices"] = e.Vertices,
+                // As it stands at a prop's scale 1, along the mesh's own axes ("upright" turns them).
+                ["size"] = new JArray(e.Size.Select((s, i) => (float)Math.Round(s * Math.Abs(e.Scale[i]), 2))),
             })),
         };
 

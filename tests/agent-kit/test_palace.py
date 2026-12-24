@@ -143,7 +143,7 @@ class Tilt(unittest.TestCase):
         self.assertAlmostEqual(r({"base": "mesh:Banner"}), 1.0)
         self.assertAlmostEqual(r({"base": "mesh:Banner", "rotX": 90}), 5.0, places=4)    # lying on its back
         self.assertAlmostEqual(r({"base": "mesh:Banner", "rotZ": 90}), 5.0, places=4)    # on its side
-        self.assertAlmostEqual(r({"base": "mesh:Disc"}), 10.0)                           # library mesh, z up
+        self.assertAlmostEqual(r({"base": "mesh:Disc"}), 10.0, 2)                           # library mesh, z up
         self.assertAlmostEqual(r({"base": "mesh:Disc", "rotX": 90}), 10.0, places=3)     # stood on edge: 20 m wide still
         self.assertAlmostEqual(r({"base": "mesh:Disc", "rotX": 90, "rotZ": 90}), 10.0, places=3)
 

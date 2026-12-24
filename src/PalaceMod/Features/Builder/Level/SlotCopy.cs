@@ -57,8 +57,9 @@ namespace PalaceMod.Builder.Level
             go.transform.SetPositionAndRotation(group.position, group.rotation);
             var t = go.transform;
             foreach (int i in path) t = t.GetChild(i);
-            var slot = t.GetComponent<BuildSlot>();
-            return new Result { Root = go, Slot = slot, Others = go.GetComponentsInChildren<BuildSlot>(true).Where(s => s != slot).ToList() };
+            // By place: one building has a disabled second slot script on the same object.
+            var slot = t.GetComponents<BuildSlot>()[Array.IndexOf(source.GetComponents<BuildSlot>(), source)];
+            return new Result { Root = go, Slot = slot, Others = go.GetComponentsInChildren<BuildSlot>(true).Where(s => s.transform != slot.transform).ToList() };
         }
 
         /// <summary>The object to copy for a slot: itself, or the highest parent that belongs to it (see the file comment).</summary>

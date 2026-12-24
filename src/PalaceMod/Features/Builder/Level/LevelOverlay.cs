@@ -97,6 +97,7 @@ namespace PalaceMod.Builder.Level
                 // With what it keeps beside it (a geyser trap's geysers); see SlotCopy.
                 var copy = SlotCopy.Clone(source, holder.transform);
                 var clone = copy.Slot;
+                if (baseRef.Kind == RefKind.Building) BuildingPrefabs.Complete(clone);
                 var go = clone.gameObject;
                 go.name = LayoutScene.AddedPrefix + add.Id;
                 if (copy.Root != go) copy.Root.name = LayoutScene.AddedPrefix + add.Id + " group";
