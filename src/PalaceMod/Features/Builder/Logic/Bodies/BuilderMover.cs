@@ -63,10 +63,21 @@ namespace PalaceMod.Builder.Logic.Bodies
             ? (a.Count == 2 ? new Vector3((float)a[0], float.NaN, (float)a[1]) : new Vector3((float)a[0], (float)a[1], (float)a[2]))
             : null;
 
-        private void Start()
+        private bool started;
+        private string poseName;             // the pose it was last sent to (kept in savestates)
+
+        /// <summary>Where it was put. An object placed switched off can be sent to a pose before its Start.</summary>
+        private void SetHome()
         {
+            if (started) return;
+            started = true;
             home = transform.position;
             baseYaw = transform.eulerAngles.y;
+        }
+
+        private void Start()
+        {
+            SetHome();
             body = GetComponent<BuilderBody>();
             Points = ResolvePath(PathToken);
             if (body != null && body.Solid) BodyNav.UseMoverRate();
@@ -181,7 +192,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         public JObject Capture() => new()
         {
             ["index"] = index, ["dir"] = dirStep, ["wait"] = waitLeft, ["swing"] = swingPhase, ["running"] = Running, ["ended"] = ended,
-            ["home"] = new JArray(home.x, home.y, home.z), ["baseYaw"] = baseYaw,
+            ["home"] = new JArray(home.x, home.y, home.z), ["baseYaw"] = baseYaw, ["pose"] = poseName,
         };
 
         public void Restore(JObject o)
@@ -195,7 +206,18 @@ namespace PalaceMod.Builder.Logic.Bodies
             if (o["home"] is JArray h && h.Count == 3) home = new Vector3((float)h[0], (float)h[1], (float)h[2]);
             baseYaw = (float?)o["baseYaw"] ?? baseYaw;
             poseTarget = null;
+            started = true;
+            // The pose it was at, or gliding to: a walkable one's deck has to be shown there.
+            if ((string)o["pose"] is not { } pose || !Poses.TryGetValue(pose, out var p)) return;
+            poseName = pose;
+            if (GetComponent<BuilderBody>() is { Walkable: true } walkable) { Walkables.SetPose(walkable, pose); return; }
+            var to = PosePosition(p);
+            if (to is Vector3 t && (t - transform.position).sqrMagnitude > 1e-3f || p.rotY is float y && Quaternion.Angle(transform.rotation, Quaternion.Euler(0f, y, 0f)) > 0.5f)
+                poseTarget = (p.rotY, to);
         }
+
+        private Vector3? PosePosition((float? rotY, Vector3? pos, Vector3? offset) p) =>
+            p.pos is Vector3 abs ? new Vector3(abs.x, float.IsNaN(abs.y) ? home.y : abs.y, abs.z) : p.offset is Vector3 off ? home + off : null;
 
         // ---- inputs --------------------------------------------------------------------------------------------
 
@@ -218,7 +240,9 @@ namespace PalaceMod.Builder.Logic.Bodies
                     return true;
             }
             if (!Poses.TryGetValue(name, out var p)) return false;
-            Vector3? pos = p.pos is Vector3 abs ? new Vector3(abs.x, float.IsNaN(abs.y) ? home.y : abs.y, abs.z) : p.offset is Vector3 off ? home + off : null;
+            SetHome();
+            poseName = name;
+            var pos = PosePosition(p);
             if (body != null && body.Walkable)
             {
                 // Walkable movers snap (the graphs show each pose's pre-scanned deck) and carry their riders.
@@ -228,6 +252,12 @@ namespace PalaceMod.Builder.Logic.Bodies
             }
             poseTarget = (p.rotY, pos);
             snapping = false;
+            if (!isActiveAndEnabled)
+            {
+                // Switched off it doesn't glide (no Update): it's there when it's switched on.
+                transform.SetPositionAndRotation(pos ?? transform.position, p.rotY is float yaw ? Quaternion.Euler(0f, yaw, 0f) : transform.rotation);
+                poseTarget = null;
+            }
             return true;
         }
     }

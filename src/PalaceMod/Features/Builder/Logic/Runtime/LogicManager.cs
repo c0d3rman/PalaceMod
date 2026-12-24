@@ -37,6 +37,7 @@ namespace PalaceMod.Builder.Logic
         private PlayerInteraction goldHooked;
         private bool waveClearedRaised;
         private float purgeAt;
+        private int offNightFrames;
         private long lastFirings, lastActions;
         private float lastSummaryTime;
 
@@ -198,8 +199,12 @@ namespace PalaceMod.Builder.Logic
             }
             else if (wave >= 0 && dawnSnapshots.TryGetValue(wave, out var snap))
                 restored = "retry day: " + world.Restore(JObject.Parse(snap), SetHp);
-            if (restored == null) world.BeginLevel();
-            else world.ClearQueuedSpawns();
+            if (restored == null) world.BeginLevel(game.Night);
+            else
+            {
+                world.ClearQueuedSpawns();
+                world.SettleSchedules(game.Night);
+            }
             waveClearedRaised = !game.IsNight;
 
             if (anything || restored != null)
@@ -386,6 +391,9 @@ namespace PalaceMod.Builder.Logic
                 waveClearedRaised = true;
                 w.Raise("waveCleared", w.Level, null, game.Night, null, null);
             }
+            // Nights passed over without a dawn (`waves startNight`, `skipNight`): the schedules catch up.
+            if (w.ScheduleNight != game.Night && !(daytime?.Dawning ?? false)) { if (++offNightFrames > 2) w.CatchUpSchedules(game.Night); }
+            else offNightFrames = 0;
             if (Time.time >= purgeAt)
             {
                 purgeAt = Time.time + 5f;
@@ -467,6 +475,9 @@ namespace PalaceMod.Builder.Logic
             // day's per-day king action uses were still the previous day's (its period is Night and IsNight).
             private int ended = -1;
 
+            /// <summary>Between the night's end and the dawn rules.</summary>
+            public bool Dawning => ended >= 0;
+
             public void OnDawn_BeforeSunrise()
             {
                 ended = instance.game.Night;
@@ -481,6 +492,7 @@ namespace PalaceMod.Builder.Logic
                 instance.game.NightRunning = false;
                 if (w == null) return;
                 // Dawn order: income is paid (buildings' own dawn callbacks run before ours), then `dawn` rules.
+                w.ScheduleNight = instance.game.Night;
                 w.Raise("dawn", w.Level, null, ended, null, null);
                 w.Raise("day", w.Level, null, instance.game.Night, null, null);
                 instance.snapshotAfterTick = true;   // after the `dawn` rules have run

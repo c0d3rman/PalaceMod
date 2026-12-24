@@ -840,7 +840,7 @@ namespace PalaceMod.Builder.Model.Logic
                 d[name] = c;
             }
             var template = new[] { ("visual", "visual"), ("body", "body"), ("projectile", "projectile"), ("mover", "mover"), ("area", "area"),
-                ("pickup", "pickup"), ("interact", "interact"), ("attacks[]", "attack"), ("movement", "movement"), ("parts[]", "part"), ("light", "light") };
+                ("pickup", "pickup"), ("interact", "interact"), ("attacks[]", "attack"), ("movement", "movement"), ("parts[]", "part"), ("light", "light"), ("schedule[]", "schedule") };
             C("pack", typeof(DesignPack), ("units[]", "unit"), ("entities[]", "entity"), ("statuses[]", "status"), ("presets[]", "preset"), ("levels[]", "level"));
             C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"));
             C("level", typeof(LevelDef), ("logic", "logic"));
@@ -876,7 +876,8 @@ namespace PalaceMod.Builder.Model.Logic
             C("preset", typeof(PresetDef), ("params{}", "presetParam"));
             C("presetParam", typeof(PresetParamDef));
             C("logic", typeof(LogicDef), ("places[]", "place"), ("attach{}", "attach"), ("hud[]", "hud"), ("kingActions[]", "kingAction"), ("caps", "caps"), ("game", "game"));
-            C("attach", typeof(AttachDef), ("light", "light"), ("interact", "interact"), ("pay[]", "pay"));
+            C("attach", typeof(AttachDef), ("light", "light"), ("interact", "interact"), ("pay[]", "pay"), ("schedule[]", "schedule"));
+            C("schedule", typeof(ScheduleDef));
             C("hud", typeof(HudDef));
             C("kingAction", typeof(KingActionDef), ("uses", "uses"));
             C("uses", typeof(UsesDef));

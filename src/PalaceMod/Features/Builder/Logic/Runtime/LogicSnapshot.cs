@@ -25,6 +25,7 @@ namespace PalaceMod.Builder.Logic
                 ["step"] = stepTime,
                 ["rng"] = Random.State,
                 ["counter"] = spawnCounter,
+                ["scheduleNight"] = ScheduleNight,
             };
             var ents = new JObject();
             var spawned = new JArray();
@@ -118,6 +119,7 @@ namespace PalaceMod.Builder.Logic
             stepTime = (double?)o["step"] ?? Time;
             if ((string)o["rng"] is { Length: 32 } rng) Random.State = rng;
             spawnCounter = Math.Max(spawnCounter, (int?)o["counter"] ?? 0);
+            ScheduleNight = (int?)o["scheduleNight"] ?? 0;   // a state from before schedules: LogicManager catches up
 
             // Respawn spawned entities first, so entity vars may refer to them.
             int respawned = 0, failed = 0;
@@ -199,7 +201,7 @@ namespace PalaceMod.Builder.Logic
                 foreach (var v in vars.Properties()) e.Vars[v.Name] = Values.FromJson(v.Value, Find);
             }
             if (s["labels"] is JArray labels) { e.Labels.Clear(); foreach (var l in labels) e.Labels.Add((string)l); }
-            e.Enabled = (bool?)s["enabled"] ?? true;
+            RestoreEnabled(e, (bool?)s["enabled"] ?? true);
             if (s["rules"] is JArray rules)
                 foreach (var rs in rules.OfType<JObject>())
                 {

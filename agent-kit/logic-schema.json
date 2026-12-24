@@ -4333,6 +4333,7 @@
         "movement",
         "rings",
         "statuses",
+        "schedule",
         "rules"
       ],
       "children": {
@@ -4346,7 +4347,8 @@
         "attacks[]": "attack",
         "movement": "movement",
         "parts[]": "part",
-        "light": "light"
+        "light": "light",
+        "schedule[]": "schedule"
       }
     },
     "place": {
@@ -4383,6 +4385,7 @@
         "movement",
         "rings",
         "statuses",
+        "schedule",
         "rules",
         "_preset"
       ],
@@ -4397,7 +4400,8 @@
         "attacks[]": "attack",
         "movement": "movement",
         "parts[]": "part",
-        "light": "light"
+        "light": "light",
+        "schedule[]": "schedule"
       }
     },
     "visual": {
@@ -4757,7 +4761,8 @@
         "targeting",
         "movement",
         "rings",
-        "statuses"
+        "statuses",
+        "schedule"
       ],
       "children": {
         "params{}": "presetParam"
@@ -4803,6 +4808,7 @@
         "statuses",
         "targeting",
         "rules",
+        "schedule",
         "light",
         "interact",
         "pay"
@@ -4810,8 +4816,21 @@
       "children": {
         "light": "light",
         "interact": "interact",
-        "pay[]": "pay"
+        "pay[]": "pay",
+        "schedule[]": "schedule"
       }
+    },
+    "schedule": {
+      "fields": [
+        "afterNight",
+        "beforeNight",
+        "every",
+        "from",
+        "until",
+        "do",
+        "if"
+      ],
+      "children": {}
     },
     "hud": {
       "fields": [
