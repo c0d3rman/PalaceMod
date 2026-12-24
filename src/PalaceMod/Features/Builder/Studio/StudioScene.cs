@@ -24,6 +24,8 @@ namespace PalaceMod.Builder.Studio
         /// "building:&lt;kind&gt;" base). Only a palette base, never an object on the map.</summary>
         public bool Standard;
         public List<int> Costs;
+        /// <summary>A building of the pack's own (its slot template's id; Name is "template:<id>"), else null.</summary>
+        public string Template;
         /// <summary>The hidden proxy template (blueprint look). A standard building's is made when it's first needed:
         /// there are dozens, and few are used.</summary>
         public GameObject Look { get => look != null ? look : makeLook != null ? look = makeLook() : null; set => look = value; }
@@ -201,6 +203,7 @@ namespace PalaceMod.Builder.Studio
             var seen = new HashSet<string>(StringComparer.Ordinal);
             bool empty = LevelBases.IsEmpty(lv);
             ordered.Clear();
+            Buildings.BuildingSlots.Refresh(natives, looks);
 
             foreach (var n in natives.Values.OrderBy(n => n.Castle ? 0 : 1).ThenBy(n => n.Name, StringComparer.Ordinal))
             {
@@ -231,7 +234,7 @@ namespace PalaceMod.Builder.Studio
             {
                 if (add?.Id == null) continue;
                 addIndex++;
-                var baseName = BaseName(add.Base);
+                var baseName = add.Template != null ? Buildings.BuildingSlots.Prefix + add.Template : BaseName(add.Base);
                 if (baseName == null || !natives.TryGetValue(baseName, out var n) || !n.HasLook) continue;
                 var item = Get("add:" + add.Id, StudioItemKind.Added, add.Id);
                 if (nativeOf.TryGetValue(item.Key, out var was) && was != n && item.Proxy != null) { UnityEngine.Object.Destroy(item.Proxy); item.Proxy = null; }

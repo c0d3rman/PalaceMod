@@ -32,6 +32,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             public Image IconImage;
             public string Shown;             // last drawn text
             public bool Warned;
+            public Model.Logic.ResourceDef Resource;   // a level resource's counter: made from the level, never saved
         }
 
         private static readonly List<Line> lines = [];
@@ -54,6 +55,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         {
             Clear();
             defaultsLoaded = true;
+            foreach (var r in LogicWorld.Current?.Resources.Values.ToList() ?? []) lines.Add(new Line { Id = "resource:" + r.Id, Text = "", Icon = r.Icon ?? Model.Logic.ResourceIcons.Default, Resource = r });
             foreach (var o in (hud as JArray)?.OfType<JObject>() ?? [])
             {
                 string id = (string)o["id"];
@@ -131,7 +133,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                     try
                     {
                         visible = Visible(world, l);
-                        if (visible) text = world.Interpolate(l.Text);
+                        if (visible) text = l.Resource != null ? LevelResources.Counter(l.Resource) : world.Interpolate(l.Text);
                     }
                     catch (Exception e) when (e is LogicError or FormatException or InvalidCastException)
                     {
@@ -234,8 +236,9 @@ namespace PalaceMod.Builder.Logic.Bodies
         private static void Layout(Line l, string text)
         {
             l.Shown = text;
-            var sprite = IconSprite(l.Icon);
+            var sprite = l.Resource != null ? LevelResources.Sprite(l.Resource) : IconSprite(l.Icon);
             l.IconImage.sprite = sprite;
+            if (l.Resource != null) l.IconImage.color = LevelResources.Tint(l.Resource);
             l.IconImage.enabled = sprite != null;
             float left = PadX + (sprite != null ? IconSize + 8f : 0f);
             l.Label.text = text ?? "";
@@ -276,7 +279,7 @@ namespace PalaceMod.Builder.Logic.Bodies
 
         // ------------------------------------------------------------------ savestates and dev
 
-        internal static JToken Capture() => new JArray(lines.Select(l => new JObject { ["id"] = l.Id, ["text"] = l.Text, ["icon"] = l.Icon, ["visible"] = l.Visible?.DeepClone() }));
+        internal static JToken Capture() => new JArray(lines.Where(l => l.Resource == null).Select(l => new JObject { ["id"] = l.Id, ["text"] = l.Text, ["icon"] = l.Icon, ["visible"] = l.Visible?.DeepClone() }));
 
         internal static void Restore(JToken state)
         {

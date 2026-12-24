@@ -1,6 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using BepInEx.Configuration;
+using PalaceMod.Builder.Logic.Bodies;
+using PalaceMod.Builder.Model.Logic;
 using TMPro;
 using UnityEngine;
 
@@ -41,6 +44,7 @@ namespace PalaceMod
             public CanvasGroup Group;
             public TextMeshProUGUI Text;
             public int Amount = int.MinValue, Cores;
+            public string Extra = "";
             public bool Craaghelm;
         }
 
@@ -49,6 +53,8 @@ namespace PalaceMod
             public BuildSlot Slot;
             public BuildingInteractor Interactor;
             public int Amount, Cores;
+            public readonly Dictionary<ResourceDef, int> Resources = [];   // a custom level's own
+            public string Extra = "";
             public bool Denied;
             public bool Focussed;
         }
@@ -129,7 +135,7 @@ namespace PalaceMod
             bool craaghelm = Currency.InCraaghelm;
             foreach (var e in entryList)
             {
-                if (e.Amount <= 0 && e.Cores <= 0 || e.Focussed) continue;
+                if (e.Amount <= 0 && e.Cores <= 0 && e.Extra.Length == 0 || e.Focussed) continue;
                 Vector3 anchor = Anchor(e);
                 Vector3 screen = cam.WorldToScreenPoint(anchor);
                 if (screen.z <= 0f) continue;
@@ -142,12 +148,14 @@ namespace PalaceMod
                 float scale = Mathf.Clamp(ppu / resolution / 15f, 0.75f, 1.4f) * sizeMul * resolution;
 
                 var label = GetLabel(used++);
-                if (label.Amount != e.Amount || label.Cores != e.Cores || label.Craaghelm != craaghelm)
+                if (label.Extra != e.Extra || label.Amount != e.Amount || label.Cores != e.Cores || label.Craaghelm != craaghelm)
                 {
                     label.Amount = e.Amount;
                     label.Cores = e.Cores;
                     label.Craaghelm = craaghelm;
-                    label.Text.text = (e.Amount > 0 ? $"{Currency.Icon}{e.Amount}" : "") + (e.Amount > 0 && e.Cores > 0 ? " " : "") + (e.Cores > 0 ? $"{Currency.CoreIcon}{e.Cores}" : "");
+                    label.Extra = e.Extra;
+                    label.Text.text = (e.Amount > 0 ? $"{Currency.Icon}{e.Amount}" : "") + (e.Amount > 0 && e.Cores > 0 ? " " : "") + (e.Cores > 0 ? $"{Currency.CoreIcon}{e.Cores}" : "")
+                        + (e.Extra.Length > 0 && (e.Amount > 0 || e.Cores > 0) ? " " : "") + e.Extra;
                 }
                 label.Root.position = new Vector3(Mathf.Round(screen.x), Mathf.Round(screen.y), 0f);
                 label.Root.localScale = new Vector3(scale, scale, 1f);
@@ -185,12 +193,14 @@ namespace PalaceMod
             foreach (var e in entryList)
             {
                 e.Amount = e.Cores = 0;
+                e.Resources.Clear();
                 e.Denied = false;
                 e.Focussed = false;
             }
             foreach (var income in IncomeCalculator.All())
             {
-                if (income.IncomeIfStanding <= 0 && income.CoresIfStanding <= 0) continue;
+                var resources = SlotResources.Income(income.Slot);
+                if (income.IncomeIfStanding <= 0 && income.CoresIfStanding <= 0 && resources.Count == 0) continue;
                 var slot = income.Slot;
                 var root = Root(slot);
                 if (!entries.TryGetValue(root, out var e))
@@ -203,9 +213,11 @@ namespace PalaceMod
                 if (e.Interactor == null || root == slot) e.Interactor = root.buildingInteractor != null ? root.buildingInteractor : bi;
                 e.Amount += income.IncomeIfStanding;
                 e.Cores += income.CoresIfStanding;
+                foreach (var (r, n) in resources) e.Resources[r] = (e.Resources.TryGetValue(r, out int had) ? had : 0) + n;
                 if (income.KnockedOut) e.Denied = true;
                 if (bi != null && bi.Focussed) e.Focussed = true;
             }
+            foreach (var e in entryList) e.Extra = e.Resources.Count == 0 ? "" : string.Join(" ", e.Resources.Select(kv => LevelResources.Icon(kv.Key) + kv.Value));
             // Drop buildings from a previous level.
             for (int i = entryList.Count - 1; i >= 0; i--)
             {
@@ -298,10 +310,10 @@ namespace PalaceMod
             int total = 0, cores = 0;
             foreach (var e in entryList)
             {
-                if (e.Amount <= 0 && e.Cores <= 0) continue;
+                if (e.Amount <= 0 && e.Cores <= 0 && e.Resources.Count == 0) continue;
                 total += e.Amount;
                 cores += e.Cores;
-                sb.AppendLine($"  {e.Slot.name} ({e.Slot.LOCIDENTIFIER_NAME} lvl {e.Slot.Level}): {e.Amount}{(e.Cores > 0 ? $" + {e.Cores} cores" : "")}{(e.Denied ? " denied" : "")}");
+                sb.AppendLine($"  {e.Slot.name} ({e.Slot.LOCIDENTIFIER_NAME} lvl {e.Slot.Level}): {e.Amount}{(e.Cores > 0 ? $" + {e.Cores} cores" : "")}{string.Concat(e.Resources.Select(kv => $" + {kv.Value} {kv.Key.Id}"))}{(e.Denied ? " denied" : "")}");
             }
             sb.Append($"total={total}{(Currency.InCraaghelm ? $" cores={cores}" : "")}");
             return sb.ToString();

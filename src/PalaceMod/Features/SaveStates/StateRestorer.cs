@@ -504,6 +504,7 @@ namespace PalaceMod
                     Spawn.AdjustEnemyParametersAfterSpawn(go, saved.hps.Any(h => h.elite));
                 }
                 restored++;
+                LevelResourcesManager.Carry(go, saved.drops);
 
                 var attacks = go.GetComponentsInChildren<AutoAttack>(true);
                 for (int i = 0; i < attacks.Length; i++)

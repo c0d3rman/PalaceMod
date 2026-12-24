@@ -7,6 +7,7 @@ using PalaceMod.Builder.Library;
 using PalaceMod.Builder.Editor;
 using PalaceMod.Builder.Model;
 using PalaceMod.Builder.Model.Logic;
+using PalaceMod.Builder.Studio.Buildings;
 using PalaceMod.Builder.Studio.Enemies;
 using UnityEngine;
 
@@ -40,10 +41,10 @@ namespace PalaceMod.Builder.Studio.Entities
 
         /// <summary>The Enemy Studio is up and editing a thing (or choosing the kind of a new one: Id null).</summary>
         public static bool Active => active && EnemyStudio.Running;
-        public static string Id => id;
+        public static string Id => BuildingStudio.Id ?? id;
         public static PackDraft Draft => EnemyStudio.Draft;
         public static EntityDef Entity => Active && id != null ? Draft?.Pack.FindEntity(id) : null;
-        public static int Index => id == null ? -1 : Draft?.Pack.Entities?.FindIndex(e => e?.Id == id) ?? -1;
+        public static int Index => BuildingStudio.On ? BuildingStudio.Index : id == null ? -1 : Draft?.Pack.Entities?.FindIndex(e => e?.Id == id) ?? -1;
         public static string Kind => ThingKinds.Of(Entity);
         public static bool IsProjectile => Entity is { } e && (e.Projectile != null || ThingKinds.Of(e) == "projectile");
         /// <summary>The enemy whose attack opened this thing (Back returns to it), or null.</summary>
@@ -106,7 +107,7 @@ namespace PalaceMod.Builder.Studio.Entities
             onDone = done;
             lastModelKey = null;
             if (!PanelTabs.Any(t => t.id == EnemyDock.PanelTab)) EnemyDock.PanelTab = "look";
-            if (EnemyDock.PaletteTab == "enemies" || EnemyDock.PaletteTab == "base") EnemyDock.PaletteTab = "things";
+            if (EnemyDock.PaletteTab is "enemies" or "base" or "buildings") EnemyDock.PaletteTab = "things";
             RebuildModel(true);
             EnemyStage.ResetView();
             EnemyDock.RefreshAll();
@@ -124,6 +125,7 @@ namespace PalaceMod.Builder.Studio.Entities
             string cur = Entity != null ? id : null;
             EntityTest.Clear();
             active = false;
+            BuildingStudio.Reset();
             id = null;
             returnUnit = null;
             onDone = null;
@@ -133,7 +135,7 @@ namespace PalaceMod.Builder.Studio.Entities
                 try { done(cur); } catch (Exception e) { Log.For<BuilderManager>().Caught("Entity Studio: return handler failed", e); }
             }
             if (EnemyStudio.Active && !PanelTabsUnit.Contains(EnemyDock.PanelTab)) EnemyDock.PanelTab = "stats";
-            if (EnemyDock.PaletteTab == "things") EnemyDock.PaletteTab = "enemies";
+            if (EnemyDock.PaletteTab is "things" or "buildings") EnemyDock.PaletteTab = "enemies";
         }
 
         private static readonly string[] PanelTabsUnit = ["stats", "attack", "tags", "look", "behaviour", "moves"];
@@ -152,6 +154,7 @@ namespace PalaceMod.Builder.Studio.Entities
         public static void Reset()
         {
             active = false;
+            BuildingStudio.Reset();
             id = null;
             returnUnit = null;
             onDone = null;
@@ -163,6 +166,7 @@ namespace PalaceMod.Builder.Studio.Entities
         /// another one, else to the kind picker.</summary>
         public static void Tick()
         {
+            if (BuildingStudio.On) { BuildingStudio.Tick(); return; }
             if (id != null && Entity == null)
             {
                 id = All.FirstOrDefault()?.Id;
@@ -209,7 +213,7 @@ namespace PalaceMod.Builder.Studio.Entities
         }
 
         /// <summary>The size a thing of a kind is fitted to (metres, its largest side).</summary>
-        public static float FitSize(string kind) => kind switch { "prop" => 2f, "pickup" => 0.8f, _ => 1.2f };
+        public static float FitSize(string kind) => kind switch { "building" => 5f, "prop" => 2f, "pickup" => 0.8f, _ => 1.2f };
 
         /// <summary>A scale that fits a scenery mesh to its kind's size when it's bigger than <paramref name="above"/>
         /// metres (0: always), else null (as the map draws it).</summary>
@@ -282,11 +286,12 @@ namespace PalaceMod.Builder.Studio.Entities
         public static void RebuildModel(bool force = false)
         {
             var e = Entity;
-            string key = e == null ? "-" : id + "|" + JsonConvert.SerializeObject(e, Json) + "|" + StudioScene.Scene.handle;
+            var building = BuildingStudio.Building;
+            string key = BuildingStudio.On ? BuildingStudio.ModelKey() : e == null ? "-" : id + "|" + JsonConvert.SerializeObject(e, Json) + "|" + StudioScene.Scene.handle;
             if (!force && key == lastModelKey) return;
             lastModelKey = key;
             if (EntityTest.Running || EntityTest.HasResult) EntityTest.Clear();
-            if (e == null)
+            if (e == null && building == null)
             {
                 // An empty stand-in (rather than none), so the turntable is sized like for a small thing.
                 ModelError = null;
@@ -298,7 +303,8 @@ namespace PalaceMod.Builder.Studio.Entities
                 return;
             }
             bool hadModel = EnemyStage.Model != null;
-            var built = EntityLook.Build(e, Draft, out ModelError);
+            var built = building != null ? BuildingLook.Build(building, Draft?.Pack, BuildingStudio.Spot.Level, BuildingStudio.Spot.Picks, marks: true, out ModelError)
+                : EntityLook.Build(e, Draft, out ModelError);
             try { EnemyStage.Show(built, -1f); }
             finally { UnityEngine.Object.Destroy(built); }
             if (!hadModel) EnemyStage.FrameModel();
@@ -308,26 +314,28 @@ namespace PalaceMod.Builder.Studio.Entities
         // ---- Portraits ----------------------------------------------------------------------------------------------
 
         public static string PortraitFile(string packId, string entityId) => EnemyStudio.PortraitFile(packId, "thing-" + entityId);
+        /// <summary>The portrait key of a building (it may share a thing's id).</summary>
+        public static string BuildingKey(string buildingId) => "building-" + buildingId;
 
         private static readonly Dictionary<string, (DateTime time, Sprite sprite)> portraits = [];
 
         /// <summary>Saves the stage's picture of the thing for its palette tile (a cache file per pack and thing).</summary>
         public static string SavePortrait()
         {
-            var e = Entity;
-            if (e == null || Draft == null || EnemyStage.Model == null) return null;
+            string of = BuildingStudio.Building is { } building ? BuildingKey(building.Id) : Entity?.Id;
+            if (of == null || Draft == null || EnemyStage.Model == null) return null;
             var tex = EnemyStage.Portrait(256);
             if (tex == null) return null;
             try
             {
-                string file = PortraitFile(Draft.Pack.Id, e.Id);
+                string file = PortraitFile(Draft.Pack.Id, of);
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
                 File.WriteAllBytes(file, tex.EncodeToPNG());
                 return file;
             }
             catch (Exception ex)
             {
-                Log.For<BuilderManager>().Warn($"Entity Studio: couldn't save the picture of {e.Id}: {ex.Message}");
+                Log.For<BuilderManager>().Warn($"Entity Studio: couldn't save the picture of {of}: {ex.Message}");
                 return null;
             }
             finally { UnityEngine.Object.Destroy(tex); }
@@ -356,10 +364,12 @@ namespace PalaceMod.Builder.Studio.Entities
 
         // ---- Inspector tabs -----------------------------------------------------------------------------------------
 
-        public static readonly (string id, string label)[] PanelTabs = [("look", "Look"), ("parts", "Parts"), ("behaviour", "Behaviour")];
+        private static readonly (string id, string label)[] ThingTabs = [("look", "Look"), ("parts", "Parts"), ("behaviour", "Behaviour")];
+        public static (string id, string label)[] PanelTabs => BuildingStudio.On ? BuildingStudio.PanelTabs : ThingTabs;
 
         public static string Describe()
         {
+            if (BuildingStudio.On) return BuildingStudio.Describe();
             var e = Entity;
             string json = e == null ? "-" : JsonConvert.SerializeObject(e, Formatting.None, Json);
             return $"entity studio {Draft?.Pack.Id}/{id ?? "(kind picker)"} kind={Kind ?? "-"} name={e?.Name ?? "-"} mesh={e?.Visual?.Mesh ?? "-"} fromLevel={EnemyStudio.FromLevel} returnTo={returnUnit ?? "-"}; " +

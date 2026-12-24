@@ -42,7 +42,7 @@ namespace PalaceMod.Builder.Level
             return n;
         }
 
-        private static Mesh Copy(Mesh source)
+        internal static Mesh Copy(Mesh source)
         {
             try
             {

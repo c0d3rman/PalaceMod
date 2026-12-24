@@ -812,6 +812,7 @@ namespace PalaceMod
             {
                 $"{w.Level}: day {w.FirstDay} of {w.LastNight}{(w.DawnPending ? " (night/sunrise: dawn pending)" : "")}, gold {w.Gold}{(w.HasCores ? $", cores {w.Cores}" : "")}. Plan \"{p.PlanName}\" vs {p.OtherName}",
             };
+            if (ResourceNote is { } note) lines.Add("  " + note);
             if (p.PerkNotes.Count > 0) lines.Add("  perk notes: " + string.Join("; ", p.PerkNotes));
             if (w.DawnPending)
                 lines.Add($"  pending dawn {w.FirstDay - 1}: drops +{p.Result.PendingDrops} extra +{p.Result.PendingExtra} buildings +{p.Result.PendingBuildings} treasure +{p.Result.PendingTreasure}{(w.HasCores ? $"; cores: drops +{p.Result.PendingDropCores} buildings +{p.Result.PendingBuildingCores}" : "")}");

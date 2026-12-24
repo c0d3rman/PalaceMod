@@ -16,6 +16,11 @@ namespace PalaceMod
         internal static readonly string DimHex = ModStyle.Hex(ModStyle.Dim);
         internal static readonly string RedHex = ModStyle.Hex(V.Red);
 
+        /// <summary>Custom levels: says that the level's own resources aren't in the plan (null when it has none).</summary>
+        internal static string ResourceNote => Builder.Logic.LogicWorld.Current is { Resources: { Count: > 0 } resources }
+            ? $"Not planned: this level also uses {string.Join(", ", resources.Values.Select(r => Builder.Model.Logic.ResourceMath.Word(r, 2)))}. Costs and income here are {Currency.Name} only."
+            : null;
+
         /// <summary>"Build House 3 · north-east" / "Castle to level 3: Builder's Guild" / "Lose Mill" / "Gold found: 12".</summary>
         internal static string Title(ActionResult r)
         {

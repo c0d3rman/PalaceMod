@@ -75,6 +75,7 @@ namespace PalaceMod.Builder
                         continue;
                     }
                     wave.spawns.Add(new Spawn(prefab, spawnLine.transform, sp.Count, sp.Interval, sp.Gold, sp.Delay, sp.Elite));
+                    LevelResourcesManager.SetGroup(wave.spawns[wave.spawns.Count - 1], sp.Drops);
                 }
                 if (wave.spawns.Count == 0) issues.Add(new ValidationIssue(Severity.Warning, $"nights[{n}]", "has no spawns left; the night ends at once"));
                 waves.Add(wave);

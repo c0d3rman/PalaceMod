@@ -78,6 +78,12 @@ namespace PalaceMod.Builder.Level
             foreach (var add in level.BuildSlots?.Add ?? [])
             {
                 if (add?.Id == null) continue;
+                if (add.Template != null)
+                {
+                    if (TemplateClone(pack, level, add, holder.transform, issues) is { } made)
+                        clones.Add((add, made, all.FirstOrDefault(LayoutScene.IsCastle)?.transform.parent));
+                    continue;
+                }
                 var baseRef = ContentRef.Parse(add.Base ?? "");
                 BuildSlot source;
                 Transform parent;
@@ -110,6 +116,8 @@ namespace PalaceMod.Builder.Level
                 ApplyCosts(clone, add.Upgrades);
                 clones.Add((add, copy, parent));
             }
+
+            Templates.SlotPairs.Join(level, clones.Select(c => (c.def, c.copy.Slot)));
 
             wired = ApplyRequirements(level, host, slots, clones.ToDictionary(c => SlotRefs.Added(c.def.Id), c => c.copy.Slot, StringComparer.Ordinal), issues);
 
@@ -193,6 +201,24 @@ namespace PalaceMod.Builder.Level
             ScanHost = level.Host;
             Log.For<BuilderManager>().Info($"level {pack.Id}/{level.Id} on {level.Host}{(level.Base != null ? $" ({level.Base})" : "")}: {moved} slots moved, {added} added, {removed} removed, " +
                 $"{wired} requirements set, {lines} spawn lines moved, {newLines} added, {gone} removed, {props} props{(units > 0 ? $", {units} slots' units placed" : "")}{(loadedSlots > 0 ? $", {loadedSlots} added-slot save entities loaded" : "")}{(hidden > 0 ? $", {hidden} scenery renderers hidden" : "")}");
+        }
+
+        /// <summary>A slot built from the pack's template (Level/Templates), posed, named and priced like a copied one.</summary>
+        private static SlotCopy.Result TemplateClone(DesignPack pack, LevelDef level, BuildSlotAdd add, Transform holder, List<ValidationIssue> issues)
+        {
+            var t = pack.FindSlotTemplate(add.Template);
+            if (t == null || Model.Logic.SlotTemplates.Purchases(t).Count == 0) { issues.Add(Warn($"slot \"{add.Id}\": no slot template \"{add.Template}\" with levels in this pack")); return null; }
+            var notes = new List<string>();
+            var made = Templates.SlotChassis.Build(pack, t, add, holder, notes);
+            foreach (var note in notes.Distinct()) issues.Add(Warn($"slot \"{add.Id}\" ({add.Template}): {note}"));
+            if (made == null) return null;
+            made.Slot.name = LayoutScene.AddedPrefix + add.Id;
+            made.Root.name = LayoutScene.AddedPrefix + add.Id + " group";
+            made.Place(LayoutScene.ToVector(add.Pos), Quaternion.Euler(0f, add.RotY, 0f));
+            LayoutScene.SetGuid(made.Slot.gameObject, LayoutScene.Guid(pack.Id, level.Id, add.Id));
+            ApplyCosts(made.Slot, Model.Logic.SlotTemplates.PlacedCosts(t, add.Upgrades));
+            Templates.TemplateSlot.All.Add(made.Slot.GetComponent<Templates.TemplateSlot>());
+            return made;
         }
 
         /// <summary>The empty base's look: the scenery hidden (and, for a flat field, the ground replaced).</summary>
@@ -366,6 +392,7 @@ namespace PalaceMod.Builder.Level
 
         private static void ApplyCosts(BuildSlot slot, List<UpgradeEdit> edits)
         {
+            Logic.Bodies.SlotResources.Apply(slot, edits);
             if (edits == null || slot == null) return;
             for (int i = 0; i < edits.Count && i < slot.OwnUpgrades.Count; i++)
                 if (edits[i]?.Cost is int cost) slot.OwnUpgrades[i].cost = Math.Max(0, cost);

@@ -65,6 +65,8 @@ namespace PalaceMod.Builder.Studio
                 page.Text(Esc(items[0].TypeName) + (rest.Length > 0 ? "\n" + Dim(rest) : ""));
             }
 
+            Buildings.BuildingSlots.Inspector(page, items);
+
             // Costs: when every selected slot has the same number of levels.
             var slots = items.Where(i => (i.Kind is StudioItemKind.Slot or StudioItemKind.Added) && i.BaseCosts.Count > 0).ToList();
             if (slots.Count > 0)

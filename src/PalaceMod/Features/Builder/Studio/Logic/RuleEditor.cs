@@ -164,8 +164,9 @@ namespace PalaceMod.Builder.Studio.Logic
             if (rule["preset"] != null) { PresetCard(page, rule); return; }
             var ev = LogicCatalog.Event(LogicDoc.EventOf(rule));
             WhenSection(page, rule, ev);
-            IfSection(page, rule, ev);
+            if (Owner.Kind != OwnerKind.SlotStep) IfSection(page, rule, ev);
             ThenSection(page, rule, ev);
+            if (Owner.Kind == OwnerKind.SlotStep) return;
             OptionsSection(page, rule);
         }
 
@@ -175,6 +176,7 @@ namespace PalaceMod.Builder.Studio.Logic
         {
             LogicFields.Section(page, "When", LogicFields.WhenColor);
             string name = LogicDoc.EventOf(rule);
+            if (Owner.Kind == OwnerKind.SlotStep) { page.Text(LogicFields.Esc(RuleText.When(rule, Owner.Kind)) + LogicFields.Dim("  (other events: the building's Behaviour tab)")); return; }
             StudioDock.DetailRow(page, LogicFields.Esc(RuleText.When(rule, Owner.Kind)), ev == null ? (name == null ? "choose an event" : $"unknown event \"{name}\"") : LogicFields.Esc(ev.Desc),
                 false, null, () => OpenPicker("When…", EventPicker), () => "Click to choose another event.");
             if (ev == null) return;

@@ -136,6 +136,7 @@ namespace PalaceMod.Builder.Studio.Logic
         {
             string name = LogicDoc.EventOf(rule);
             if (name == null) return "(pick an event)";
+            if (owner == OwnerKind.SlotStep) return (string)(rule["when"] as JObject)?["name"] == "undone" ? "the player undoes it" : "it's done";
             var ev = LogicCatalog.Event(name);
             var when = rule["when"] as JObject;
             string phrase = ev?.Phrase ?? name;

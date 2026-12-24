@@ -373,7 +373,7 @@ namespace PalaceMod.Builder.Level
         internal static bool Owned(Transform t) =>
             t.GetComponentInParent<BuildSlot>(true) != null || t.GetComponentInParent<Hp>(true) != null ||
             t.GetComponentInParent<EnemySpawner>(true) != null || t.GetComponentInParent<PlayerMovement>(true) != null ||
-            t.root.name.StartsWith(LayoutScene.AddedPrefix);
+            LayoutScene.IsOurs(t);
 
         /// <summary>Puts slots and the king on the new ground (they stood on the host's).</summary>
         public static void SnapToGround(Scene scene)
@@ -382,7 +382,10 @@ namespace PalaceMod.Builder.Level
             {
                 if (slot.transform.parent != null && slot.transform.parent.GetComponentInParent<BuildSlot>(true) != null) continue;
                 var p = slot.transform.position;
-                if (TryHeight(p, out float y)) slot.transform.position = new Vector3(p.x, y, p.z);
+                if (!TryHeight(p, out float y)) continue;
+                // An added slot's group (what stands beside it) moves along.
+                var top = slot.transform.parent != null && slot.transform.parent.name.StartsWith(LayoutScene.AddedPrefix) ? slot.transform.parent : slot.transform;
+                top.position += Vector3.up * (y - p.y);
             }
             var king = PlayerMovement.instance;
             if (king != null && king.gameObject.scene == scene && TryHeight(king.transform.position, out float ky))

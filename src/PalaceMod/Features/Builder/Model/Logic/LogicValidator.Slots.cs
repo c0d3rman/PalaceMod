@@ -104,6 +104,8 @@ namespace PalaceMod.Builder.Model.Logic
                             if (ch == null) { Error(cp, "is empty"); continue; }
                             if (!Ids.IsValid(ch.Id) || !choiceIds.Add(ch.Id)) Error(cp + ".id", "each choice needs its own id (a-z, 0-9, '.', '_', '-')");
                             if (string.IsNullOrWhiteSpace(ch.Label)) Warn(cp + ".label", "has no label; the popup shows its id");
+                            if (ch.Icon?.StartsWith("asset:") == true) { if (pack.Assets?.ContainsKey(ch.Icon.Substring(6)) != true) Error(cp + ".icon", $"no asset \"{ch.Icon.Substring(6)}\" in this pack's \"assets\""); }
+                            else if (ch.Icon != null && ResourceIcons.Find(ch.Icon) == null) Error(cp + ".icon", $"no icon \"{ch.Icon}\" (built in: {string.Join(", ", ResourceIcons.Names)}; or \"asset:<key>\")");
                             foreach (var field in new[] { "cost", "pay", "days", "repeat" })
                                 if (ch.Extra?.ContainsKey(field) == true) Error($"{cp}.{field}", $"\"{field}\" belongs to the level: every choice costs the same (it's paid before the popup opens)");
                             CheckStep(t, ch, cp, owner, names);
@@ -130,7 +132,7 @@ namespace PalaceMod.Builder.Model.Logic
                         foreach (var kv in o.Properties())
                         {
                             if (kv.Value.Type is not (JTokenType.Integer or JTokenType.Float)) Error($"{p}.income.{kv.Name}", "must be a number");
-                            if (kv.Name != "gold") CheckResourceName(kv.Name, $"{p}.income.{kv.Name}");
+                            if (kv.Name != "gold") CheckIncomeName(kv.Name.TrimStart('$'), $"{p}.income.{kv.Name}");
                         }
                         break;
                     default: Error(p + ".income", "must be a number of gold, or { \"gold\": 1, \"<resource>\": 1 }"); break;
@@ -167,6 +169,12 @@ namespace PalaceMod.Builder.Model.Logic
                 name = name.TrimStart('$');
                 if (!VarName.IsMatch(name)) { Error(p, "a resource is a level variable: letters, digits and '_'"); return; }
                 if (pack.Levels?.Any(l => l != null) == true && !allLevelVars.Contains(name)) Error(p, $"no level variable \"{name}\" (declare it in logic.vars)");
+            }
+
+            /// <summary>Income is paid in declared resources only (a plain variable has no payout).</summary>
+            private void CheckIncomeName(string name, string p)
+            {
+                if (pack.Levels?.Any(l => l != null) == true && !pack.Levels.SelectMany(ResourceValidator.Ids).Contains(name)) Error(p, $"no resource \"{name}\" (declare it in logic.resources)");
             }
 
             private void CheckLook(List<VisualsDef> look, string p)

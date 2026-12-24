@@ -26,6 +26,15 @@ namespace PalaceMod.Builder.Model.Logic
             return list;
         }
 
+        /// <summary>A placed building's own costs, one per level, for each of its purchases: the last level's goes for all
+        /// its repeats.</summary>
+        public static List<UpgradeEdit> PlacedCosts(SlotTemplateDef t, List<UpgradeEdit> costs)
+        {
+            int levels = Math.Min(MaxLevels, t?.Levels?.Count(l => l != null) ?? 0), all = Purchases(t).Count;
+            if (costs == null || all <= levels || costs.Count != levels) return costs;
+            return [.. costs, .. Enumerable.Repeat(costs[levels - 1], all - levels)];
+        }
+
         /// <summary>The steps a slot has behind it at a level: each purchase's own fields, then its picked choice's.
         /// picks[i] is the branch taken at purchase i (missing = the first).</summary>
         public static IEnumerable<SlotStep> Steps(SlotTemplateDef t, int level, IReadOnlyList<int> picks)
