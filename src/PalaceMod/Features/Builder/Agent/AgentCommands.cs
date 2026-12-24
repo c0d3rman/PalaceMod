@@ -492,6 +492,7 @@ namespace PalaceMod.Builder.Agent
                 ["snap"] = R(r.Snap),
                 ["points"] = new JArray(r.Points.Select(p => new JArray(R(p.x), R(p.z)))),
             };
+            if (r.Small != null) { o["smallReachable"] = r.Small.Reachable; o["smallLength"] = R(r.Small.Length); }
             if (r.OffGraph) o["warning"] = $"the line is {r.Snap:0} m from walkable ground on {r.Graph}: its enemies start at the nearest walkable point ({R(r.Start?.x ?? 0)}, {R(r.Start?.z ?? 0)}), not on the line";
             return o;
         }

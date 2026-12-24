@@ -236,7 +236,12 @@ namespace PalaceMod.Builder.Studio.Logic
             return Shown();
         }
 
-        public static List<PathCheck.Route> Shown() => Nights.FirstOrDefault(n => n.Night == (ScheduleTimelinePanel.Night ?? 1))?.Routes ?? Nights.FirstOrDefault()?.Routes ?? [];
+        public static List<PathCheck.Route> Shown()
+        {
+            var routes = (Nights.FirstOrDefault(n => n.Night == (ScheduleTimelinePanel.Night ?? 1)) ?? Nights.FirstOrDefault())?.Routes ?? [];
+            // Where small enemies have a way of their own, both are drawn.
+            return routes.Concat(routes.Where(r => r.Small is { Reachable: true } s && (!r.Reachable || s.Length < r.Length - 3f)).Select(r => r.Small)).ToList();
+        }
 
         private static void Run()
         {

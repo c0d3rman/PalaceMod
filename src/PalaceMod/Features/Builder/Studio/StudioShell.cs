@@ -651,7 +651,7 @@ namespace PalaceMod.Builder.Studio
                 var routes = StudioScene.Routes;
                 if (routes.Count == 0) return null;
                 var blocked = routes.Where(r => !r.Reachable).Select(r => r.Line).ToList();
-                return blocked.Count == 0 ? $"All {routes.Count} ground lines reach the castle" : "Blocked: " + string.Join(", ", blocked);
+                return blocked.Count == 0 ? $"All {routes.Select(r => r.Line).Distinct().Count()} ground lines reach the castle" : "Blocked: " + string.Join(", ", blocked);
             }
         }
 

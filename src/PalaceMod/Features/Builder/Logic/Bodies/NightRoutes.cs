@@ -33,7 +33,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         public IEnumerable<PathCheck.Route> Blocked => Routes.Where(r => !r.Reachable);
 
         public string Problem(PathCheck.Route r) =>
-            $"night {Night}: {r.Line} has no route to the castle{(Used.Contains(r.Line) ? "" : " (no enemies from it that night)")}{(Conditional ? ", if every schedule condition holds" : "")}";
+            $"night {Night}: {(r.Small is { Reachable: true } ? "large enemies from " + r.Line + " have" : r.Line + " has")} no route to the castle{(Used.Contains(r.Line) ? "" : " (no enemies from it that night)")}{(Conditional ? ", if every schedule condition holds" : "")}";
     }
 
     internal static class NightRoutes
@@ -80,6 +80,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                         foreach (var t in scheduled) if (Show(t, states[t], stand)) touched = true;
                         if (touched) { DockedMover.RefreshAll(); Flush(); }
                         seen[key] = routes = PathCheck.Check(scene, lineStart, withPoints, include, added);
+                        foreach (var r in routes) if (r.Graph == PathCheck.LargeGraph) r.Small = PathCheck.OnSmall(r, scene, withPoints);
                     }
                     check.Routes = routes.Where(r => !closed.Contains(r.Line)).ToList();
                     list.Add(check);

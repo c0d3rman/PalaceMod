@@ -28,5 +28,21 @@
   "level": { "logic": { "attach": { "line:West": { "schedule": [ { "beforeNight": 1, "do": "disable" }, { "beforeNight": 5, "do": "enable" } ] } } } },
   "words": "off off off off on on on on on on",
   "when": "from the start; before night 5"
+ },
+ {
+  "name": "a deck starts at the dock where it's placed, not the first one; a wrong \"at\" counts as none",
+  "pack": {},
+  "level": { "logic": { "places": [ { "id": "a", "pos": [10, 0, 5], "mover": { "at": "nowhere", "docks": { "far": { "pos": [40, 0, 5] }, "here": { "offset": [0, 0, 0] } } },
+    "schedule": [ { "beforeNight": 3, "do": "far" } ] } ] } },
+  "words": "here here far far far far far far far far",
+  "when": "before night 3"
+ },
+ {
+  "name": "a phase that ends by itself shows on its night only, and one that's off doesn't start",
+  "pack": {},
+  "level": { "logic": { "places": [ { "id": "a", "pos": [0, 0], "phases": [ { "id": "calm", "until": { "seconds": 5 } }, { "id": "rage" } ],
+    "schedule": [ { "beforeNight": 2, "do": "calm" }, { "beforeNight": 4, "do": "disable" }, { "beforeNight": 5, "do": "rage" }, { "beforeNight": 6, "do": "enable" }, { "beforeNight": 7, "do": "rage" } ] } ] } },
+  "words": "on calm on off off on rage rage rage rage",
+  "when": "before night 2; before night 4; before night 5; before night 6; before night 7"
  }
 ]

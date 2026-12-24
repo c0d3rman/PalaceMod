@@ -3934,6 +3934,8 @@ def _check_pack(ref, data, issues):
                     if not r["reachable"]:
                         warn(f"{p}.spawnLines", f"night {c['night']}: {line} has no route to the castle ({r['why']}; offline estimate"
                              + (", if every schedule condition holds" if c["conditional"] else "") + ", confirm with `palace.py paths --night all`)")
+                    elif r.get("largeReachable") is False:
+                        warn(f"{p}.spawnLines", f"night {c['night']}: large enemies from {line} can't reach the castle, small ones can (offline estimate)")
         elif castle in slots:
             decks = _has_deck(data, lv)
             for r in offline_routes(ref, data, lv, slots, castle):
@@ -5427,9 +5429,19 @@ def cmd_schedule(env, args):
              "nights": {s["night"]: ps.word(s) + ("?" if s["conditional"] else "") for s in o.timeline(nights) if args.night in (None, s["night"])}} for o in objs]
     out({"level": lv["id"], "nights": nights, "schedule": rows,
          "routes": [{"night": c["night"], "enemiesFrom": c["used"], **({"closed": c["closed"]} if c["closed"] else {}),
-                     "lines": {r["line"]: r["length"] if r["reachable"] else f"no route ({r['why']})" for r in c["routes"]}} for c in checks],
+                     "lines": {r["line"]: route_words(r) for r in c["routes"]}} for c in checks],
          "blocked": [f"night {c['night']}: {r['line']} has no route to the castle" for c in checks for r in c["routes"] if not r["reachable"]],
          "note": "routes are an offline estimate; `palace.py paths --night all` asks the running game"})
+
+
+def route_words(r):
+    """A route's length; for a line that can send large enemies, both sizes where their ways differ."""
+    if not r["reachable"]:
+        return f"no route ({r['why']})"
+    if r.get("largeReachable") is False:
+        return f"{r['length']}, no route for large enemies"
+    small = r.get("smallLength")
+    return r["length"] if small is None or r["length"] - small < 3 else f"{small}, large enemies {r['length']}"
 
 
 def cmd_paths(env, args):

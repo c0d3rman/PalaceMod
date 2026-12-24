@@ -33,13 +33,13 @@ namespace PalaceMod
                 switch (args.FirstOrDefault() ?? "status")
                 {
                     case "status":
-                        return $"night {w.ScheduleNight}: " + string.Join("; ", w.Scheduled.Select(s => $"{s.Object.Key} {(s.Entity.Enabled ? "on" : "off")} (planned {ScheduleTimeline.Word(s.Object, ScheduleTimeline.StateAt(s.Object, w.ScheduleNight))})"));
+                        return $"night {w.ScheduleNight}: " + string.Join("; ", w.Scheduled.Select(s => $"{s.Object.Key} {(s.Entity.Enabled ? "on" : "off")}{(s.Entity.Go()?.GetComponent<DockedMover>() is { } dm ? " at " + (dm.At?.Name ?? "none") : "")} (planned {ScheduleTimeline.Word(s.Object, ScheduleTimeline.StateAt(s.Object, w.ScheduleNight))})"));
                     case "timeline":
                         int nights = args.Length > 1 ? int.Parse(args[1]) : EnemySpawner.instance?.WaveCount ?? ScheduleTimeline.DefaultNights;
                         return "\n" + string.Join("\n", w.Scheduled.Select(s => $"{s.Object.Key,-24} " + string.Join(" ", ScheduleTimeline.Timeline(s.Object, nights).Select(x => $"{x.Night}:{ScheduleTimeline.Word(s.Object, x)}"))));
                     case "routes":
-                        var checks = NightRoutes.CheckLive(args.Length > 1 ? int.Parse(args[1]) : null);
-                        return NightRoutes.LastTimings + "\n" + string.Join("\n", checks.Select(c => $"night {c.Night}: {PathCheck.Describe(c.Routes)}{(c.Closed.Count > 0 ? $"; closed {string.Join(", ", c.Closed)}" : "")}"));
+                        var checks = NightRoutes.CheckLive(args.Length > 1 ? int.Parse(args[1]) : null, withPoints: true);
+                        return NightRoutes.LastTimings + "\n" + string.Join("\n", checks.Select(c => $"night {c.Night}: {string.Join(", ", c.Routes.Select(r => $"{r.Line} {r.Way ?? "BLOCKED"}"))}{(c.Closed.Count > 0 ? $"; closed {string.Join(", ", c.Closed)}" : "")}"));
                 }
                 throw new ArgumentException("schedule status | timeline [nights] | routes [night]");
             });

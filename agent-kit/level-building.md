@@ -1140,13 +1140,16 @@ for a deck at offset y 3); teleport them off to let them walk again.
 - **Overlap**: a dug moat's banks slope, so let the deck reach 4 m or more past the water cells on each side. A lift's
   upper dock must overlap the ledge by about 2 m: shift it, e.g. `"high": {"offset": [3, 6, 0]}`. The `docks` op and
   `logic-l2 docks` ("off the graphs") say when a dock meets no ground, which is right for a sunk or mid-river one.
+- **Everything placed on the deck moves with it**, a trigger area lying across a dock too: put areas that should stay
+  beside the dock, not on it.
 - **Riders**: `carry` (default) takes along the king, units and buildings on it; `ashore` sets them down first. A deck
   that sinks always sets them down.
 - **Barriers** close an empty dock's edges to the king (`"barriers": false`: he can walk into the gap).
 - The latest order wins, also in mid-glide. Two decks can share a dock: one waits until the other has left, and two
   that want each other's docks swap.
-- The `ferry` and `drawbridge` presets are ready-made ones. `render` draws the docks and their barriers; the offline
-  route estimate doesn't know decks, so check with `paths` in the game.
+- The `ferry` and `drawbridge` presets are ready-made ones. `render` draws the docks and their barriers. The offline
+  route estimate counts a deck at the dock its schedule (12.7b) has it at that night, else where it starts; moves by
+  rules or the king aren't known to it, so check with `paths` in the game.
 
 **Surfaces follow their area**: one placed `"active": false` and enabled later starts stopping units then, disabled it
 stops, and a moved or turned area re-tags where it is (`paths` and `paths --between` don't model surfaces; test them
@@ -1222,6 +1225,14 @@ A bridge that sinks after night 3, a line that opens on night 5, a tower slot fo
   spawn large enemies need about 8.5 m of width. Don't let two decks overlap: each one's edges block the other. The
   offline estimate doesn't know that, `paths --night all` does.
 - The king and units standing on a deck that goes are put on the castle's side.
+- **A deck with docks** (12.7) keeps its own timetable: `{"beforeNight": 2, "do": "west"}` sends it to that dock on the
+  day before night 2. On each night the dock it's at is a way across, an empty or sunk one isn't.
+- **A phase** (`do` names one of a placed unit's `phases`) starts on that night if the unit is alive and on; one with an
+  `until` ends by itself.
+- A line that can send large enemies is measured for both sizes: `"84.0, large enemies 143.9"` means the small ones take
+  a deck too narrow for the others.
+- **Rubble** and other buildings whose `empty` is solid count as uncleared on every night: when the player clears them
+  isn't known.
 
 ### 12.8 Statuses
 

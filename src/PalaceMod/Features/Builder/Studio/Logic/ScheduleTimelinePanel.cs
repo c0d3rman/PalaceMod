@@ -313,8 +313,8 @@ namespace PalaceMod.Builder.Studio.Logic
             if (check == null) t.SetDim(true);
             else if (blocked.Count > 0) { t.SetFill(BlockedColor); t.SetWarning(true); }
             t.Applied += () => { if (NightProbe.Fresh) Step(n); else { Check(); Step(n); } };
-            ModTooltip.Attach(t, $"Routes on night {n}", () => check == null ? "Not checked since the level changed. Click to check."
-                : LogicFields.Esc(string.Join("\n", check.Routes.Select(r => $"{r.Line}: {(r.Reachable ? $"{r.Length:0} m to the castle" : "no route to the castle")}{(check.Used.Contains(r.Line) ? "" : " (no enemies from it that night)")}")
+            ModTooltip.Attach(t, $"Routes to the castle, night {n}", () => check == null ? "Not checked since the level changed. Click to check."
+                : LogicFields.Esc(string.Join("\n", check.Routes.Select(r => $"{r.Line}: {r.Way ?? "no route"}{(check.Used.Contains(r.Line) ? "" : " (no enemies from it that night)")}")
                     .Concat(check.Closed.Select(l => $"{l}: closed")))));
         }
 

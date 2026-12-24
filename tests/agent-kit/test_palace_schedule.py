@@ -63,6 +63,24 @@ class Routes(unittest.TestCase):
 
 
 class Op(unittest.TestCase):
+    def test_a_docked_deck_is_a_way_only_where_it_lies(self):
+        ferry = {**SPAN, "mover": {"docks": {"here": {"offset": [0, 0, 0]}, "sunk": {"offset": [0, -9, 0]}, "side": {"pos": [18, -20]}}, "at": "here"}}
+        ref, data, lv, _ = pack([{**ferry, "schedule": [{"beforeNight": 2, "do": "sunk"}, {"beforeNight": 3, "do": "side"}, {"beforeNight": 4, "do": "disable"}]}])
+        self.assertEqual("yes NO yes NO", reach(ref, data, lv))
+
+    def test_a_preset_brings_the_docks(self):
+        bridge = {"id": "b", "preset": "drawbridge", "pos": [0, 0, -20], "schedule": [{"afterNight": 2, "do": "sunk"}]}
+        ref, data, lv, _ = pack([bridge])
+        self.assertEqual("yes yes NO NO", reach(ref, data, lv))
+
+    def test_rubble_nobody_has_cleared_closes_the_way(self):
+        ref, data, lv, _ = pack([], river=False)
+        data["slotTemplates"] = [{"id": "rubble", "empty": {"visual": {"mesh": "mesh:x"}}, "body": {"box": [70, 6]}, "levels": [{"gone": True}]}]
+        lv["buildSlots"] = {"add": [{"id": "r", "template": "rubble", "pos": [0, 1, -20]}]}
+        self.assertEqual("NO NO NO NO", reach(ref, data, lv))
+        data["slotTemplates"][0]["empty"]["solid"] = False
+        self.assertEqual("yes yes yes yes", reach(ref, data, lv))
+
     def test_schedule_op(self):
         _, data, lv, ops = pack([dict(SPAN)])
         self.assertEqual(ops.op_schedule({"op": "schedule", "on": "place:span", "entries": [{"afterNight": 3, "do": "sunk"}]}), "schedule of place:span: after night 3 sunk")

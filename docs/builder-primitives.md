@@ -50,6 +50,12 @@ As built:
   columns. A cell opens a small menu (on, off, each pose, dock and phase, a signal, only this night, no change); a
   night's number shows the level as it is then, with its routes; the Routes row marks nights with a line cut off, which
   are also in Problems. The Behaviour tab's Schedule section edits the entries one by one, repeats and `if` included.
+- **Docks**: on each night the dock the schedule has the deck at is on the graphs and the others are cut
+  (`DockedMover.Preview`), for a deck without a schedule the dock it starts at. A sunk dock meets no ground, so it is no route.
+- **Phases**: `do` with a phase's name starts it, if the unit is alive and on. One with `until` shows on the timeline only on
+  the night it starts.
+- A line that can send large enemies is checked on their graph, and the small ones' own way is given with it.
+- A pack building that closes the way until it's cleared (rubble) counts as uncleared on every night.
 - Limits: a condition can't be worked out in advance, so a night with an `if` is shown as if it holds (marked `?`);
   buildings the player puts up aren't part of the check.
 

@@ -50,7 +50,7 @@ namespace PalaceMod.Builder.Studio.Logic
             int nights = NightProbe.NightCount;
             return $"{(ScheduleTimelinePanel.IsOpen ? "open" : "closed")}, showing {(ScheduleTimelinePanel.Night is int n ? "night " + n : "as placed")}, {nights} nights, routes {(NightProbe.Fresh ? "fresh" : "stale")}\n"
                 + string.Join("\n", NightProbe.Objects.Where(o => o.HasSchedule).Select(o => $"{o.Key}: {string.Join(" ", ScheduleTimeline.Timeline(o, nights).Select(s => $"{s.Night}:{ScheduleTimeline.Word(o, s)}"))}   {o.Entries.ToString(Newtonsoft.Json.Formatting.None)}"))
-                + "\n" + string.Join("\n", NightProbe.Nights.Select(c => $"night {c.Night}: {string.Join(", ", c.Routes.Select(r => $"{r.Line} {(r.Reachable ? $"{r.Length:0} m" : "BLOCKED")}"))}{(c.Closed.Count > 0 ? "; closed " + string.Join(", ", c.Closed) : "")}"))
+                + "\n" + string.Join("\n", NightProbe.Nights.Select(c => $"night {c.Night}: {string.Join(", ", c.Routes.Select(r => $"{r.Line} {r.Way ?? "BLOCKED"}"))}{(c.Closed.Count > 0 ? "; closed " + string.Join(", ", c.Closed) : "")}"))
                 + "\nproblems: " + string.Join(" | ", StudioDock.LevelIssues().Select(i => i.Message))
                 + "\nview: " + string.Join("; ", StudioScene.NightView.Select(kv => $"{kv.Key} {(kv.Value is { } v ? $"at {v.pos}" : "hidden")}"));
         }
