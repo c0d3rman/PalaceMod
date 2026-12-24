@@ -69,6 +69,7 @@
     <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Logic/RuleText.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Logic/ExprLint.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Logic/Wires.cs" />
+    <Compile Include="../../src/PalaceMod/Features/Builder/Studio/Logic/PhaseMath.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Logic/Bodies/Stats/StatMath.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Logic/Bodies/Steering/Targeting.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Logic/Bodies/Steering/SteerExpr.cs" />

@@ -145,6 +145,7 @@ namespace PalaceMod.Builder.Studio.Logic
             Ev("impact", "hits (as a shot)", "Combat", "A projectile strikes something or the ground.", other: "thing it hit", pos: true);
             Ev("expire", "runs out", "This", "Its lifetime or range runs out.");
             Ev("arrive", "reaches a point", "Movement", "A mover or path follower reaches a point.", value: "point index");
+            Ev("phase", "enters phase {name}", "Combat", "One of its boss phases starts (name \"none\": the last one ended).", value: "health fraction", ps: ["name:text*"]);
             Ev("land", "lands from a leap", "Movement", "It comes down from a leap (not if it died in the air).", value: "distance leapt (m)", pos: true);
             Ev("bump", "is stopped by a wall", "Movement", "A push or knockback is stopped short by a wall, building, solid body or cliff.", other: "what it hit", value: "push left (m)");
             Ev("end", "reaches the end", "Movement", "A mover or path follower reaches its end.", value: "point index");
@@ -254,7 +255,7 @@ namespace PalaceMod.Builder.Studio.Logic
                 ["color:text=#ffd890*", "range:number=8*", "intensity:number", "cone:number", "aim:number", "height:number", "flicker:number", "on:bool", "remove:bool", "for:expr"], targeted: true);
             Act("shake", "Shake", "Show", "Shake the camera", "Shakes the camera.", ["strength:number=1", "seconds:number=0.5"]);
             Act("camera", "Camera", "Show", "Show {at} for {seconds} s", "Moves the camera there, holds, and returns. The player can skip it.",
-                ["at:position*", "zoom:number=1.4*", "seconds:number=3*", "in:number=0.6", "out:number=0.6", "freeze:bool=true"]);
+                ["at:position=self*", "zoom:number=1.4*", "seconds:number=3*", "in:number=0.6", "out:number=0.6", "freeze:bool=true"]);
             Act("marker", "Marker", "Show", "Mark {on}", "A screen-edge marker like the wave markers.", ["on:entity!*", "icon:text", "for:number"]);
             Act("destroy", "Destroy", "End", "Destroy {target}", "Removes it (death effects, optional coins).", ["effects:bool", "drops:bool", "silent:bool"], targeted: true, common: true);
         }

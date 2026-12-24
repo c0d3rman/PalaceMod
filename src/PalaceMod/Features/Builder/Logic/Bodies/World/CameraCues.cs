@@ -184,8 +184,8 @@ namespace PalaceMod
                 hint = LevelHud.NewPanel("PalaceMod camera skip hint", InputActionGlyph.GetActionGlyph("Interact", InputActionGlyph.InputPriority.PrioritizeKeyboardAndMouse) + "  Skip");
                 if (hint == null) return;
                 var panel = (RectTransform)hint.transform;
-                panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1f, 0f);
-                panel.anchoredPosition = new Vector2(-24f, 24f);
+                panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0f);
+                panel.anchoredPosition = new Vector2(0f, 40f);
             }
             if (hint.activeSelf != show) hint.SetActive(show);
         }

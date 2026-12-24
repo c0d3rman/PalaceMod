@@ -49,6 +49,11 @@ namespace PalaceMod.Builder.Model
         [JsonProperty("interact")] public InteractDef Interact { get; set; }
         /// <summary>Entities spawned and linked to it when it appears (weak points, riders, ladders).</summary>
         [JsonProperty("parts")] public List<PartDef> Parts { get; set; }
+        /// <summary>The stages of a boss fight: each with its own statuses, attacks, movement and look, started by a
+        /// health mark, a signal or the phase before it (docs/builder-primitives.md, section 5).</summary>
+        [JsonProperty("phases")] public List<PhaseDef> Phases { get; set; }
+        /// <summary>A big health bar at the top of the screen with a mark per phase: true, or {"name": "..."}.</summary>
+        [JsonProperty("bossBar")] public JToken BossBar { get; set; }
         /// <summary>The template `convert` turns it into (default: the other side's unit with the same role).</summary>
         [JsonProperty("counterpart")] public string Counterpart { get; set; }
         /// <summary>A light that follows the unit (docs/builder-engine.md, "Light").</summary>

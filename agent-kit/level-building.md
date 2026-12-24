@@ -912,6 +912,28 @@ close). Cues queue: several in one list play one after the other. The king is he
 (`"freeze": false` leaves him to the player), but the rest of the level goes on, so keep cues short at night. The
 player can skip them all with the interact or back key: never put anything they must see only there.
 
+**Boss phases.** `phases` on a unit replaces a web of `hpBelow` rules, and `"bossBar": true` (or `{"name": "The Warden"}`)
+shows its health at the top of the screen with a mark for each phase:
+
+```json
+{"op": "phase", "unit": "warden", "id": "shell", "name": "Shelled", "below": 0.5, "bossBar": true,
+ "statuses": ["armoured"], "attacks": [{"weapon": "inherit", "every": 3, "replace": true}], "movement": {"mode": "hold"},
+ "until": {"seconds": 8}, "next": "rage",
+ "do": [{"do": "leap", "to": "pointNear(castle, 12)"}, {"do": "spawnGroup", "unit": "imp", "count": 6, "at": "self"}],
+ "exit": [{"do": "heal", "amount": "self.maxHp * 0.1"}]}
+```
+
+- A phase starts when health drops below `below` (1 = from the start), when the unit gets a signal of its id, or as
+  another's `next`. One at a time: a new one takes over, after the old one's `exit`.
+- `until` ends it: `seconds`, `hp` (falling to it, or healed up to it if it began lower) or `signal`, whichever comes
+  first; then `next`, or its normal self. Without `until` it lasts until another phase starts.
+- `statuses`, `attacks`, `movement` and `visual` last as long as the phase. An attack with `replace` rests all its others.
+- A mark works once per life, even after healing (`"repeat": true`: every time). A hit past two marks runs both phases'
+  actions in order and stays in the last; a killing hit starts none.
+- Dying ends the phase without `exit` and drops its waiting actions. Use a `death` rule for what must happen then.
+- Rules can read `self.phase == 'rage'` (`'none'` outside) and hear `{"on": "phase", "name": "rage"}`.
+- `remove_phase` (`unit`, `id`) takes one out.
+
 **How long spawned things stay.** What `spawn` makes stays until something removes it, so units the level hands out
 build up night after night. Add `"for"` to make them temporary: seconds, `"night"` (until the next dawn) or `"day"`
 (until the next dusk). When the time is up each one leaves, alive or dead: `expire` fires on it, then it's removed

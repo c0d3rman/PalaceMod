@@ -1,0 +1,71 @@
+{
+  "example": 48,
+  "title": "The Golem: a boss that leaps, shells up, heals and calls waves at 75, 50 and 25 %",
+  "doc": "docs/builder-primitives.md 5: the gap study's prototype 4 with nothing but `phases`, `leap` and `camera`, fought to its death by the player's units",
+  "pack": {
+    "format": "palace-builder",
+    "version": 3,
+    "id": "fixture.ex48",
+    "name": "Example 48: The Golem",
+    "statuses": [
+      { "id": "ex48-shell", "name": "Shell", "flags": ["invulnerable", "rooted", "disarmed"], "tick": 0.5, "visual": { "tint": "#7a6a5a" },
+        "rules": [ { "when": "statusTick", "do": [ { "do": "heal", "amount": "=self.maxHp * 0.01" } ] } ] },
+      { "id": "ex48-stoked", "name": "Stoked", "mods": { "moveSpeed": { "mult": 1.25 } } },
+      { "id": "ex48-blazing", "name": "Blazing", "mods": { "moveSpeed": { "mult": 1.5 } } },
+      { "id": "ex48-raging", "name": "Raging", "mods": { "moveSpeed": { "mult": 2 }, "attackCooldown": { "mult": 0.5 } } }
+    ],
+    "units": [
+      {
+        "id": "ex48-golem", "name": "Lava Golem", "base": "vanilla:E Melee", "labels": ["golem"],
+        "stats": { "maxHp": 3000 }, "visuals": { "scale": 2 },
+        "bossBar": { "name": "The Golem of Nordfels" },
+        "phases": [
+          { "id": "shell-1", "name": "Shelled", "below": 0.75, "statuses": ["ex48-shell"], "until": { "seconds": 5 }, "next": "march-1",
+            "do": [
+              { "do": "camera", "at": "self", "zoom": 1.5, "seconds": 2 },
+              { "do": "leap", "to": "vec(14, 10)", "height": 9, "seconds": 1.2, "then": [ { "do": "spawnGroup", "unit": "ex48-ember", "count": 3, "at": "self" }, { "do": "addVar", "name": "$waves" } ] }
+            ] },
+          { "id": "march-1", "statuses": ["ex48-stoked"] },
+          { "id": "shell-2", "name": "Shelled", "below": 0.5, "statuses": ["ex48-shell"], "until": { "seconds": 5 }, "next": "march-2",
+            "do": [ { "do": "leap", "to": "vec(30, 10)", "height": 9, "seconds": 1.2, "then": [ { "do": "spawnGroup", "unit": "ex48-ember", "count": 5, "at": "self" }, { "do": "addVar", "name": "$waves" } ] } ] },
+          { "id": "march-2", "statuses": ["ex48-blazing"] },
+          { "id": "shell-3", "name": "Shelled", "below": 0.25, "statuses": ["ex48-shell"], "until": { "seconds": 5 }, "next": "rage",
+            "do": [ { "do": "leap", "to": "vec(14, 10)", "height": 9, "seconds": 1.2, "then": [ { "do": "spawnGroup", "unit": "ex48-ember", "count": 7, "at": "self" }, { "do": "addVar", "name": "$waves" } ] } ] },
+          { "id": "rage", "name": "Furious", "statuses": ["ex48-raging"], "visual": { "tint": "#ff5030" } }
+        ],
+        "rules": [ { "when": "land", "do": [ { "do": "addVar", "name": "$leaps" } ] } ]
+      },
+      { "id": "ex48-ember", "name": "Ember", "base": "vanilla:E Melee", "stats": { "maxHp": 40 } },
+      { "id": "ex48-guard", "name": "Guard", "base": "vanilla:P Archer", "side": "player", "stats": { "maxHp": 100000 }, "weapon": { "base": "inherit", "damageMult": 14 } }
+    ],
+    "levels": [
+      {
+        "id": "ex48",
+        "name": "Example 48: The Golem",
+        "host": "Nordfels",
+        "logic": {
+          "vars": { "waves": 0, "leaps": 0, "healed": 0, "dead": 0, "order": "''" },
+          "rules": [
+            { "when": { "on": "phase", "of": "#golem" }, "do": [ { "do": "setVar", "name": "$order", "value": "=$order + ' ' + event.name" } ] },
+            { "when": { "on": "healed", "of": "#golem" }, "do": [ { "do": "addVar", "name": "$healed", "value": "event.value" } ] },
+            { "when": { "on": "death", "of": "#golem" }, "do": [ { "do": "addVar", "name": "$dead" } ] }
+          ]
+        }
+      }
+    ]
+  },
+  "play": {
+    "steps": [
+      { "cmd": "agent build castle" },
+      { "cmd": "agent god on" },
+      { "cmd": "night" },
+      { "do": [
+        { "do": "spawn", "entity": "ex48-guard", "count": 6, "at": "vec(22, 6)", "team": "player" },
+        { "do": "spawnGroup", "unit": "ex48-golem", "count": 1, "at": "vec(30, 10)" } ] },
+      { "expect": "count('#golem') == 1", "within": 5 },
+      { "expect": "$leaps >= 1", "within": 60 },
+      { "expect": "$dead == 1", "within": 180 },
+      { "expect": "$order == ' shell-1 march-1 shell-2 march-2 shell-3 rage' and $waves == 3 and $leaps == 3 and $healed > 300", "within": 1 }
+    ]
+  }
+}

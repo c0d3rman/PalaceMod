@@ -72,7 +72,20 @@ targeted. It carries a unit (or the king) over walls and returns it to its path 
         "exit": [actions] } ]
 
 - One phase is active at a time; a phase starts at its health mark, by a signal of its id, or as another's `next`.
-- `bossBar: true | { "name": "..." }` on the unit shows a boss bar with a mark at each `below`. Event: `phase`.
+- `bossBar: true | { "name": "..." }` on the unit shows a boss bar with a mark at each `below`. Event: `phase`
+  (`event.name` the phase's id, `'none'` back to normal). Property: `self.phase`.
+- A mark works once in the unit's life, also after it's healed back above it; `"repeat": true` makes it work each time.
+  `below: 1` is from the start.
+- A hit that crosses several marks goes through each phase in order (its `do`, then its `exit`), and the last one stays.
+  A hit that kills starts none.
+- A phase that starts takes over from the one running, whose `exit` runs first. When `until` is met (whichever of its
+  ends comes first) `next` follows, or its normal self. Without `until` it lasts until another starts.
+- `until.hp` is met from either side: falling to it, or healing up to it if the phase began below it.
+- Statuses, attacks (`replace` rests all the others), movement and look last exactly as long as the phase.
+- Dying ends it with no `exit`, and drops actions of the phase that were still waiting (`wait`, `repeat`, a leap's `then`).
+- Each unit has its own phases, and savestates keep them. Bars stack: up to three, then "+N more".
+- `name` is optional and shown on the bar. An id can't be `none` or a built-in input (`enable`, `open`...).
+- Studio: the Enemy Studio's Phases tab. Click the health bar to add a phase, drag its mark, click a mark to edit it.
 
 ## 6. Slot templates
 

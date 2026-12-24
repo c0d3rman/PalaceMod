@@ -162,7 +162,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
             };
             if (order.Then is not ("resume" or "hold")) throw new LogicError($"moveTo then \"{order.Then}\": expected resume or hold");
             // a hold left by an earlier moveTo ends with a new order
-            if (st.MovementOverlays.RemoveAll(o => o.fields.Count == 1 && (string)o.fields["mode"] == "hold" && double.IsPositiveInfinity(o.until)) > 0) st.MovementChanged();
+            if (st.MovementOverlays.RemoveAll(o => o.fields != st.PhaseMovement && o.fields.Count == 1 && (string)o.fields["mode"] == "hold" && double.IsPositiveInfinity(o.until)) > 0) st.MovementChanged();
             st.MoveTo = order;
             SteerMovement.Repath(st);
         }
@@ -183,7 +183,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
                 // numbers may be expressions; the rest are written as JSON
                 fields[name] = name is "speed" or "keepDistance" && raw.Type == JTokenType.String ? p.Number(name) : raw.DeepClone();
             }
-            if (p.Bool("reset", false)) st.MovementOverlays.Clear();
+            if (p.Bool("reset", false)) st.MovementOverlays.RemoveAll(o => o.fields != st.PhaseMovement);
             MovementDef.Parse(fields);   // check before applying
             double seconds = p.Number("for", 0);
             if (fields.Count > 0) st.MovementOverlays.Add((fields, seconds > 0 ? ctx.World.Time + seconds : double.PositiveInfinity));

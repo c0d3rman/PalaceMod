@@ -246,6 +246,9 @@ namespace PalaceMod.Builder.Model.Logic
             Ev("impact", "Projectiles", "(projectiles) It hit something or the ground. `other` is what it hit (none for ground).", other: "hit entity", pos: true, owners: ["projectile"]);
             Ev("expire", "Time", "Its lifetime (or projectile range) ran out; it's destroyed after its rules run.");
             Ev("arrive", "Movement", "(movers, path followers, moveTo) It reached a point.", value: LType.Number, valueMeaning: "the point index");
+            Ev("phase", "Combat", "One of its phases (a unit's `phases`) starts, or the last one ends. event.name is the phase's id, 'none' when it's back to its normal self.",
+                value: LType.Number, valueMeaning: "hpPct", ps: [P("name", "text", "Only this phase ('none': the end of the last).")], owners: ["unit"], fields: new() { ["name"] = LType.Text },
+                example: "{ \"when\": { \"on\": \"phase\", \"of\": \"is:warlord\", \"name\": \"rage\" }, \"do\": [{ \"do\": \"message\", \"text\": \"It's furious!\" }] }");
             Ev("land", "Movement", "It came down from a leap (the leap action). Not if it died in the air.", value: LType.Number, valueMeaning: "how far it leapt (m)", pos: true);
             Ev("bump", "Movement", "A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped.",
                 other: "obstacle", value: LType.Number, valueMeaning: "the push distance left (metres)", pos: true, owners: ["unit"], aliases: A("obstacle", "other"),
@@ -623,6 +626,7 @@ namespace PalaceMod.Builder.Model.Logic
             Prop(LType.Entity, "maxHp", LType.Number, "Maximum hit points.");
             Prop(LType.Entity, "hpPct", LType.Number, "hp / maxHp, 0..1.");
             Prop(LType.Entity, "alive", LType.Bool, "Not dead (a knocked-out building is not alive).");
+            Prop(LType.Entity, "phase", LType.Text, "The boss phase it is in (a unit's `phases`), 'none' outside them.");
             Prop(LType.Entity, "elite", LType.Bool, "An elite enemy (the game's elite flag).");
             Prop(LType.Entity, "pos", LType.Position, "Its position.");
             Prop(LType.Entity, "x", LType.Number, "Its x."); Prop(LType.Entity, "y", LType.Number, "Its y (height)."); Prop(LType.Entity, "z", LType.Number, "Its z.");
@@ -857,7 +861,11 @@ namespace PalaceMod.Builder.Model.Logic
             var template = new[] { ("visual", "visual"), ("body", "body"), ("projectile", "projectile"), ("mover", "mover"), ("area", "area"),
                 ("pickup", "pickup"), ("interact", "interact"), ("attacks[]", "attack"), ("movement", "movement"), ("parts[]", "part"), ("light", "light") };
             C("pack", typeof(DesignPack), ("units[]", "unit"), ("entities[]", "entity"), ("statuses[]", "status"), ("presets[]", "preset"), ("levels[]", "level"));
-            C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"));
+            C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"),
+                ("phases[]", "phase"), ("bossBar", "bossBar"));
+            C("phase", typeof(PhaseDef), ("attacks[]", "attack"), ("movement", "movement"), ("visual", "statusVisual"), ("until", "phaseUntil"));
+            C("phaseUntil", typeof(PhaseUntilDef));
+            C("bossBar", typeof(BossBarDef));
             C("level", typeof(LevelDef), ("logic", "logic"));
             C("entity", typeof(EntityDef), template);
             C("place", typeof(PlaceDef), template);

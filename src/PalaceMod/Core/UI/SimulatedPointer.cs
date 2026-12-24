@@ -42,7 +42,34 @@ namespace PalaceMod
         internal static void Click()
         {
             EnsurePatched();
+            dragTo = null;
+            pressFrames = ClickFrames;
             clickStart = Time.frameCount + 1;
+        }
+
+        /// <summary>Presses where the mouse is, moves it to a point over some frames with the button held, and lets go there.</summary>
+        internal static void Drag(Vector2 to, int frames = 20)
+        {
+            EnsurePatched();
+            dragFrom = Position ?? to;
+            dragTo = to;
+            pressFrames = frames;
+            clickStart = Time.frameCount + 1;
+        }
+
+        private static int pressFrames = ClickFrames;
+        private static Vector2 dragFrom;
+        private static Vector2? dragTo;
+
+        // The frame's own drag handling reads the button through inlined getters as well, so hand it the drag here.
+        private static void DragIfInlined(UIFrame frame)
+        {
+            if (dragTo == null || ClickFrame < 1 || ClickFrame > pressFrames) return;
+            var held = Traverse.Create(frame).Field("currentDragTarget");
+            if (held.GetValue() is not ThronefallUIElement target || target == null) return;
+            if (ClickFrame < pressFrames) { target.OnDrag(Position ?? default); return; }
+            target.OnDragEnd();
+            held.SetValue(null);
         }
 
         /// <summary>Adds <paramref name="perFrame"/> to the scroll delta on each of the next <paramref name="frames"/> frames.</summary>
@@ -88,6 +115,11 @@ namespace PalaceMod
 
         private static void WritePosition()
         {
+            if (dragTo is { } to && ClickFrame >= 1 && ClickFrame <= pressFrames)
+            {
+                Position = Vector2.Lerp(dragFrom, to, ClickFrame / (float)(pressFrames - 1));
+                ModTooltip.HoverSource.SimulatedMouse = Position;
+            }
             if (Position is not { } p || positionField == null) return;
             var mouse = Plugin.Input?.controllers?.Mouse;
             if (mouse != null) positionField.SetValue(mouse, p);
@@ -111,7 +143,7 @@ namespace PalaceMod
 
         private static void Held(Rewired.Controller __instance, int index, ref bool __result)
         {
-            if (index == 0 && __instance is Rewired.Mouse && ClickFrame is >= 0 and < ClickFrames) __result = true;
+            if (index == 0 && __instance is Rewired.Mouse && ClickFrame >= 0 && ClickFrame < pressFrames) __result = true;
         }
 
         private static void Down(Rewired.Controller __instance, int index, ref bool __result)
@@ -126,6 +158,7 @@ namespace PalaceMod
         // apply what's under the pointer (its hover has already selected or focused it this frame).
         private static void ClickIfInlined(UIFrame __instance)
         {
+            DragIfInlined(__instance);
             if (ClickFrame != 0 || downSeen == Time.frameCount || emulated == Time.frameCount) return;
             var manager = UIFrameManager.instance;
             if (manager == null || manager.ActiveFrame != __instance || !__instance.Interactable) return;
@@ -139,12 +172,12 @@ namespace PalaceMod
 
         private static void Up(Rewired.Controller __instance, int index, ref bool __result)
         {
-            if (index == 0 && __instance is Rewired.Mouse && ClickFrame == ClickFrames) __result = true;
+            if (index == 0 && __instance is Rewired.Mouse && ClickFrame == pressFrames) __result = true;
         }
 
         private static void UnityHeld(int button, ref bool __result)
         {
-            if (button == 0 && ClickFrame is >= 0 and < ClickFrames) __result = true;
+            if (button == 0 && ClickFrame >= 0 && ClickFrame < pressFrames) __result = true;
         }
 
         private static void UnityDown(int button, ref bool __result)
@@ -154,7 +187,7 @@ namespace PalaceMod
 
         private static void UnityUp(int button, ref bool __result)
         {
-            if (button == 0 && ClickFrame == ClickFrames) __result = true;
+            if (button == 0 && ClickFrame == pressFrames) __result = true;
         }
     }
 }

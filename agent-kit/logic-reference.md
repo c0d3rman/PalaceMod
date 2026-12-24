@@ -94,6 +94,7 @@ Names an expression can use for entities in a rule.
 | `attack` | `attack` | target (target = other) |  | It attacks (any attack, vanilla ones included). |
 | `hit` |  | victim (victim = other) | number: the damage dealt | Its attack, projectile or damage action damaged something. event.types / event.weapon as for damaged. Fields: event.types, event.weapon. |
 | `kill` |  | victim (victim = other) |  | Something it damaged died from that damage. event.types / event.weapon as for damaged. Fields: event.types, event.weapon. |
+| `phase` (unit) | `name` |  | number: hpPct | One of its phases (a unit's `phases`) starts, or the last one ends. event.name is the phase's id, 'none' when it's back to its normal self. Fields: event.name. |
 | `targetChanged` |  | target (target = other) |  | Its attack or move target changes. |
 
 ### Time
@@ -781,6 +782,7 @@ Selector functions anchor at `self`; call them as methods (`castle.count('enemy'
 | entity | `.maxHp` | number | Maximum hit points. |
 | entity | `.hpPct` | number | hp / maxHp, 0..1. |
 | entity | `.alive` | bool | Not dead (a knocked-out building is not alive). |
+| entity | `.phase` | text | The boss phase it is in (a unit's `phases`), 'none' outside them. |
 | entity | `.elite` | bool | An elite enemy (the game's elite flag). |
 | entity | `.pos` | position | Its position. |
 | entity | `.x` | number | Its x. |
@@ -840,7 +842,10 @@ Selector functions anchor at `self`; call them as methods (`castle.count('enemy'
 What each JSON block accepts (a field not listed draws an "unknown field" warning). `key[]` is a list of that block, `key{}` a map of them.
 
 - **pack**: `format`, `version`, `id`, `name`, `author`, `description`, `gameVersion`, `requires`, `assets`, `units`, `waveSets`, `levels`, `entities`, `statuses`, `presets` (blocks: `units[]` → unit, `entities[]` → entity, `statuses[]` → status, `presets[]` → preset, `levels[]` → level)
-- **unit**: `id`, `side`, `base`, `name`, `description`, `visuals`, `stats`, `weapon`, `tags`, `labels`, `vars`, `targeting`, `movement`, `attacks`, `statuses`, `interact`, `parts`, `counterpart`, `light`, `rules`, `rings` (blocks: `movement` → movement, `attacks[]` → attack, `interact` → interact, `parts[]` → part, `light` → light)
+- **unit**: `id`, `side`, `base`, `name`, `description`, `visuals`, `stats`, `weapon`, `tags`, `labels`, `vars`, `targeting`, `movement`, `attacks`, `statuses`, `interact`, `parts`, `phases`, `bossBar`, `counterpart`, `light`, `rules`, `rings` (blocks: `movement` → movement, `attacks[]` → attack, `interact` → interact, `parts[]` → part, `light` → light, `phases[]` → phase, `bossBar` → bossBar)
+- **phase**: `id`, `name`, `below`, `repeat`, `statuses`, `attacks`, `movement`, `visual`, `until`, `next`, `do`, `exit` (blocks: `attacks[]` → attack, `movement` → movement, `visual` → statusVisual, `until` → phaseUntil)
+- **phaseUntil**: `seconds`, `hp`, `signal`
+- **bossBar**: `name`
 - **level**: `id`, `name`, `description`, `host`, `waveSet`, `base`, `buildSlots`, `spawnLines`, `props`, `terrain`, `colors`, `groups`, `logic` (blocks: `logic` → logic)
 - **entity**: `id`, `kind`, `name`, `description`, `visual`, `body`, `team`, `countsAsEnemy`, `labels`, `vars`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `rules` (blocks: `visual` → visual, `body` → body, `projectile` → projectile, `mover` → mover, `area` → area, `pickup` → pickup, `interact` → interact, `attacks[]` → attack, `movement` → movement, `parts[]` → part, `light` → light)
 - **place**: `id`, `entity`, `preset`, `with`, `pos`, `rotY`, `scale`, `active`, `points`, `kind`, `name`, `description`, `visual`, `body`, `team`, `countsAsEnemy`, `labels`, `vars`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `rules`, `_preset` (blocks: `visual` → visual, `body` → body, `projectile` → projectile, `mover` → mover, `area` → area, `pickup` → pickup, `interact` → interact, `attacks[]` → attack, `movement` → movement, `parts[]` → part, `light` → light)

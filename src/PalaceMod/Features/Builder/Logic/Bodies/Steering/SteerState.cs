@@ -84,6 +84,10 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
         // movement: the template's block, plus setMovement overlays (merged over it)
         public JObject MovementBase;
         public readonly List<(JObject fields, double until)> MovementOverlays = [];
+        /// <summary>The active boss phase's `movement`, one of the overlays (Phases/PhaseBodies.cs).</summary>
+        public JObject PhaseMovement;
+        /// <summary>The game's own speed and keep-distance from before `movement` wrote them, to go back to.</summary>
+        public float? OwnSpeed, OwnKeep;
         private MovementDef effective;
         private bool dirty = true;
         public MovementDef Move

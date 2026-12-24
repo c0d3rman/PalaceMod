@@ -12,13 +12,11 @@ namespace PalaceMod.Builder.Studio.Logic
 {
     internal static class EnemyMoves
     {
-        private static LogicOwner Owner()
+        internal static LogicOwner Owner()
         {
             var u = EnemyStudio.Unit;
             return u == null ? null : LogicOwner.Unit(u.Id, string.IsNullOrWhiteSpace(u.Name) ? u.Id : u.Name);
         }
-
-        private static JObject Node() => Owner()?.Read() ?? new JObject();
 
         public static void Build(ModPage page)
         {
@@ -39,13 +37,13 @@ namespace PalaceMod.Builder.Studio.Logic
         private static void Targeting(ModPage page, LogicOwner owner)
         {
             StudioDock.SmallHeader(page, "Goes for");
-            var list = Node()["targeting"] as JArray;
+            var list = (owner.Read() ?? new JObject())["targeting"] as JArray;
             if (list == null || list.Count == 0) page.Text(LogicFields.Dim("The base's own targets."));
             var scope = owner.Scope(null);
             for (int i = 0; i < (list?.Count ?? 0); i++)
             {
                 int index = i;
-                JToken Entry() => (Node()["targeting"] as JArray)?[index];
+                JToken Entry() => ((owner.Read() ?? new JObject())["targeting"] as JArray)?[index];
                 void Set(string field, JToken v, string label) => owner.Edit(label, n =>
                 {
                     var arr = (JArray)n["targeting"];
@@ -87,7 +85,7 @@ namespace PalaceMod.Builder.Studio.Logic
         private static readonly string[] Modes = [null, "pathfind", "direct", "hold", "path", "follow"];
         private static readonly string[] Thens = ["pathfind", "hold", "destroy"];
 
-        private static void Movement(ModPage page, LogicOwner owner)
+        internal static void Movement(ModPage page, LogicOwner owner)
         {
             StudioDock.SmallHeader(page, "Moves");
             void Set(string path, JToken v, string label) => owner.Edit(label, n =>
@@ -103,7 +101,7 @@ namespace PalaceMod.Builder.Studio.Logic
                 if (v == null) at.Remove(parts[^1]); else at[parts[^1]] = v;
                 foreach (var p in m.Properties().ToList()) if (LogicDoc.IsEmpty(p.Value)) p.Remove();
             }, "move:" + path);
-            JToken Get(string path) => Node()["movement"]?.SelectToken(path);
+            JToken Get(string path) => (owner.Read() ?? new JObject())["movement"]?.SelectToken(path);
             string mode = (string)Get("mode");
             page.Choice("How", ["The base's own", "Finds a path", "Straight line", "Holds still", "Follows a path", "Walks with a leader"], () => Math.Max(0, Array.IndexOf(Modes, mode)),
                 i => Set("mode", Modes[i] == null ? null : new JValue(Modes[i]), "Set movement"),
@@ -152,16 +150,18 @@ namespace PalaceMod.Builder.Studio.Logic
 
         private static readonly string[] Whens = ["night", "always", "day"];
 
-        private static void Attacks(ModPage page, LogicOwner owner)
+        /// <summary>The unit's attacks, or a phase's (then `replace` rests all the others while it lasts).</summary>
+        internal static void Attacks(ModPage page, LogicOwner owner)
         {
-            StudioDock.SmallHeader(page, "Extra attacks");
-            var list = Node()["attacks"] as JArray;
-            if (list == null || list.Count == 0) page.Text(LogicFields.Dim("Only the base's attack."));
+            bool phase = owner.Phase != null;
+            StudioDock.SmallHeader(page, phase ? "Attacks" : "Extra attacks");
+            var list = (owner.Read() ?? new JObject())["attacks"] as JArray;
+            if (list == null || list.Count == 0) page.Text(LogicFields.Dim(phase ? "None more than its own." : "Only the base's attack."));
             var scope = owner.Scope(null);
             for (int i = 0; i < (list?.Count ?? 0); i++)
             {
                 int index = i;
-                JObject A() => (Node()["attacks"] as JArray)?[index] as JObject;
+                JObject A() => ((owner.Read() ?? new JObject())["attacks"] as JArray)?[index] as JObject;
                 void Set(string field, JToken v, string label) => owner.Edit(label, n =>
                 {
                     if ((n["attacks"] as JArray)?[index] is not JObject a) return;
@@ -178,8 +178,8 @@ namespace PalaceMod.Builder.Studio.Logic
                 LogicFields.Param(page, "   Launches", lp, () => A()?["launch"]?["entity"], (v, l) => Set("launch", v == null ? null : new JObject { ["entity"] = v }, l), scope,
                     () => OpenTemplatePicker(t => Set("launch", t == null ? null : new JObject { ["entity"] = t }, "Set launch")));
                 ThingButtons(page, owner, index, (string)A()?["launch"]?["entity"]);
-                page.Toggle("   Replaces the base's", () => A()?["replace"]?.Type == JTokenType.Boolean && (bool)A()["replace"],
-                    v => Set("replace", v ? new JValue(true) : null, "Set replace"), () => "On: the base's own attack goes.");
+                page.Toggle(phase ? "   In place of its own" : "   Replaces the base's", () => A()?["replace"]?.Type == JTokenType.Boolean && (bool)A()["replace"],
+                    v => Set("replace", v ? new JValue(true) : null, "Set replace"), () => phase ? "On: all its other attacks rest while the phase lasts." : "On: the base's own attack goes.");
                 LogicFields.Action(page, "   Remove", () => owner.Edit("Remove attack", n => ((JArray)n["attacks"]).RemoveAt(index)));
             }
             LogicFields.Action(page, "+ attack", () => owner.Edit("Add attack", n =>

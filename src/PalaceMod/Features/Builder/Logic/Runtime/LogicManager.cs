@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
+using HarmonyLib;
 using Newtonsoft.Json.Linq;
 using PalaceMod.Builder.Model;
 using UnityEngine;
@@ -196,6 +197,7 @@ namespace PalaceMod.Builder.Logic
                 RestoredEnemies.Adopt(world);
                 restored = "savestate: " + world.Restore(JObject.Parse(pendingRestore), SetHp);
                 pendingRestore = null;
+                restoredFrame = Time.frameCount;
             }
             else if (wave >= 0 && dawnSnapshots.TryGetValue(wave, out var snap))
                 restored = "retry day: " + world.Restore(JObject.Parse(snap), SetHp);
@@ -313,10 +315,18 @@ namespace PalaceMod.Builder.Logic
             return null;
         }
 
+        private static readonly AccessTools.FieldRef<Hp, bool> loadedHp = AccessTools.FieldRefAccess<Hp, bool>("gotLoadedHpValue");
+
         private static void SetHp(LogicEntity e, float hp)
         {
             var h = e.Hp();
-            if (h != null && hp > 0) h.SetHpTo(Mathf.Min(hp, h.maxHp));
+            if (h == null || hp <= 0) return;
+            if (!loadedHp(h))
+            {
+                h.Revive(callReviveEvent: false);   // what its Start does to one made this frame: tags, then full health
+                loadedHp(h) = true;                 // so Start won't fill it up again
+            }
+            h.SetHpTo(Mathf.Min(hp, h.maxHp));
         }
 
         // ------------------------------------------------------------------ savestates and retry-day
@@ -329,6 +339,12 @@ namespace PalaceMod.Builder.Logic
             if (w == null) return null;
             return new LogicStateData { Json = w.Capture().ToString(Newtonsoft.Json.Formatting.None) };
         }
+
+        private int restoredFrame = -10;
+
+        /// <summary>A savestate's rule-made units aren't back yet (or this very moment), so an empty map doesn't mean the
+        /// night is over.</summary>
+        internal bool Restoring => pendingRestore != null && !startFailed && World == null || Time.frameCount - restoredFrame < 5;
 
         private void RestoreState(LogicStateData data)
         {

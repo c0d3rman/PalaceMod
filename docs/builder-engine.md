@@ -682,6 +682,7 @@ keep rules readable.
 | `arrive` / `end` | | (movers, path followers, `moveTo`) | — / point index |
 | `bump` | | (units) a knockback (`push`, or the game's own) was stopped short by something solid: a wall, a building, a solid body, a cliff, the map's edge | the building or body it hit (none for terrain) / metres of push left; `event.pos` where it stopped |
 | `land` | | (units, the king) a `leap` came down (not if it died in the air) | — / metres covered; `event.pos` |
+| `phase` | `name` | (units) one of its phases starts, or the last one ends (`event.name`: the phase's id, `none` back to normal). See docs/builder-primitives.md, section 5; `Runtime/Phases.cs`, `Bodies/Phases/` | — / hpPct |
 | `pickup` / `interact` | | (pickups, interactables) | collector / king |
 | `interactRefused` | | (interactables) the king tried to use it without enough gold or `pay` items (`event.name`: what was short) | king / the gold cost |
 | `linked` / `unlinked` | | it became a part of a parent / stopped being one (`unlink`, or its parent died with `drop`/`stay`) | the parent |

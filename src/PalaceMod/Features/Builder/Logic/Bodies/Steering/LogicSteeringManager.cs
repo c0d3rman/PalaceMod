@@ -118,7 +118,8 @@ namespace PalaceMod
 
         internal static IEnumerable<SteerState> States => states.Values;
 
-        internal static void Suppress(AutoAttack a) { if (a != null) suppressed.Add(a.GetInstanceID()); }
+        internal static bool Suppress(AutoAttack a) => a != null && suppressed.Add(a.GetInstanceID());
+        internal static void Unsuppress(AutoAttack a) { if (a != null) suppressed.Remove(a.GetInstanceID()); }
 
         // ------------------------------------------------------------------ `.target` and targetChanged
 

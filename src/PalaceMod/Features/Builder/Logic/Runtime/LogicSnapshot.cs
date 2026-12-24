@@ -104,6 +104,7 @@ namespace PalaceMod.Builder.Logic
                     });
                 s["rules"] = rules;
             }
+            if (e.Phases != null) s["phase"] = PhaseState(e);
             if (LogicServices.Stats != null)
             {
                 try { if (LogicServices.Stats.Capture(e) is { } st) s["stats"] = st; }
@@ -164,7 +165,11 @@ namespace PalaceMod.Builder.Logic
                     ApplyState(e, (JObject)p.Value);
                     matched++;
                 }
-            foreach (var (e, s) in pendingStates) ApplyState(e, s);
+            foreach (var (e, s) in pendingStates)
+            {
+                ApplyState(e, s);
+                if (s["hp"] != null) setHp?.Invoke(e, (float)s["hp"]);   // again: its statuses may have raised its maximum
+            }
 
             // Links, once every entity is back (quietly: a restore is not a new link).
             void Relink(LogicEntity e, JObject s)
@@ -224,6 +229,7 @@ namespace PalaceMod.Builder.Logic
                     ri.Ticks = (int?)rs["ticks"] ?? 0;
                     ri.HpArmed = (bool?)rs["armed"] ?? true;
                 }
+            if (s["phase"] is JObject ph) RestorePhase(e, ph);
             if (s["stats"] is { } st && LogicServices.Stats != null)
             {
                 try { LogicServices.Stats.Restore(e, st); }

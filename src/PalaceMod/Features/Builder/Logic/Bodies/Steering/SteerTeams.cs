@@ -295,6 +295,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
                 var ns = LogicSteeringManager.For(e, made);
                 ns.Targeting ??= oldSteer.Targeting;
                 ns.MovementOverlays.AddRange(oldSteer.MovementOverlays);
+                ns.PhaseMovement = oldSteer.PhaseMovement;
                 ns.MovementChanged();
             }
             if (team == "neutral")
@@ -302,6 +303,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
                 var ns = LogicSteeringManager.For(e, made);
                 ns.Targeting ??= new TargetingState { Base = [] };
             }
+            world.PhaseBodyChanged(e);
         }
 
         /// <summary>The `replace` action: swap the entity for another template in place.</summary>

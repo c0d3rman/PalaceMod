@@ -32,6 +32,40 @@ def logic_issues(data):
         return None   # palace_logic.py not there yet
 
 
+class Phases(unittest.TestCase):
+    """The phase and remove_phase ops, and what the offline check says about phases."""
+
+    def setUp(self):
+        self.data, self.ops = fresh()
+        self.data["units"] = [{"id": "boss", "name": "Boss", "side": "enemy", "base": "vanilla:E Melee"}]
+
+    def issues(self, *phases, bar=None):
+        self.data["units"][0]["phases"] = list(phases)
+        if bar is not None:
+            self.data["units"][0]["bossBar"] = bar
+        return [str(i) for i in logic_issues(self.data) or []]
+
+    def test_ops_add_replace_and_remove(self):
+        self.ops.run([{"op": "phase", "unit": "boss", "id": "a", "below": 0.5, "until": {"seconds": 3}, "next": "b", "bossBar": {"name": "B"}},
+                      {"op": "phase", "unit": "boss", "id": "b"}, {"op": "phase", "unit": "boss", "id": "b", "below": 0.2}])
+        boss = self.data["units"][0]
+        self.assertEqual(boss["bossBar"], {"name": "B"})
+        self.assertEqual([(p["id"], p.get("below")) for p in boss["phases"]], [("a", 0.5), ("b", 0.2)])
+        self.ops.run([{"op": "remove_phase", "unit": "boss", "id": "a"}])
+        self.assertEqual([p["id"] for p in boss["phases"]], ["b"])
+        for bad in ({"op": "remove_phase", "unit": "boss", "id": "zzz"}, {"op": "phase", "unit": "nobody", "id": "a"}, {"op": "phase", "unit": "boss"}):
+            with self.assertRaises(palace.Fail):
+                self.ops.run([bad])
+
+    def test_a_good_list_passes(self):
+        self.assertEqual(self.issues({"id": "a", "below": 0.5, "until": {"seconds": 3}, "next": "b", "do": [{"do": "heal", "amount": 5}]}, {"id": "b"}, bar=True), [])
+
+    def test_mistakes_are_named(self):
+        text = "\n".join(self.issues({"id": "a", "below": 1.5, "next": "c", "until": {}, "do": [{"do": "heel"}]}, {"id": "a", "below": 0.5}, {"id": "none"}, bar=3))
+        for path in ("bossBar", "phases[0].below", "phases[0].next", "phases[0].until", "phases[0].do[0]", "phases[1].id", "phases[2].id"):
+            self.assertIn(path, text)
+
+
 class BehaviourExample(unittest.TestCase):
     """The doc's done-check: palace.py apply builds examples 1, 13 and 22 from ops."""
 

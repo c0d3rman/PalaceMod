@@ -429,7 +429,7 @@ namespace PalaceMod
             {
                 __state = false;
                 var spawner = EnemySpawner.instance;
-                if (spawner == null || spawner.SpawningInProgress || !GameRules.HoldNight || !GamePhase.IsNight) return;
+                if (spawner == null || spawner.SpawningInProgress || !GamePhase.IsNight || !(GameRules.HoldNight || Feature<LogicManager>.Instance?.Restoring == true)) return;
                 WorldCommon.SpawningRef(spawner) = true;
                 __state = true;
             }

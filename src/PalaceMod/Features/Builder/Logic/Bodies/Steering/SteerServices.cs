@@ -37,7 +37,9 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
                 var o = new JObject { ["id"] = st.Entity.Id };
                 if (st.Targeting != null && (st.Targeting.Layers.Count > 0 || st.Entity.Def?["targeting"] == null && st.Targeting.Base != null))
                     o["targeting"] = st.Targeting.Capture(now);
-                var overlays = st.MovementOverlays.Where(x => x.until > now).Select(x => new JObject { ["fields"] = x.fields, ["left"] = double.IsPositiveInfinity(x.until) ? -1 : x.until - now }).ToList();
+                var overlays = st.MovementOverlays.Where(x => x.until > now).Select(x => new JObject { ["fields"] = x.fields, ["left"] = double.IsPositiveInfinity(x.until) ? -1 : x.until - now, ["phase"] = x.fields == st.PhaseMovement ? true : null }).ToList();
+                if (st.OwnSpeed != null) o["ownSpeed"] = st.OwnSpeed;
+                if (st.OwnKeep != null) o["ownKeep"] = st.OwnKeep;
                 if (overlays.Count > 0) o["movement"] = new JArray(overlays);
                 if (st.PathIndex > 0) o["pathIndex"] = st.PathIndex;
                 if (o.Count > 1) arr.Add(o);
@@ -59,9 +61,18 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
                 foreach (var m in o["movement"] as JArray ?? [])
                 {
                     double left = (double)m["left"];
+                    if ((bool?)m["phase"] == true)   // its phase brought it back; only its place among the others is ours
+                    {
+                        if (st.PhaseMovement is not { } layer) continue;
+                        st.MovementOverlays.RemoveAll(x => x.fields == layer);
+                        st.MovementOverlays.Add((layer, double.PositiveInfinity));
+                        continue;
+                    }
                     st.MovementOverlays.Add(((JObject)m["fields"], left < 0 ? double.PositiveInfinity : now + left));
                 }
                 st.MovementChanged();
+                st.OwnSpeed = (float?)o["ownSpeed"] ?? st.OwnSpeed;
+                st.OwnKeep = (float?)o["ownKeep"] ?? st.OwnKeep;
                 if (o["pathIndex"] != null) { _ = st.Move; st.PathIndex = (int)o["pathIndex"]; }
             }
         }
