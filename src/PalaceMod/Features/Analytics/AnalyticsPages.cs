@@ -173,7 +173,7 @@ namespace PalaceMod
                 !n.EnemiesKnown ? "?" : n.Difficulty > 1.001f ? $"+{(n.Difficulty - 1f) * 100f:0}%" : "-", N(n.EnemyGold), N(n.BuildingIncome), N(n.BankAtDawn), N(n.ScoreAfter),
             }).ToList();
             AnalyticsGraph.Table(page.Custom("Waves table", AnalyticsGraph.TableHeight(rows.Count)),
-                new[] { "", "Enemies", "Enemy HP", "Harder", "Drops", "Dawn pay", Currency.Title, "Score" }, rows,
+                new[] { "", "Enemies", "HP", "Harder", "Drops", "Dawn", Currency.Title, "Score" }, rows,
                 new[] { 1.35f, 0.9f, 0.9f, 0.8f, 0.8f, 1f, 0.9f, 1f }, 0);
             page.Row("About these numbers", "", $"Enemy HP adds up every enemy's health, with night difficulty and elites (not perks or mutators that change enemy health). Drops are the {Currency.Name} the wave's enemies carry. " +
                 "Dawn pay is what your current buildings pay (mines run dry, harbours grow) plus the scenario's extra income. Treasure Hunter and Builder's Guild aren't counted.");
