@@ -141,7 +141,7 @@
      "visual": [
       {
        "mesh": "mesh:Rock A",
-       "meshScale": 0.42,
+       "meshScale": 0.14,
        "meshOffset": [
         -4.3,
         -0.6,
@@ -151,7 +151,7 @@
       },
       {
        "mesh": "mesh:Rock A",
-       "meshScale": 0.5,
+       "meshScale": 0.167,
        "meshOffset": [
         0,
         -0.6,
@@ -161,7 +161,7 @@
       },
       {
        "mesh": "mesh:Rock A",
-       "meshScale": 0.4,
+       "meshScale": 0.133,
        "meshOffset": [
         4.2,
         -0.6,

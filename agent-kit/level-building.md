@@ -283,7 +283,9 @@ every level, placed with `add_slot` `"template"`.
 - **A pair** is two `add` entries: the first is bought, the second names it in `"pair"`, is free, earns nothing and is
   built, upgraded, undone and removed with it. With `travel` the king who walks into one end comes out of the other.
 - `upgrades` on the placed slot overrides the costs per purchase; the last one applies to every repeat.
-- **Models can be huge at scale 1** ("Rock A" is ~30 m across): set `meshScale`, then look (`render --live`, `shot`).
+- **Models can be huge at scale 1**, and a mesh keeps the size its map uses: "Rock A" is ~30 m on Nordfels and ~10 m
+  on maps without it. Set `meshScale`, then look (`shot`); for a template used on several maps name the map
+  (`mesh:Rock A@<Map>`).
 - Rubble that opens a lane: a solid `empty` look and a last level with `gone`. Enemies route through once it's gone.
 
 Ops: `slot_template` (the whole template), `add_slot` with `template` (and `pair`), `rename_slot_template`,

@@ -168,7 +168,7 @@
      },
      {
       "mesh": "mesh:Rock A",
-      "meshScale": 0.3,
+      "meshScale": 0.1,
       "meshOffset": [
        0,
        0,
