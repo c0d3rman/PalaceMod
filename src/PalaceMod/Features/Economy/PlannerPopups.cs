@@ -64,7 +64,7 @@ namespace PalaceMod
                 var ids = new HashSet<string>(fields.Select(e => e.Id));
                 int Planned() => Project().Actions.Count(x => x.IsStep && x.Day == a.Day && ids.Contains(x.Slot));
                 int free = FreeFields(p, slot, a.Day).Count;
-                page.Number($"{kind}s that day", Planned, v => SetFields(slot, a, v), 0, Planned() + free);
+                page.Number($"{PlannerIcons.Many(kind)} that day", Planned, v => SetFields(slot, a, v), 0, Planned() + free);
             }
             if (a.IsStep && slot != null && members.Count == 1)
             {

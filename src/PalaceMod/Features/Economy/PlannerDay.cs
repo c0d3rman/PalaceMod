@@ -686,7 +686,7 @@ namespace PalaceMod
                 what = planned + (mark == EconomyPlannerManager.Mark.Open ? "Next: " + EconomyPlannerManager.Plain(EconomyPlannerManager.NextStep(D.After, e))
                     : $"<color=#{(mark == EconomyPlannerManager.Mark.Poor ? EconomyPlannerManager.RedHex : Dim)}>{why}</color>");
                 var fields = EconomyPlannerManager.Fields(D.After, e);
-                if (fields.Count > 0) what += $" <color=#{Dim}>· {fields[0].TypeName}s {fields.Count(f => f.Level > 0)}/{fields.Count}</color>";
+                if (fields.Count > 0) what += $" <color=#{Dim}>· {PlannerIcons.Many(fields[0].TypeName)} {fields.Count(f => f.Level > 0)}/{fields.Count}</color>";
             }
             Say($"<b>{e.Label}</b>  <color=#{Dim}>{level}{(e.Level != now.Level ? $" by day {Day}" : "")}</color>\n{what}");
         }
@@ -892,8 +892,8 @@ namespace PalaceMod
                 var plus = Tile(parent, "field+:" + e.Index, 30f + ChoiceTile + 6f, y, new Vector2(ChoiceTile, ChoiceTile), PlannerIcons.Kind(kind), null);
                 plus.SetBadge("+", ModStyle.Bright);
                 plus.SetDim(free == 0, 0.45f);
-                plus.Applied += () => { focus = plus.Key; if (fieldKind != null) m.AddKind(D, fieldKind); else Notify.Show($"No more {kind}s that day", NotifyKind.Info, 2f, key: "econ-day"); };
-                Words(parent, $"{kind}s <b>{planned}</b> <color=#{Dim}>· {free} more</color>", 30f + 2f * (ChoiceTile + 6f) + 4f, y, width - 120f, ChoiceTile, 18f, ModStyle.Gold, TextAlignmentOptions.MidlineLeft);
+                plus.Applied += () => { focus = plus.Key; if (fieldKind != null) m.AddKind(D, fieldKind); else Notify.Show($"No more {PlannerIcons.Many(kind)} that day", NotifyKind.Info, 2f, key: "econ-day"); };
+                Words(parent, $"{PlannerIcons.Many(kind)} <b>{planned}</b> <color=#{Dim}>· {free} more</color>", 30f + 2f * (ChoiceTile + 6f) + 4f, y, width - 120f, ChoiceTile, 18f, ModStyle.Gold, TextAlignmentOptions.MidlineLeft);
                 minus.Shown += _ => ShowSlot(slot);
                 plus.Shown += _ => ShowSlot(slot);
                 panelRows.Add([minus, plus]);

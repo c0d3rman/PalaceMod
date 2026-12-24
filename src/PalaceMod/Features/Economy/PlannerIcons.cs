@@ -41,6 +41,16 @@ namespace PalaceMod.Economy
             ("shrine", ["shrine"]),
             ("summon", ["mod:summoning_circle"]),
             ("treasur", ["022-bank"]),
+            // Craaghelm
+            ("brewer", ["Steady Supply"]),
+            ("keg", ["HammerKeg"]),
+            ("geyser", ["Hot Springs"]),
+            ("blockade", ["mod:wall"]),
+            ("marksman", ["002-archery", "archery"]),
+            ("energy pole", ["Energy"]),
+            ("ancestral", ["Ancestor"]),
+            ("cannon", ["Cannon"]),
+            ("tunnel", ["mod:bridge"]),
         ];
 
         /// <summary>A building lost on a night.</summary>
@@ -121,7 +131,7 @@ namespace PalaceMod.Economy
             string lower = typeName.ToLowerInvariant();
             if (lower.Contains("castle")) return "Castle";
             if (lower.Contains("tower")) return "Tower";
-            if (lower.Contains("archer")) return "Archers";
+            if (lower.Contains("archer") || lower.Contains("marksman")) return "Archers";
             if (lower.Contains("hero")) return "Heroes";
             if (lower.Contains("mine")) return "Mine";
             if (lower.Contains("blacksmith")) return "Smith";
@@ -130,6 +140,9 @@ namespace PalaceMod.Economy
             var words = typeName.Split(' ');
             return words.Length > 1 && typeName.Length > 9 ? words[words.Length - 1] : typeName;
         }
+
+        /// <summary>"Field" -> "Fields"; "Kegs" is plural already.</summary>
+        public static string Many(string kind) => kind.EndsWith("s") ? kind : kind + "s";
 
         public static string Roman(int n) => n switch { 1 => "I", 2 => "II", 3 => "III", 4 => "IV", 5 => "V", _ => n.ToString() };
     }
