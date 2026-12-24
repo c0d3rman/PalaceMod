@@ -896,7 +896,7 @@ runs once per member and the other params are evaluated per member with `it` bou
 | Links | `link` (`to` a parent, `offset`, `follow`, `onParentDeath`, `damageToParent`, `damageToGroup`, `damageKept`), `unlink` (`release` drop/stay, `children`) |
 | Logic | `signal`, `setVar`, `addVar`, `listAdd`/`listRemove`/`listClear`, `addLabel`/`removeLabel`, `enableRule`/`disableRule`, `enable`/`disable`/`toggle`, `wait`, `if` (`cond`, `then`, `else`), `repeat` (`times`, `every`, `actions`), `forEach` (`in`, `actions`, `limit`), `choose` (`options: [{weight, do}]`), `stop` |
 | World | `terrain` (change the ground during play, below), `gold` (give/take), `dropCoins`, `building` (build, upgrade, knockOut, repair, demolish, lock, unlock, setCost, setIncome a slot: `slot` is any expression giving a building or slot entity, `@name`, `it`, `$var`, `it.$slot`, `nearest('unbuilt and type:House')`, or a Studio key `"add:h1"`; without `slot` it acts on each `target`), `waves` (addSpawn, removeUnit, scaleCount, scaleHp, clearRemaining, startNight, endNight, skipNight), `endLevel` |
-| Show | `effect`, `sound`, `message`, `floatText`, `setVisual`, `hud`, `shake`, `marker`, `lighting` (darken or tint the level: an eclipse, day made night), `setLight` (a light that follows anything: a torch on the king) |
+| Show | `effect`, `sound`, `message`, `floatText`, `setVisual`, `hud`, `shake`, `camera` (show a spot, below), `marker`, `lighting` (darken or tint the level: an eclipse, day made night), `setLight` (a light that follows anything: a torch on the king) |
 | End | `destroy` (`drops`, `effects`, `silent`): removes anything; a unit the logic spawned is removed outright, one of the game's own player troops is knocked out for good (no revive at dawn); buildings, the castle and the king are only knocked out |
 
 `leap`: `{ "do": "leap", "to": "nearest('foe and building', 40)", "height": 6, "seconds": 1.2, "then": [...] }` carries
@@ -905,6 +905,12 @@ a unit (or the king) through the air over walls, water and buildings. It lands o
 the air it doesn't attack, can't be pushed or steered, and **can be hit**: apply a status with `invulnerable` or
 `untargetable` for the same seconds to change that. If it dies in the air, `then` doesn't run. Its parts ride along; a
 part that leaps comes off its parent. Buildings and props are skipped. It's kept by savestates mid-air.
+
+`camera`: `{ "do": "camera", "at": "@gate", "zoom": 1.4, "seconds": 3, "in": 0.6, "out": 0.6 }` shows the player a spot
+or an entity (followed while it lives; default `self`), then returns. `zoom` is how close (1 = normal, 2 = twice as
+close). Cues queue: several in one list play one after the other. The king is held still and can't be hurt meanwhile
+(`"freeze": false` leaves him to the player), but the rest of the level goes on, so keep cues short at night. The
+player can skip them all with the interact or back key: never put anything they must see only there.
 
 **How long spawned things stay.** What `spawn` makes stays until something removes it, so units the level hands out
 build up night after night. Add `"for"` to make them temporary: seconds, `"night"` (until the next dawn) or `"day"`

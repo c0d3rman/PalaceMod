@@ -664,6 +664,17 @@ Each action is `{"do": "<name>", ...params}`. `target` (where listed) is a selec
 - `strength` (number; default 1): How hard.
 - `seconds` (number; default 0.5): How long.
 
+**`camera`**: Moves the camera to a point or an entity (followed while it lives), holds, and returns. The player can skip it with the interact or back key, which also drops the cues waiting behind it. Cues queue and go straight from one to the next.
+
+- `at` (position): What to show: a position or an entity (default self).
+- `zoom` (number; default 1.4; 0.25..5): How close: 1 = the normal view, 2 = twice as close, 0.5 = twice as far.
+- `seconds` (number; default 3; 0..60): How long it holds there, in game time.
+- `in` (number; default 0.6; 0..10): Seconds to move there (0 = a cut).
+- `out` (number; default 0.6; 0..10): Seconds to return.
+- `freeze` (bool; default true): Keep the king still and unhurt until the camera is back (the rest goes on).
+
+  `{ "do": "camera", "at": "@gate", "zoom": 1.6, "seconds": 2 }`
+
 **`marker`**: A screen-edge marker like the game's wave markers.
 
 - `on` (entity; required): What it points at.

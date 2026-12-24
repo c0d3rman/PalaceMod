@@ -222,6 +222,19 @@ namespace PalaceMod.Builder.Logic.Bodies
             return true;
         }
 
+        /// <summary>One panel in the HUD lines' look with this text, for other parts of the level HUD (the caller places and
+        /// destroys it); null while the game's HUD isn't there.</summary>
+        internal static GameObject NewPanel(string name, string text)
+        {
+            if (!EnsureTemplate()) return null;
+            var l = new Line { Id = name };
+            Build(l);
+            l.Panel.name = name;
+            l.Panel.gameObject.SetActive(true);
+            Layout(l, text);
+            return l.Panel.gameObject;
+        }
+
         private static void Build(Line l)
         {
             var obj = Object.Instantiate(template, template.transform.parent, false);

@@ -253,6 +253,8 @@ namespace PalaceMod.Builder.Studio.Logic
             Act("setLight", "Light on it", "Show", "Light {target}: {range} m {color}", "Gives it a light that follows it (a torch, a beam with cone), or changes or removes it.",
                 ["color:text=#ffd890*", "range:number=8*", "intensity:number", "cone:number", "aim:number", "height:number", "flicker:number", "on:bool", "remove:bool", "for:expr"], targeted: true);
             Act("shake", "Shake", "Show", "Shake the camera", "Shakes the camera.", ["strength:number=1", "seconds:number=0.5"]);
+            Act("camera", "Camera", "Show", "Show {at} for {seconds} s", "Moves the camera there, holds, and returns. The player can skip it.",
+                ["at:position*", "zoom:number=1.4*", "seconds:number=3*", "in:number=0.6", "out:number=0.6", "freeze:bool=true"]);
             Act("marker", "Marker", "Show", "Mark {on}", "A screen-edge marker like the wave markers.", ["on:entity!*", "icon:text", "for:number"]);
             Act("destroy", "Destroy", "End", "Destroy {target}", "Removes it (death effects, optional coins).", ["effects:bool", "drops:bool", "silent:bool"], targeted: true, common: true);
         }

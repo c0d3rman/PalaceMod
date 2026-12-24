@@ -514,6 +514,15 @@ namespace PalaceMod.Builder.Model.Logic
             Act("hud", "Show", "Changes a level HUD line (logic.hud).",
                 [P("id", "text", "The HUD line's id.", req: true), P("text", "text", "New text."), P("icon", "text", "New icon."), P("visible", "bool", "Shown or hidden.")]);
             Act("shake", "Show", "Shakes the camera.", [P("strength", "number", "How hard.", def: 1), P("seconds", "number", "How long.", def: 0.5)]);
+            Act("camera", "Show", "Moves the camera to a point or an entity (followed while it lives), holds, and returns. The player can skip it with the interact or back key, which also drops the cues waiting behind it. Cues queue and go straight from one to the next.",
+            [
+                P("at", "position", "What to show: a position or an entity (default self)."),
+                P("zoom", "number", "How close: 1 = the normal view, 2 = twice as close, 0.5 = twice as far.", def: 1.4, min: 0.25, max: 5),
+                P("seconds", "number", "How long it holds there, in game time.", def: 3, min: 0, max: 60),
+                P("in", "number", "Seconds to move there (0 = a cut).", def: 0.6, min: 0, max: 10),
+                P("out", "number", "Seconds to return.", def: 0.6, min: 0, max: 10),
+                P("freeze", "bool", "Keep the king still and unhurt until the camera is back (the rest goes on).", def: true),
+            ], example: "{ \"do\": \"camera\", \"at\": \"@gate\", \"zoom\": 1.6, \"seconds\": 2 }");
             Act("marker", "Show", "A screen-edge marker like the game's wave markers.",
                 [P("on", "entity", "What it points at.", req: true), P("icon", "text", "Icon."), P("for", "number", "Seconds (omit: until it's gone).")]);
 

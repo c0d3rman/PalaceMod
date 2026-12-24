@@ -835,6 +835,7 @@ which accepts an entity or a position.
 | | `setVisual` | `tint`, `scale`, `mesh`, `visible`, `glow`, `for` |
 | | `hud` | `id`, `text`, `icon`, `visible`: a level HUD line (the `logic.hud` defaults, changed at runtime) |
 | | `shake` | `strength`, `seconds` |
+| | `camera` | `at` (position or entity, followed), `zoom` (1.4), `seconds` (3), `in`/`out` (0.6), `freeze` (true: the king is held still and unhurt): shows a spot and returns; the player can skip it; cues queue. `Bodies/World/CameraCues.cs` |
 | | `marker` | `on`, `icon`, `for`: a screen-edge marker like the game's wave markers |
 | | `lighting` | `brightness`, `color`, `phase` (auto/day/sunset/night), `fade`, `for`, `reset`: the level's light (an eclipse, a red dusk, day made night). See "Light" |
 | | `setLight` | the `light` fields, `remove`, `for`: a light that follows the target (a torch on the king, a lantern, a beam) |

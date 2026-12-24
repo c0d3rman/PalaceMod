@@ -2733,6 +2733,58 @@
       "since": "1.0.0"
     },
     {
+      "name": "camera",
+      "group": "Show",
+      "description": "Moves the camera to a point or an entity (followed while it lives), holds, and returns. The player can skip it with the interact or back key, which also drops the cues waiting behind it. Cues queue and go straight from one to the next.",
+      "params": [
+        {
+          "name": "at",
+          "type": "position",
+          "description": "What to show: a position or an entity (default self)."
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "default": 1.4,
+          "min": 0.25,
+          "max": 5.0,
+          "description": "How close: 1 = the normal view, 2 = twice as close, 0.5 = twice as far."
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "default": 3,
+          "min": 0.0,
+          "max": 60.0,
+          "description": "How long it holds there, in game time."
+        },
+        {
+          "name": "in",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 10.0,
+          "description": "Seconds to move there (0 = a cut)."
+        },
+        {
+          "name": "out",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 10.0,
+          "description": "Seconds to return."
+        },
+        {
+          "name": "freeze",
+          "type": "bool",
+          "default": true,
+          "description": "Keep the king still and unhurt until the camera is back (the rest goes on)."
+        }
+      ],
+      "example": "{ \"do\": \"camera\", \"at\": \"@gate\", \"zoom\": 1.6, \"seconds\": 2 }",
+      "since": "1.0.0"
+    },
+    {
       "name": "marker",
       "group": "Show",
       "description": "A screen-edge marker like the game's wave markers.",

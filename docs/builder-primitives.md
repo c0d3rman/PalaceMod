@@ -95,3 +95,9 @@ needs. `LevelDef.Maps` and the fixed kind tables go away as the source of truth.
 
 Action `camera`: `{ "do": "camera", "at": <position or entity>, "zoom": 1.4, "seconds": 3, "in": 0.6, "out": 0.6,
 "freeze": true }`. The player can skip it with the interact or back key. Cues queue.
+
+- `zoom` is how close: 1 is the normal view, 2 twice as close. An entity is followed while it lives; default `self`.
+- A queued cue follows straight on, and only the last one returns. A skip drops the cues waiting behind it too.
+- `freeze` holds the king still and unhurt until the camera is back; everything else goes on. A pause holds the cue,
+  the end of the level ends it, and savestates keep it.
+- It lies over the game's own camera, so zoom keys, the minigun's zoom and shakes go on underneath.
