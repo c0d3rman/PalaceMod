@@ -385,6 +385,47 @@
       "since": "1.0.0"
     },
     {
+      "name": "depart",
+      "group": "Movement",
+      "description": "(movers with docks) It leaves a dock. event.name is the dock it leaves.",
+      "params": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Only this dock."
+        }
+      ],
+      "pos": true,
+      "fields": {
+        "name": "text"
+      },
+      "owners": [
+        "any"
+      ],
+      "since": "1.0.0"
+    },
+    {
+      "name": "dock",
+      "group": "Movement",
+      "description": "(movers with docks) It has arrived at a dock: units path over it again. event.name is the dock.",
+      "params": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Only this dock."
+        }
+      ],
+      "pos": true,
+      "fields": {
+        "name": "text"
+      },
+      "owners": [
+        "any"
+      ],
+      "example": "{ \"when\": { \"on\": \"dock\", \"name\": \"north\" }, \"do\": [...] }",
+      "since": "1.0.0"
+    },
+    {
       "name": "bump",
       "group": "Movement",
       "description": "A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped.",
@@ -3726,6 +3767,12 @@
     },
     {
       "on": "entity",
+      "name": "dock",
+      "returns": "text",
+      "description": "A docked mover's dock: its name while it is there, none while it glides (or for anything without docks)."
+    },
+    {
+      "on": "entity",
       "name": "moveSpeed",
       "returns": "number",
       "description": "Movement speed, m/s. (with modifiers)"
@@ -4648,13 +4695,26 @@
         "running",
         "pose",
         "poses",
-        "turnSpeed"
+        "turnSpeed",
+        "docks",
+        "at",
+        "riders",
+        "barriers"
       ],
       "children": {
         "swing": "swing",
         "pose{}": "pose",
-        "poses{}": "pose"
+        "poses{}": "pose",
+        "docks{}": "dock"
       }
+    },
+    "dock": {
+      "fields": [
+        "offset",
+        "pos",
+        "rotY"
+      ],
+      "children": {}
     },
     "swing": {
       "fields": [
@@ -5983,6 +6043,117 @@
         "mode": "{mode}",
         "speed": "{speed}",
         "wait": "{wait}"
+      }
+    },
+    {
+      "id": "ferry",
+      "name": "Ferry",
+      "description": "A deck that glides between docks at {speed} m/s, carrying who stands on it. Signal a dock's name (west, middle, east) to send it there. Drag its docks on the map.",
+      "category": "Logic",
+      "kind": "prop",
+      "params": {
+        "speed": {
+          "type": "number",
+          "default": 5,
+          "min": 0.1,
+          "description": "m/s."
+        },
+        "start": {
+          "type": "text",
+          "default": "west",
+          "description": "The dock it starts at."
+        }
+      },
+      "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+      },
+      "body": {
+        "box": [
+          6,
+          24
+        ],
+        "height": 1,
+        "walkable": true
+      },
+      "mover": {
+        "docks": {
+          "west": {
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          },
+          "middle": {
+            "offset": [
+              20,
+              0,
+              0
+            ]
+          },
+          "east": {
+            "offset": [
+              40,
+              0,
+              0
+            ]
+          }
+        },
+        "at": "{start}",
+        "speed": "{speed}"
+      }
+    },
+    {
+      "id": "drawbridge",
+      "name": "Drawbridge",
+      "description": "A bridge that sinks out of the way. Signals \"down\" (across) and \"sunk\" (away); units detour while it's gone.",
+      "category": "Logic",
+      "kind": "prop",
+      "params": {
+        "speed": {
+          "type": "number",
+          "default": 5,
+          "min": 0.1,
+          "description": "m/s."
+        },
+        "start": {
+          "type": "text",
+          "default": "down",
+          "description": "\"down\" or \"sunk\"."
+        }
+      },
+      "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+      },
+      "body": {
+        "box": [
+          6,
+          24
+        ],
+        "height": 1,
+        "walkable": true
+      },
+      "mover": {
+        "docks": {
+          "down": {
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          },
+          "sunk": {
+            "offset": [
+              0,
+              -9,
+              0
+            ]
+          }
+        },
+        "at": "{start}",
+        "speed": "{speed}"
       }
     },
     {

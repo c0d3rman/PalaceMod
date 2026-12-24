@@ -431,6 +431,14 @@ namespace PalaceMod.Builder.Model.Logic
         [JsonProperty("poses")] public Dictionary<string, PoseDef> Poses { get; set; }
         /// <summary>Degrees per second for pose turns (default 90).</summary>
         [JsonProperty("turnSpeed")] public LNum TurnSpeed { get; set; }
+        /// <summary>Named docks a walkable deck glides between; the signal of a dock's name sends it there.</summary>
+        [JsonProperty("docks")] public Dictionary<string, DockDef> Docks { get; set; }
+        /// <summary>The dock it starts at (default: the one it is placed in, else the first).</summary>
+        [JsonProperty("at")] public string At { get; set; }
+        /// <summary>"carry" (default): who stands on it rides along. "ashore": they are set down at the dock it leaves.</summary>
+        [JsonProperty("riders")] public string Riders { get; set; }
+        /// <summary>Close the edge at every empty dock (default true).</summary>
+        [JsonProperty("barriers")] public bool? Barriers { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 
@@ -438,6 +446,17 @@ namespace PalaceMod.Builder.Model.Logic
     {
         [JsonProperty("angle")] public LNum Angle { get; set; }
         [JsonProperty("speed")] public LNum Speed { get; set; }
+        [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
+    }
+
+    public sealed class DockDef
+    {
+        /// <summary>Offset from the placed position, [x, y, z].</summary>
+        [JsonProperty("offset")] public float[] Offset { get; set; }
+        /// <summary>Or a world position: [x, y, z], or [x, z] to rest on the ground or water there.</summary>
+        [JsonProperty("pos")] public float[] Pos { get; set; }
+        /// <summary>Its heading there, degrees (default: as placed).</summary>
+        [JsonProperty("rotY")] public float? RotY { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 

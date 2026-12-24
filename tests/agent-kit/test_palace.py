@@ -183,6 +183,33 @@ class LogicPlacesRender(unittest.TestCase):
         self.assertEqual(q["plate"]["area"]["color"], (0x8a, 0x7a, 0x5a))
         self.assertFalse(q["spot"]["active"])
 
+    def test_docks(self):
+        places = [{"id": "ferry", "kind": "prop", "pos": [0, 0, 0], "rotY": 90, "body": {"box": [4, 8], "walkable": True},
+                   "mover": {"docks": {"west": {"offset": [0, 0, 0]}, "east": {"pos": [20, 5], "rotY": 0}, "sunk": {"offset": [0, -9, 0]}}}}]
+        lv = {"id": "t", "host": "Test", "logic": {"places": places}}
+        docks = palace.logic_places({"levels": [lv]}, lv)[0]["docks"]
+        self.assertEqual([(d["name"], d["at"], d["y"], d["start"]) for d in docks],
+                         [("west", (0, 0), 0, True), ("east", (20, 5), None, False), ("sunk", (0, 0), -9, False)])
+        xs = [x for x, _ in docks[0]["shape"][1]]
+        self.assertAlmostEqual(max(xs) - min(xs), 8)         # turned as placed
+        xs = [x for x, _ in docks[1]["shape"][1]]
+        self.assertAlmostEqual(max(xs) - min(xs), 4)         # turned as the dock says
+        places[0]["mover"]["at"] = "sunk"
+        docks = palace.logic_places({"levels": [lv]}, lv)[0]["docks"]
+        self.assertEqual([d["name"] for d in docks if d["start"]], ["sunk"])
+
+    def test_dock_edges_are_where_dry_ground_is(self):
+        class Field:     # dry for z < 0 at height 0, water beyond
+            ox, oz, cell, w, h = -20, -20, 1, 40, 40
+            water = [j >= 20 for j in range(40) for _ in range(40)]
+            def height_at(self, x, z): return 0.0
+        shape = palace._shape({"box": [4, 10]}, 0, 0, 0, 1)    # half over the bank
+        runs = palace.dock_edges(Field(), shape, 1.0)
+        self.assertEqual(len(runs), 3)                         # its near end and the near half of both sides
+        self.assertTrue(all(z <= 0.5 for r in runs for _, z in r), runs)
+        self.assertEqual(palace.dock_edges(Field(), shape, -8.0), [])   # sunk
+        self.assertIsNone(palace.dock_edges(None, shape, 0))
+
     def test_render_draws_them(self):
         import tempfile
         ref = FakeRef()

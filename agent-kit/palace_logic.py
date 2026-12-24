@@ -3119,6 +3119,39 @@ class _Walker:
                 if isinstance(v, (int, float)) and not isinstance(v, bool) and (v < lo or (hi is not None and v > hi)):
                     self.error(f"{pp}.{k}", "must be 0..1" if hi is not None else "must be 0 or more")
 
+    def check_docks(self, mv, walkable, p):
+        """`mover.docks`: the twin of DockCheck.cs."""
+        docks = _dict(mv.get("docks"))
+        if docks is None:
+            for k in ("at", "riders", "barriers"):
+                if mv.get(k) is not None:
+                    self.warn(f"{p}.{k}", 'only does something with "docks"')
+            return
+        if not docks:
+            self.error(p + ".docks", "needs at least one dock")
+        if any(mv.get(k) is not None for k in ("path", "spin", "swing", "pose", "poses")):
+            self.error(p + ".docks", "a mover with docks can't also have path, spin, swing or pose")
+        if not walkable:
+            self.warn(p + ".docks", "the body isn't walkable, so nothing can stand on it: set body.walkable")
+        for name, d in docks.items():
+            dp = f"{p}.docks.{name}"
+            if not name.strip():
+                self.error(dp, "a dock needs a name")
+            if any(name in x for x in self.schema.inputs.values()):
+                self.error(dp, f'"{name}" is a built-in input; name the dock something else')
+            if not isinstance(d, dict):
+                continue
+            off, pos = _list(d.get("offset")), _list(d.get("pos"))
+            if off is not None and len(off) != 3:
+                self.error(dp + ".offset", "must be [x, y, z]")
+            if pos is not None and len(pos) not in (2, 3):
+                self.error(dp + ".pos", "must be [x, z] or [x, y, z]")
+            if off is not None and pos is not None:
+                self.warn(dp, "give offset or pos, not both (offset is ignored)")
+        at = _s(mv, "at")
+        if at is not None and docks and at not in docks:
+            self.error(p + ".at", f'no dock "{at}" (docks: {", ".join(docks)})')
+
     def check_path(self, path, p, scope):
         if path is _MISSING:
             return
@@ -3339,6 +3372,8 @@ class _Walker:
                     self.error(pp + ".pos", "must be [x, y, z]")
                 if off is not None and ppos is not None:
                     self.warn(pp, "give offset or pos, not both")
+            self.enum(_s(mv, "riders"), p + ".mover.riders", ["carry", "ashore"])
+            self.check_docks(mv, _b(body, "walkable") is True, p + ".mover")
         ar = _dict(e.get("area"))
         if ar is not None:
             sh = _dict(ar.get("shape"))

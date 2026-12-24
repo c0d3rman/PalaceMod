@@ -162,6 +162,9 @@ namespace PalaceMod.Builder.Logic.Bodies
             LogicEvents.Raise(name, subject, other, value, pos, text);
         }
 
+        /// <summary>`logic-l2 docks`: every docked mover: where it is, its riders, barriers and cuts.</summary>
+        public static string Docks() => DockedMover.All.Count == 0 ? "no docked movers" : string.Join("\n", DockedMover.All.Select(m => m.Describe()));
+
         public static string Events()
         {
             var s = string.Join(" | ", events);

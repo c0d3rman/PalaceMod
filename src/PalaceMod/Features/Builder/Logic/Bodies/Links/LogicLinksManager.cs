@@ -164,6 +164,8 @@ namespace PalaceMod
 
             private static bool Prefix(Component __instance)
             {
+                // A savestate puts units back before the level's decks are where they were: nobody snaps to the ground until then.
+                if (LogicManager.Restoring) return false;
                 if (Links.Carried.Count == 0 && DeckCarrier.Riding.Count == 0) return true;
                 int id = __instance.gameObject.GetInstanceID();
                 return !Links.CarriedGo.Contains(id) && !DeckCarrier.Riding.Contains(id);

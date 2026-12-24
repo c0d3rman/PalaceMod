@@ -31,6 +31,9 @@ namespace PalaceMod.Builder.Logic
         private int sceneLoadedFrame = -1;
         private bool startFailed;
         private string pendingRestore;
+
+        /// <summary>A savestate is being put back into a custom level and its world hasn't restarted yet.</summary>
+        internal static bool Restoring => Feature<LogicManager>.Instance is { startFailed: false } m && BuilderServices.Sessions?.Current != null && (m.pendingRestore != null || SaveStates.IsRestoring);
         private BuilderSessionInfo snapshotSession;
         private readonly Dictionary<int, string> dawnSnapshots = [];
         private readonly HashSet<string> loggedTrace = [];
@@ -350,7 +353,7 @@ namespace PalaceMod.Builder.Logic
 
         /// <summary>A savestate's rule-made units aren't back yet (or this very moment), so an empty map doesn't mean the
         /// night is over.</summary>
-        internal bool Restoring => pendingRestore != null && !startFailed && World == null || Time.frameCount - restoredFrame < 5;
+        internal bool UnitsReturning => pendingRestore != null && !startFailed && World == null || Time.frameCount - restoredFrame < 5;
 
         private void RestoreState(LogicStateData data)
         {

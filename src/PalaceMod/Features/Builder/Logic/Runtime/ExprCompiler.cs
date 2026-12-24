@@ -294,6 +294,7 @@ namespace PalaceMod.Builder.Logic
                 case "elite": return Value.Bool(LogicServices.IsElite?.Invoke(e) ?? false);
                 case "light": return Value.Number(LogicLighting.LightAt(e.Position));
                 case "lit": return Value.Bool(LogicLighting.Lit(e.Position));
+                case "dock": return LogicServices.DockOf?.Invoke(e) is string dock ? Value.Text(dock) : Value.None;
                 case "weapon": return LogicServices.WeaponOf?.Invoke(e) is string w ? Value.Text(w) : Value.None;
             }
             if (LogicServices.GameProperty?.Invoke(e, name) is Value game) return game;

@@ -128,6 +128,8 @@ Names an expression can use for entities in a rule.
 |---|---|---|---|---|
 | `arrive` |  |  | number: the point index | (movers, path followers, moveTo) It reached a point. |
 | `land` |  |  | number: how far it leapt (m) | It came down from a leap (the leap action). Not if it died in the air. |
+| `depart` | `name` |  |  | (movers with docks) It leaves a dock. event.name is the dock it leaves. Fields: event.name. |
+| `dock` | `name` |  |  | (movers with docks) It has arrived at a dock: units path over it again. event.name is the dock. Fields: event.name. |
 | `bump` (unit) |  | obstacle (obstacle = other) | number: the push distance left (metres) | A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped. |
 | `end` |  |  |  | (movers, path followers) It reached the end of its path (before then: destroy acts). |
 
@@ -807,6 +809,7 @@ Selector functions anchor at `self`; call them as methods (`castle.count('enemy'
 | entity | `.light` | number | How lit it is, 0..1: daylight plus the lights that reach it (lightAt(its position)). |
 | entity | `.lit` | bool | Whether it stands in the light (light >= 0.5): day, or near a light at night or in an eclipse. |
 | entity | `.weapon` | text | Its current weapon's id ("vanilla:<weapon>"; the king's is his equipped weapon's auto attack), "none" when disarmed by setWeapon, or none. |
+| entity | `.dock` | text | A docked mover's dock: its name while it is there, none while it glides (or for anything without docks). |
 | entity | `.moveSpeed` | number | Movement speed, m/s. (with modifiers) |
 | entity | `.attackCooldown` | number | Seconds between attacks. (with modifiers) |
 | entity | `.attackRange` | number | Attack range, m. (with modifiers) |
@@ -853,7 +856,8 @@ What each JSON block accepts (a field not listed draws an "unknown field" warnin
 - **visual**: `icon`, `tint`, `colors`, `scale`, `mesh`, `meshScale`, `meshRotY`, `meshRotX`, `meshRotZ`, `meshOffset`, `meshLook`, `motion`, `texture`, `sounds`
 - **body**: `radius`, `height`, `box`, `solid`, `walkable`, `hittable`, `hp`, `flying`, `tags`
 - **projectile**: `speed`, `accel`, `homing`, `arc`, `gravity`, `spin`, `face`, `hits`, `hitRadius`, `pierce`, `onGround`, `range`, `impactFx`, `warn`
-- **mover**: `path`, `mode`, `speed`, `wait`, `spin`, `swing`, `running`, `pose`, `poses`, `turnSpeed` (blocks: `swing` → swing, `pose{}` → pose, `poses{}` → pose)
+- **mover**: `path`, `mode`, `speed`, `wait`, `spin`, `swing`, `running`, `pose`, `poses`, `turnSpeed`, `docks`, `at`, `riders`, `barriers` (blocks: `swing` → swing, `pose{}` → pose, `poses{}` → pose, `docks{}` → dock)
+- **dock**: `offset`, `pos`, `rotY`
 - **swing**: `angle`, `speed`
 - **pose**: `offset`, `pos`, `rotY`, `scale`
 - **area**: `shape`, `watch`, `show`, `color`, `tick`, `surface` (blocks: `shape` → shape)
@@ -1087,6 +1091,16 @@ Use one in a rules list as `{"preset": "<id>", "with": {params}}`, or place a lo
 - `speed` (number; default 2): m/s.
 - `mode` (enum; default "pingpong"): How it travels.
 - `wait` (number; default 1): Seconds paused at each point.
+
+**`ferry`** (Logic, places a prop): A deck that glides between docks at {speed} m/s, carrying who stands on it. Signal a dock's name (west, middle, east) to send it there. Drag its docks on the map.
+
+- `speed` (number; default 5): m/s.
+- `start` (text; default "west"): The dock it starts at.
+
+**`drawbridge`** (Logic, places a prop): A bridge that sinks out of the way. Signals "down" (across) and "sunk" (away); units detour while it's gone.
+
+- `speed` (number; default 5): m/s.
+- `start` (text; default "down"): "down" or "sunk".
 
 **`sign`** (Logic, places a prop): Shows "{text}" when the king comes near.
 

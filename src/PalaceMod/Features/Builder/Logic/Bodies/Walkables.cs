@@ -14,6 +14,7 @@ using UnityEngine;
     - a deck that's switched off, or a pose ghost the mover isn't at, is hidden from the graphs by a non-dual
       NavmeshCut limited to a 1.2 m band around the deck's top (cut updates, ~10 ms, not rescans).
     A walkable mover snaps between poses and carries the units standing on it.
+    A docked mover (`mover.docks`, DockedMover) glides instead: a ghost deck at every dock, and its riders ride meanwhile.
     A riding deck (a walkable body linked as a moving part: a howdah on an elephant, the back of a walking colossus)
     is kept off the graphs: they can't move with it, and under a deck its parent's own ground would have no clearance,
     so the parent would stand in a hole and never walk. Its collider still carries the king, and DeckCarrier carries
@@ -34,6 +35,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             public string Pose;
             public bool InSpace;              // off the map: its own space graphs, no walls to open
             public bool Riding;               // a moving linked part: off the graphs (the parent walks under it)
+            public DockedMover Docked;        // glides between docks: the ghosts, cuts and barriers there are its own
             public readonly List<DeckOpenings.Top> Tops = [];   // what the host graphs rasterize: the proxy, or the pose ghosts
         }
 
@@ -51,7 +53,7 @@ namespace PalaceMod.Builder.Logic.Bodies
 
         public static int Count => decks.Count;
 
-        public static void Clear() { decks.Clear(); scanPending = false; settled = false; pendingAreas.Clear(); DeckOpenings.Clear(); }
+        public static void Clear() { decks.Clear(); scanPending = false; settled = false; pendingAreas.Clear(); DeckOpenings.Clear(); DockedMover.ClearAll(); }
 
         /// <summary>
         /// The level can make walkable bodies (its templates have one): tile the ground graphs at the level-start scan, so a
@@ -68,15 +70,16 @@ namespace PalaceMod.Builder.Logic.Bodies
         }
 
         /// <summary>The deck meshes on the host's graphs (DeckOpenings opens the walls under them).</summary>
-        public static IEnumerable<DeckOpenings.Top> NavTops() => decks.Where(d => !d.InSpace && d.Body != null).SelectMany(d => d.Tops).Where(t => t.Mesh != null);
+        public static IEnumerable<DeckOpenings.Top> NavTops() => decks.Where(d => !d.InSpace && d.Body != null).SelectMany(d => d.Tops).Where(t => t.Mesh != null && t.Dock is not { Away: true });
 
         public static Mesh BoxMesh() => Box();
 
         /// <summary>The decks that carry riders (DeckCarrier): every walkable body's own deck; offGraph: a riding deck,
-        /// which the graphs don't have, so units on it ride instead of walking.</summary>
-        public static IEnumerable<(Transform deck, bool offGraph)> LiveDecks()
+        /// which the graphs don't have, so units on it ride instead of walking; docked: it has docks, so only those aboard
+        /// when it left ride (it doesn't scoop up units it glides past).</summary>
+        public static IEnumerable<(Transform deck, bool offGraph, bool docked)> LiveDecks()
         {
-            foreach (var d in decks) if (d.Body != null && d.Proxy != null && d.Body.isActiveAndEnabled) yield return (d.Proxy.transform, d.Riding);
+            foreach (var d in decks) if (d.Body != null && d.Proxy != null && d.Body.isActiveAndEnabled) yield return (d.Proxy.transform, d.Riding || d.Docked is { Rides: true }, d.Docked != null);
         }
 
         /// <summary>A point stands on (or just above) a riding deck's top: a unit put there rides it.</summary>
@@ -87,7 +90,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         {
             foreach (var d in decks)
             {
-                if (!d.Riding || d.Proxy == null || d.Body == null || !d.Body.isActiveAndEnabled) continue;
+                if (!(d.Riding || d.Docked is { Rides: true }) || d.Proxy == null || d.Body == null || !d.Body.isActiveAndEnabled) continue;
                 var l = d.Proxy.transform.InverseTransformPoint(p);
                 if (Mathf.Abs(l.x) > 0.5f || Mathf.Abs(l.z) > 0.5f) continue;
                 float dy = p.y - d.Proxy.transform.TransformPoint(new Vector3(l.x, 0.5f, l.z)).y;
@@ -99,7 +102,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         /// <summary>A walkable body linked as a moving part leaves the graphs (and comes back when it's unlinked).</summary>
         private static void UpdateRiding(Deck d)
         {
-            if (d.Body == null || d.Proxy == null || d.Ghosts.Count > 0) return;
+            if (d.Body == null || d.Proxy == null || d.Ghosts.Count > 0 || d.Docked != null) return;
             var e = d.Body.Entity;
             bool ride = e?.Parent != null && e.Link is { } l && l.Moves;
             if (ride == d.Riding) return;
@@ -118,7 +121,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             else RequestScan();
         }
 
-        private static Bounds AreaAround(GameObject proxy)
+        internal static Bounds AreaAround(GameObject proxy)
         {
             var t = new DeckOpenings.Top { Mesh = proxy };
             t.Update();
@@ -129,12 +132,12 @@ namespace PalaceMod.Builder.Logic.Bodies
             return b;
         }
 
-        public static void Add(BuilderBody body, BuilderMover mover)
+        public static void Add(BuilderBody body, BuilderMover mover, DockedMover docked = null)
         {
             var size = body.Box is Vector2 b ? new Vector3(b.x, 0.3f, b.y) : new Vector3(body.Radius * 2f, 0.3f, body.Radius * 2f);
             var center = ClipToVisual(body, ref size);
             var d = new Deck { Body = body, Size = size, Center = center };
-            if (mover == null || mover.Poses.Count == 0) LiftOutOfGround(body, size, center);
+            if (docked == null && (mover == null || mover.Poses.Count == 0)) LiftOutOfGround(body, size, center);
             d.Proxy = MakeDeck(body.transform, size, center, body.Height, collider: true);
             d.Hide = MakeHide(d.Proxy, size);
             d.Hide.enabled = !body.isActiveAndEnabled;
@@ -154,7 +157,13 @@ namespace PalaceMod.Builder.Logic.Bodies
                     if (d.Pose == null || ((root.transform.position - body.transform.position).sqrMagnitude < 0.01f && Quaternion.Angle(root.transform.rotation, body.transform.rotation) < 1f))
                         d.Pose = kv.Key;
                 }
-            if (d.Ghosts.Count > 0)
+            if (docked != null)
+            {
+                Object.Destroy(d.Proxy.GetComponent<MeshRenderer>());
+                d.Docked = docked;
+                docked.Build(d);
+            }
+            else if (d.Ghosts.Count > 0)
             {
                 // Only the ghosts are on the graphs; the moving deck just carries the king.
                 Object.Destroy(d.Proxy.GetComponent<MeshRenderer>());
@@ -162,6 +171,10 @@ namespace PalaceMod.Builder.Logic.Bodies
                 body.transform.SetPositionAndRotation(start.position, start.rotation);
             }
             else d.Tops.Add(new DeckOpenings.Top { Mesh = d.Proxy, Live = true });
+            // A deck beside a dock (a pier) meets it: classify the edges of both again.
+            if (docked != null || decks.Any(o => o.Docked != null))
+                foreach (var o in decks.SelectMany(o => o.Tops))
+                    if (o.Edges != null && (docked != null || o.Dock != null) && o.Update() && d.Tops.Any(t => t.Update() && t.Near(o, 1f))) { Object.DestroyImmediate(o.Edges); o.Edges = null; }
             decks.Add(d);
             DeckCarrier.Ensure();
             // Off the map: its own space graphs (fast); on the map: the host graphs' one coalesced scan.
@@ -170,9 +183,10 @@ namespace PalaceMod.Builder.Logic.Bodies
             {
                 d.InSpace = true;
                 foreach (var g in d.Ghosts.Values) Spaces.Add(BodyVisual.Bounds(g.ghost));
-                if (d.Ghosts.Count == 0) Spaces.Add(new Bounds(d.Proxy.transform.TransformPoint(Vector3.up * 0.5f), new Vector3(size.x, 1f, size.z) * body.transform.lossyScale.x));
+                if (d.Docked != null) foreach (var t in d.Tops) Spaces.Add(new Bounds(new Vector3((t.Min.x + t.Max.x) / 2f, t.Y, (t.Min.y + t.Max.y) / 2f), new Vector3(t.Max.x - t.Min.x, 1f, t.Max.y - t.Min.y)));
+                if (d.Ghosts.Count == 0 && d.Docked == null) Spaces.Add(new Bounds(d.Proxy.transform.TransformPoint(Vector3.up * 0.5f), new Vector3(size.x, 1f, size.z) * body.transform.lossyScale.x));
             }
-            else if (settled && AstarPath.active != null) pendingAreas.Add(AreaOf(d));
+            else if (settled && AstarPath.active != null) pendingAreas.AddRange(AreasOf(d));
             else RequestScan();
             Refresh(d);
         }
@@ -186,14 +200,26 @@ namespace PalaceMod.Builder.Logic.Bodies
         private static void LiftOutOfGround(BuilderBody body, Vector3 size, Vector2 center)
         {
             var t = body.transform;
-            float top = t.position.y + body.Height * t.lossyScale.y, highest = float.MinValue;
+            float lift = Lift(body, size, center, t.localToWorldMatrix);
+            if (lift <= 0.05f) return;
+            t.position += Vector3.up * lift;
+            if (body.Entity != null) body.Entity.StaticPos = t.position.ToVec();
+            Log.For<LogicBodiesManager>().Info($"walkable {body.name}: its deck was {lift:0.00} m under the ground it spans; raised to rest on it (top {t.position.y + body.Height * t.lossyScale.y:0.00} m)");
+        }
+
+        /// <summary>How far a deck placed by <paramref name="at"/> must rise for its top to clear the highest ground under it
+        /// (0 = it does).</summary>
+        internal static float Lift(BuilderBody body, Vector3 size, Vector2 center, Matrix4x4 at)
+        {
+            var t = body.transform;
+            float top = at.MultiplyPoint3x4(Vector3.up * body.Height).y, highest = float.MinValue;
             var hits = new RaycastHit[8];
             float hx = size.x / 2f, hz = size.z / 2f;
             int nx = Mathf.Max(1, Mathf.CeilToInt(size.x)), nz = Mathf.Max(1, Mathf.CeilToInt(size.z));
             for (int i = 0; i <= nx; i++)
                 for (int j = 0; j <= nz; j++)
                 {
-                    var p = t.TransformPoint(new Vector3(center.x - hx + size.x * i / nx, 0f, center.y - hz + size.z * j / nz));
+                    var p = at.MultiplyPoint3x4(new Vector3(center.x - hx + size.x * i / nx, 0f, center.y - hz + size.z * j / nz));
                     int n = Physics.RaycastNonAlloc(new Vector3(p.x, top + 40f, p.z), Vector3.down, hits, 120f, 1 << 6, QueryTriggerInteraction.Ignore);
                     for (int k = 0; k < n; k++)
                     {
@@ -201,11 +227,35 @@ namespace PalaceMod.Builder.Logic.Bodies
                         if (hits[k].point.y > highest) highest = hits[k].point.y;
                     }
                 }
-            if (highest == float.MinValue || highest <= top + 0.05f) return;
-            float lift = highest - top;
-            t.position += Vector3.up * lift;
-            if (body.Entity != null) body.Entity.StaticPos = t.position.ToVec();
-            Log.For<LogicBodiesManager>().Info($"walkable {body.name}: its deck was {lift:0.00} m under the ground it spans; raised to rest on it (top {highest:0.00} m)");
+            return highest == float.MinValue ? 0f : Mathf.Max(0f, highest - top);
+        }
+
+        /// <summary>What the area updates for this deck rebuild: one area a dock, else one round it and its poses.</summary>
+        private static IEnumerable<Bounds> AreasOf(Deck d)
+        {
+            if (d.Docked == null) return [AreaOf(d)];
+            return d.Docked.Docks.Where(k => k.Quad.Count > 0).Select(k =>
+            {
+                var b = new Bounds(new Vector3((float)k.Quad[0].X, k.Y, (float)k.Quad[0].Z), Vector3.zero);
+                foreach (var c in k.Quad) b.Encapsulate(new Vector3((float)c.X, k.Y, (float)c.Z));
+                b.Expand(new Vector3(2f * AreaMargin, 0f, 2f * AreaMargin));
+                b.size = new Vector3(b.size.x, 60f, b.size.z);
+                return b;
+            }).ToArray();
+        }
+
+        /// <summary>A docked mover's docks moved (a savestate put a spawned one back): make them again there.</summary>
+        internal static void Redock(DockedMover m)
+        {
+            var d = decks.FirstOrDefault(x => x.Docked == m);
+            if (d == null) return;
+            var old = AreasOf(d).ToArray();
+            m.Unbuild();
+            d.Tops.Clear();
+            m.Build(d);
+            if (d.InSpace || AstarPath.active == null) return;
+            if (settled) { pendingAreas.AddRange(old); pendingAreas.AddRange(AreasOf(d)); }
+            else RequestScan();
         }
 
         /// <summary>What an area update for this deck rebuilds: its deck(s) and the margin round them.</summary>
@@ -263,7 +313,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             return new Vector2((x0 + x1) / 2f, (z0 + z1) / 2f);
         }
 
-        private static GameObject MakeDeck(Transform parent, Vector3 size, Vector2 center, float top, bool collider)
+        internal static GameObject MakeDeck(Transform parent, Vector3 size, Vector2 center, float top, bool collider)
         {
             var go = new GameObject(LayoutScene.AddedPrefix + "walkable deck") { layer = 6 };
             go.transform.SetParent(parent, false);
@@ -305,6 +355,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                 foreach (var d in decks) Refresh(d);
             }
             foreach (var d in decks) UpdateRiding(d);
+            DockedMover.AfterScan();
             if (AstarPath.active == null) return;
             bool first = !settled;
             settled = true;
@@ -324,6 +375,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                 Log.For<LogicBodiesManager>().Info($"walkable surfaces: {decks.Count} decks, {GroundGraphs.LastTimings}{(GroundGraphs.Tiled ? "" : " (one-tile graphs: rebuilt whole)")}; {DeckOpenings.LastSummary}");
             }
             foreach (var d in decks) Refresh(d);
+            DockedMover.AfterScan();
             var cut = DeckOpenings.Disconnected();
             if (cut.Count > 0) Log.For<LogicBodiesManager>().Warn($"walkable decks off the castle's ground (small enemies' graph): {string.Join("; ", cut)}");
         }
@@ -335,6 +387,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         public static void Refresh(Deck d)
         {
             if (d.Body == null) return;
+            if (d.Docked != null) { Switch(d.Hide, false); DockedMover.RefreshAll(); return; }
             bool on = d.Body.isActiveAndEnabled;
             var mask = BodyNav.GroundMask();
             d.Hide.graphMask = mask;
@@ -362,7 +415,8 @@ namespace PalaceMod.Builder.Logic.Bodies
             foreach (var d in decks.Where(d => d.Body == body).ToList())
             {
                 // Despawned mid-level: rebuild its area (the deck's triangles would stay walkable otherwise).
-                if (settled && body.Despawning && !d.InSpace && AstarPath.active != null) pendingAreas.Add(AreaOf(d));
+                if (settled && body.Despawning && !d.InSpace && AstarPath.active != null) pendingAreas.AddRange(AreasOf(d));
+                if (d.Docked != null) d.Docked.Unbuild();
                 if (d.Hide != null) Object.Destroy(d.Hide.gameObject);
                 foreach (var g in d.Ghosts.Values) if (g.ghost != null) Object.Destroy(g.ghost);
                 decks.Remove(d);
@@ -419,6 +473,6 @@ namespace PalaceMod.Builder.Logic.Bodies
             return box;
         }
 
-        public static string Describe() => $"{decks.Count} walkable decks ({string.Join(", ", decks.Select(d => $"{d.Body?.name}{(d.Pose != null ? " @" + d.Pose : "")}{(d.Riding ? " riding" : "")}{(d.Hide.enabled ? " hidden" : "")}"))})";
+        public static string Describe() => $"{decks.Count} walkable decks ({string.Join(", ", decks.Select(d => $"{d.Body?.name}{(d.Pose != null ? " @" + d.Pose : "")}{(d.Docked != null ? " @" + (d.Docked.At?.Name ?? "gliding") : "")}{(d.Riding ? " riding" : "")}{(d.Hide.enabled ? " hidden" : "")}"))})";
     }
 }

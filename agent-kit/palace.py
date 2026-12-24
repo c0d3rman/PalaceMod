@@ -2207,7 +2207,7 @@ class Ops:
         """{"op":"wire","from":"place:lever"|"slot:Tower 3"|...,"event":"interact","to":"bridge","input":"up","value":0,
         "delay":0,"do":[...]}: a rule on the source that signals the target when the event fires. "to" is a place id or
         name (or an attach name). For an input that isn't built in (enable, disable, toggle, destroy, start, stop,
-        reverse, goto, show, hide, lock, unlock, or a mover pose's name), "do" adds the target's listener rule."""
+        reverse, goto, show, hide, lock, unlock, or the name of a mover's pose or dock), "do" adds the target's listener rule."""
         src_rules, src = self.rule_owner({**op, "on": op["from"]})
         to = op["to"].lstrip("@")
         logic = self.logic(op)
@@ -2226,7 +2226,8 @@ class Ops:
             sig["delay"] = op["delay"]
         when = op.get("event", "interact")
         src_rules.append({"when": when, "do": [sig], "note": f"wire: {when} -> {to}.{op['input']}"})
-        poses = set(((target or {}).get("mover") or {}).get("pose") or {})
+        mover = (target or {}).get("mover") or {}
+        poses = set(mover.get("pose") or {}) | set(mover.get("docks") or self.template_docks((target or {}).get("entity")) or {})
         if op["input"] in self.BUILT_IN_INPUTS or op["input"] in poses:
             return f"wire {src} {when} -> {to}.{op['input']} (built-in input)"
         if op.get("do") is None:
@@ -2234,6 +2235,52 @@ class Ops:
         listener = {"when": {"on": "signal", "name": op["input"]}, "do": op["do"], "note": f"wire: on {op['input']}"}
         (ensure(target, "rules", []) if target is not None else ensure(attach[1], "rules", [])).append(listener)
         return f"wire {src} {when} -> {to}.{op['input']} (+ listener)"
+
+    def template_docks(self, entity):
+        """The docks of an entity template's mover ({} when it has none)."""
+        t = next((x for x in self.data.get("entities") or [] if x.get("id") == entity), None)
+        return ((t or {}).get("mover") or {}).get("docks") or {}
+
+    def op_docks(self, op):
+        """{"op":"docks","place":"ferry","docks":{"north":{"at":[10,40],"rotY":0},"south":{"at":[10,12]},
+        "sunk":{"offset":[0,-9,0]}},"start":"north","speed":4,"riders":"carry"|"ashore","barriers":true}: gives a placed
+        walkable deck docks to glide between. A dock's "at" [x, z] takes the deck's own height above the ground or water
+        there, as `place` does; "pos" [x, y, z] and "offset" are written as given; null removes a dock. Docks already
+        there stay. Send the deck with a signal of the dock's name (`wire` with "input": "<dock>")."""
+        lv = self.level(op)
+        place = next((x for x in self.logic(op).get("places") or [] if x.get("id") == op["place"]), None)
+        if place is None:
+            raise Fail(f"no place {op['place']!r} (add the deck first with the place op)")
+        mover = ensure(place, "mover", {})
+        docks = ensure(mover, "docks", {})
+        for name, d in (op.get("docks") or {}).items():
+            if d is None:
+                docks.pop(name, None)
+                continue
+            d = dict(d)
+            if d.get("at") is not None:
+                x, z = self.numbers(d.pop("at"), 2, f"docks.{name}.at")
+                p = self.pos(lv, {"at": [x, z]}, strict=False)
+                wy = self.water_y(lv, x, z)
+                d["pos"] = [p[0], round(max(p[1], wy), 2) if wy is not None else p[1], p[2]]
+            docks[name] = d
+        if op.get("start") is not None:
+            mover["at"] = op["start"]
+        for k in ("speed", "turnSpeed", "riders", "barriers"):
+            if op.get(k) is not None:
+                mover[k] = op[k]
+        if isinstance(place.get("body"), dict) and not place["body"].get("solid"):
+            place["body"].setdefault("walkable", True)
+        if not docks:
+            raise Fail("give at least one dock")
+        # Where each dock lets units on and off, when the level's own terrain can tell.
+        notes = []
+        if lv.get("base") == "flat" and lv.get("terrain") and isinstance(place.get("body"), dict):
+            terrain, height = self.terrain_ro(lv), _num(place["body"].get("height"), 1.0) * (_num(place.get("scale"), 1.0) or 1.0)
+            for d in dock_poses(place, mover, place["body"]):
+                if dock_edges(terrain, d["shape"], None if d["y"] is None else d["y"] + height) == []:
+                    notes.append(f"{d['name']} meets no ground (units there stay aboard)")
+        return ". ".join([f"{op['place']}: docks {', '.join(docks)}; starts at {mover.get('at') or 'the one it is placed in, else ' + next(iter(docks))}"] + notes)
 
     def op_var(self, op):
         """{"op":"var","name":"souls","value":0}: a level variable and its start value (a number, bool, "'text'",
@@ -3739,8 +3786,12 @@ def _check_pack(ref, data, issues):
                     warn(f"{p}.spawnLines", f"flier line {l['name']} reaches {off:.0f} m beyond the field: fliers can only fly over "
                                             "the field, so they start at its edge; move the line over the field")
         if castle in slots:
+            decks = _has_deck(data, lv)
             for r in offline_routes(ref, data, lv, slots, castle):
-                if not r["reachable"]:
+                if not r["reachable"] and decks:
+                    warn(f"{p}.spawnLines", f"enemies from {r['line']} can't reach the castle by the ground alone ({r['why']}); this offline estimate "
+                                            "doesn't know walkable decks: check with `palace.py paths` (a deck that is away leaves them waiting)")
+                elif not r["reachable"]:
                     err(f"{p}.spawnLines", f"enemies from {r['line']} can't reach the castle ({r['why']}; offline estimate, confirm with `palace.py paths`)")
                 elif r.get("largeReachable") is False:
                     warn(f"{p}.spawnLines", f"large enemies from {r['line']} can't reach the castle, small ones can (offline estimate; "
@@ -4012,6 +4063,7 @@ PLACE_AREA = (235, 120, 60)
 PLACE_PATH = (90, 235, 235)
 PLACE_BODY = (205, 165, 110)
 PLACE_MARK = (120, 220, 255)
+PLACE_GATE = (240, 90, 60)
 
 
 def _num(v, default=0.0):
@@ -4058,11 +4110,83 @@ def _shape(spec, cx, cz, rot, scale):
     return None
 
 
+def _has_deck(data, level):
+    """Whether something placed in the level can be walked on (body.walkable), itself or by its template."""
+    walk = {e.get("id") for e in data.get("entities") or [] if isinstance(e, dict) and isinstance(e.get("body"), dict) and e["body"].get("walkable")}
+    return any(isinstance(q, dict) and (q.get("entity") in walk or (q.get("body") or {}).get("walkable") is True) or
+               isinstance(q, dict) and q.get("preset") in ("ferry", "drawbridge")
+               for q in (level.get("logic") or {}).get("places") or [])
+
+
+def dock_poses(place, mover, body):
+    """A docked mover's docks as BuilderMover places them: [{name, at (x, z), y (None: rests on the ground), shape,
+    start}], [] without docks."""
+    docks = mover.get("docks") if isinstance(mover.get("docks"), dict) else {}
+    pos = place.get("pos") if isinstance(place.get("pos"), list) and len(place["pos"]) >= 2 else [0, 0, 0]
+    home = (_num(pos[0]), _num(pos[1]) if len(pos) >= 3 else 0.0, _num(pos[-1]))
+    rot, scale = _num(place.get("rotY")), _num(place.get("scale"), 1.0) or 1.0
+    result = []
+    for name, d in docks.items():
+        d = d if isinstance(d, dict) else {}
+        p, o = d.get("pos"), d.get("offset")
+        if isinstance(p, list) and len(p) >= 2:
+            x, y, z = _num(p[0]), _num(p[1]) if len(p) >= 3 else None, _num(p[-1])
+        else:
+            o = o if isinstance(o, list) and len(o) >= 3 else [0, 0, 0]
+            x, y, z = home[0] + _num(o[0]), home[1] + _num(o[1]), home[2] + _num(o[2])
+        yaw = _num(d.get("rotY"), rot)
+        result.append({"name": name, "at": (x, z), "y": y, "shape": _shape(body, x, z, yaw, scale), "start": False,
+                       "home": math.dist((x, y if y is not None else home[1], z), home) < 0.2 and abs((yaw - rot + 180) % 360 - 180) < 1})
+    if result:
+        (next((r for r in result if r["name"] == mover.get("at")), None) or next((r for r in result if r["home"]), None) or result[0])["start"] = True
+    return result
+
+
+def dock_edges(terrain, shape, top):
+    """The stretches of a deck's outline that meet dry ground of the level's own terrain ([((x, z), (x, z))...]): where a
+    barrier closes an empty dock. The game's limits (DeckOpenings), without its walls and slopes. None if there is no
+    terrain to tell by."""
+    if terrain is None or not shape or shape[0] != "poly":
+        return None
+    pts = shape[1]
+    cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+
+    def dry(x, z):
+        i, j = int((x - terrain.ox) // terrain.cell), int((z - terrain.oz) // terrain.cell)
+        if not (0 <= i < terrain.w and 0 <= j < terrain.h) or terrain.water[j * terrain.w + i]:
+            return False
+        y = terrain.height_at(x, z)
+        return y is not None and (top is None or abs(y - top) <= 2.5)
+
+    runs = []
+    for (ax, az), (bx, bz) in zip(pts, pts[1:] + pts[:1]):
+        length = math.hypot(bx - ax, bz - az)
+        if length < 1:
+            continue
+        ux, uz = (bx - ax) / length, (bz - az) / length
+        nx, nz = uz, -ux
+        if nx * ((ax + bx) / 2 - cx) + nz * ((az + bz) / 2 - cz) < 0:
+            nx, nz = -nx, -nz
+        n, start = math.ceil(length / 0.5), None
+        for i in range(n + 2):
+            t = min(length, i * length / n)
+            c = min(max(t, 0.2), length - 0.2)
+            ok = i <= n and dry(ax + ux * c + nx * 0.75, az + uz * c + nz * 0.75)
+            if ok and start is None:
+                start = t
+            if not ok and start is not None:
+                end = min(length, (i - 1) * length / n)
+                if end - start >= 1:
+                    runs.append(((ax + ux * start, az + uz * start), (ax + ux * end, az + uz * end)))
+                start = None
+    return runs
+
+
 def logic_places(data, level):
     """The level's logic.places resolved for drawing: templates (entities[]) under the place's own fields, presets
     expanded (palace_logic; raw when that fails). Each: id, label, kind, at (x, z), active, plus what it has of
     area (shape, color, show), body (shape), path [(x, z)...], poses [shape...] (the other mover poses), sweep (a
-    spinning mover's reach)."""
+    spinning mover's reach), docks (dock_poses)."""
     places = (level.get("logic") or {}).get("places") or []
     if not places:
         return []
@@ -4132,6 +4256,9 @@ def logic_places(data, level):
                 if ps and ps != bshape:
                     poses.append(ps)
             r["poses"] = poses
+            r["docks"] = dock_poses(q, mover, body)
+            r["barriers"] = mover.get("barriers") is not False
+            r["height"] = _num(body.get("height"), 1.0) * scale
             if _num(mover.get("spin")) or isinstance(mover.get("swing"), dict):
                 pts = bshape[1] if bshape[0] == "poly" else None
                 r["sweep"] = max(math.hypot(x - cx, z - cz) for x, z in pts) if pts else bshape[1][2]
@@ -4146,6 +4273,8 @@ def render(ref, data, level, path, background=None, world=None, routes=None, lab
     places = logic_places(data or {}, level)
     pts = [(s.pos[0], s.pos[2]) for s in slots.values()] + [(l["center"][0], l["center"][2]) for l in lines]
     pts += [q["at"] for q in places] + [pt for q in places for pt in q.get("path") or []]
+    pts += [d["at"] for q in places for d in q.get("docks") or []]
+    dock_terrain = Terrain(level["terrain"]) if level.get("base") == "flat" and level.get("terrain") and any(q.get("docks") for q in places) else None
     if world:
         x0, x1, z0, z1 = world["minX"], world["maxX"], world["minZ"], world["maxZ"]
     else:
@@ -4285,6 +4414,19 @@ def render(ref, data, level, path, background=None, world=None, routes=None, lab
         if q.get("body"):
             for ps in q.get("poses") or []:
                 draw_shape(ps, PLACE_BODY, t=2, dash=4)
+            docks = q.get("docks") or []
+            for d0, d1 in zip(docks, docks[1:]):
+                cv.line(*P(*d0["at"]), *P(*d1["at"]), PLACE_PATH, 2, a=0.6 * dim, dash=6)
+            for d in docks:
+                if d["shape"] and not d["start"]:
+                    draw_shape(d["shape"], PLACE_BODY, t=2, dash=4)
+                    # Its barriers: shut while the deck is somewhere else.
+                    if q.get("barriers", True):
+                        for a_, b_ in dock_edges(dock_terrain, d["shape"], None if d["y"] is None else d["y"] + q["height"]) or []:
+                            cv.line(*P(*a_), *P(*b_), PLACE_GATE, 4)
+                place_labels.append((*P(*d["at"]), 4, d["name"], PLACE_PATH))
+            if docks:
+                q["body"] = next((d["shape"] for d in docks if d["start"]), None) or q["body"]
             if q.get("sweep"):
                 draw_shape(("circle", (q["at"][0], q["at"][1], q["sweep"])), PLACE_BODY, t=2, dash=4)
             draw_shape(q["body"], (40, 30, 20), fill=0.85 * dim, t=2)
@@ -5974,8 +6116,13 @@ def run_fixture(env, path, timeout=180):
                 passed, last = False, None
                 while True:
                     if "expect" in step:
-                        last = g.raw("logic eval " + step["expect"], timeout=30).strip()
-                        passed = _truthy(last)
+                        try:
+                            last = g.raw("logic eval " + step["expect"], timeout=30).strip()
+                            passed = _truthy(last)
+                        except Fail as e:
+                            # A savestate or a retry is loading: ask again once the level is back.
+                            if "no logic world" not in str(e) or time.time() > wall_end:
+                                raise
                     elif "expectState" in step:
                         last = g.status().get("state")
                         passed = last == step["expectState"]

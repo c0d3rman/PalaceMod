@@ -22,6 +22,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             LogicActions.RegisterInput("enable", (e, ev) => { SetEnabled(e); return false; });
             LogicActions.RegisterInput("disable", (e, ev) => { SetEnabled(e); return false; });
             LogicActions.InputsOf = InputsOf;
+            LogicServices.DockOf = e => e.Go()?.GetComponent<DockedMover>()?.At?.Name;
         }
 
         private static readonly HashSet<string> registered = [];
@@ -131,6 +132,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             var go = e?.Go();
             if (go == null) return false;
             if (go.GetComponent<BuilderMover>() is { } m && m.Input(input, value)) return true;
+            if (go.GetComponent<DockedMover>() is { } docked && docked.Input(input, value)) return true;
             if (go.GetComponent<BuilderArea>() is { } a && input is "show" or "hide")
             {
                 a.SetShow(input == "show" ? (a.Show == "none" ? "outline" : a.Show) : "none");
@@ -145,6 +147,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             var go = e?.Go();
             if (go == null) yield break;
             if (go.GetComponent<BuilderMover>() is { } m) foreach (var s in m.Inputs) yield return s;
+            if (go.GetComponent<DockedMover>() is { } docked) foreach (var s in docked.Inputs) yield return s;
             if (go.GetComponent<BuilderArea>() != null) { yield return "show"; yield return "hide"; }
             if (go.GetComponentInChildren<BuilderInteractor>() != null) { yield return "lock"; yield return "unlock"; }
         }
