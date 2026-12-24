@@ -43,6 +43,8 @@ namespace PalaceMod
         public int NightNumber => Data.night ? Data.wave + 1 : Data.wave + 2;
         public bool IsNight => Data.night;
         public int Gold => Data.gold;
+        /// <summary>Energy cores, banked and on the ground (0 outside Craaghelm).</summary>
+        public int EnergyCores => Data.energyCores;
         public int Score => Data.score;
         public int UnitsAlive => Data.unitsAlive;
         public int EnemiesAlive => Data.enemiesAlive;

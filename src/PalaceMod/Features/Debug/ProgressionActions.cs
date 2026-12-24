@@ -12,7 +12,8 @@ using UnityEngine;
     How the game gates things: an item with a meta-level unlock is unlocked while PerkManager.level is above its
     reward level (rewards come one per level, in order), so unlocking one sets the level just past it and locking one
     sets the level to it, which also locks every later reward. An item with a campaign unlock opens when its stage is
-    beaten. A stage is open when the stage it requires is beaten. The map reads all of this when it loads, so changes
+    beaten. Craaghelm has its own level, XP, rewards and stages; everything here acts on the realm of the current map
+    and leaves the other one alone. A stage is open when the stage it requires is beaten. The map reads all of this when it loads, so changes
     show on it after re-entering (ReloadMap).
 */
 namespace PalaceMod
@@ -78,7 +79,9 @@ namespace PalaceMod
         public enum StageState { Locked, Open, Beaten }
 
         public static IEnumerable<LevelInfo> Stages =>
-            (LevelProgressManager.instance?.levelInfos ?? []).Where(l => l != null && LevelProgressManager.SceneExists(l.sceneName));
+            (LevelProgressManager.instance?.levelInfos ?? []).Where(l => l != null && LevelProgressManager.SceneExists(l.sceneName) && InRealm(l));
+
+        private static bool InRealm(LevelInfo l) => DlcConfiguration.IsDlcMap(IDlcProvider.DlcId.CRAAGHELM, l.sceneName) == DebugActions.InCraaghelm;
 
         public static StageState StateOf(LevelInfo stage) =>
             stage.Beaten ? StageState.Beaten : stage.unlockRequirement == null || stage.unlockRequirement.Beaten ? StageState.Open : StageState.Locked;
@@ -104,8 +107,8 @@ namespace PalaceMod
         {
             var data = stage.LevelData;
             if (data == null) return;
+            if (beaten && !data.beatenBest) AchievementGuard.Cheated(stage.sceneName); // a stage won for real stays earned
             data.beatenBest = beaten;
-            if (beaten) AchievementGuard.Cheated(stage.sceneName);
         }
 
         // Beats the chain of stages that opens this one.
@@ -113,7 +116,7 @@ namespace PalaceMod
         {
             var seen = new HashSet<LevelInfo>();
             for (var r = stage.unlockRequirement; r != null && seen.Add(r); r = r.unlockRequirement)
-                if (!r.Beaten) SetBeaten(r, true);
+                if (!r.Beaten && InRealm(r)) SetBeaten(r, true);
         }
 
         public static string SetStage(LevelInfo stage, StageState state)
@@ -142,13 +145,16 @@ namespace PalaceMod
 
         /// <summary>The meta level whose reward this is, or 0 if it isn't one.</summary>
         public static int RewardLevel(Equippable e) =>
-            e.unlockRequirement == Equippable.UnlockRequirement.MetaLevel && Perks.metaLevelByPerk.TryGetValue(e, out int level) ? level : 0;
+            e.unlockRequirement == Equippable.UnlockRequirement.MetaLevel && Perks.ActiveMetaLevelByPerk.TryGetValue(e, out int level) ? level : 0;
 
         /// <summary>The stage that unlocks this item, or null.</summary>
         public static LevelInfo UnlockStage(Equippable e) =>
-            e.unlockRequirement == Equippable.UnlockRequirement.CampaignProgress && e.requiredBeatenLevel != Equippable.LevelName.DefaultUnlocked
-                ? LevelProgressManager.instance.GetLevelInfoFromSceneName(e.requiredBeatenLevel.ToString())
-                : null;
+            e.unlockRequirement != Equippable.UnlockRequirement.CampaignProgress ? null
+            : DebugActions.InCraaghelm
+                ? e.requiredCraaghelmBeatenLevel != Equippable.CraaghelmLevelName.DefaultUnlocked
+                    ? LevelProgressManager.instance.GetLevelInfoFromSceneName(e.requiredCraaghelmBeatenLevel.ToString()) : null
+                : e.requiredBeatenLevel != Equippable.LevelName.DefaultUnlocked
+                    ? LevelProgressManager.instance.GetLevelInfoFromSceneName(e.requiredBeatenLevel.ToString()) : null;
 
         public static bool AlwaysUnlocked(Equippable e) => RewardLevel(e) == 0 && UnlockStage(e) == null;
 
@@ -199,7 +205,7 @@ namespace PalaceMod
             Perks.level = 1;
             Perks.xp = 0;
             foreach (var stage in Stages) SetBeaten(stage, false);
-            AchievementGuard.Clear();
+            AchievementGuard.Clear(Stages.Select(s => s.sceneName));
             return Done("progression reset (level 1, no stages beaten)");
         }
 
@@ -240,13 +246,16 @@ namespace PalaceMod
         Progression set through the debug menu mustn't earn Steam achievements. The game grants "beat <stage>" for
         every beaten stage each time it saves or shows the map, and "max level" whenever the map finds everything
         unlocked, so: stages the menu marked beaten don't grant theirs until the stage is won for real, and once the
-        menu has raised the level, "max level" is only granted from the end of a real match. Reset progression clears
-        both. The list is kept in the mod's config (hidden), not in the game's save.
+        menu has raised a realm's level, its "max level" is only granted from the end of a real match. The stages' "beat
+        the level" quests don't count towards the crown and all-quests achievements either. Reset progression clears
+        the current realm's part. The list is kept in the mod's config (hidden), not in the game's save.
     */
     internal static class AchievementGuard
     {
         internal static BepInEx.Configuration.ConfigEntry<string> Stages;
-        internal static BepInEx.Configuration.ConfigEntry<bool> Level;
+        internal static BepInEx.Configuration.ConfigEntry<bool> Level, CraaghelmLevel;
+
+        private static BepInEx.Configuration.ConfigEntry<bool> LevelFlag => DebugActions.InCraaghelm ? CraaghelmLevel : Level;
 
         private static HashSet<string> Set() =>
             new((Stages?.Value ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()));
@@ -260,13 +269,14 @@ namespace PalaceMod
 
         internal static void CheatedLevel()
         {
-            if (Level != null) Level.Value = true;
+            if (LevelFlag != null) LevelFlag.Value = true;
         }
 
-        internal static void Clear()
+        /// <summary>The current realm was reset: its stages and level are no longer cheated.</summary>
+        internal static void Clear(IEnumerable<string> scenes)
         {
-            if (Stages != null) Stages.Value = "";
-            if (Level != null) Level.Value = false;
+            if (Stages != null) Stages.Value = string.Join(",", Set().Except(scenes).OrderBy(s => s, StringComparer.Ordinal));
+            if (LevelFlag != null) LevelFlag.Value = false;
         }
 
         private static bool WonForReal(string scene) =>
@@ -284,8 +294,24 @@ namespace PalaceMod
             return true;
         }
 
-        internal static bool AllowMaxLevel() => Level == null || !Level.Value || !ProgressionActions.MapLoaded; // not from the map
+        internal static bool AllowMaxLevel(bool craaghelm) =>
+            (craaghelm ? CraaghelmLevel : Level) is not { Value: true } || !ProgressionActions.MapLoaded; // not from the map
 
-        internal static string Describe() => $"guarded stages [{Stages?.Value}], level raised {Level?.Value}";
+        /// <summary>Whether the game may grant "all quests of <paramref name="scene"/>": not while its win is cheated.</summary>
+        internal static bool AllowAllQuests(string scene) => !Set().Contains(scene);
+
+        /// <summary>Crowns earned by the menu's wins ("beat the level" quests of guarded stages), which don't count
+        /// towards the crown achievements.</summary>
+        internal static int CheatedCrowns(bool craaghelm)
+        {
+            var set = Set();
+            if (set.Count == 0 || LevelProgressManager.instance == null) return 0;
+            return LevelProgressManager.instance.levelInfos.Where(l => l != null && set.Contains(l.sceneName) && l.Beaten &&
+                    l.contribution == LevelInfo.ProgressionContribution.Crowns &&
+                    DlcConfiguration.IsDlcMap(IDlcProvider.DlcId.CRAAGHELM, l.sceneName) == craaghelm)
+                .Sum(l => l.quests.Count(q => q != null && q.questType == Quest.EType.BeatTheLevel));
+        }
+
+        internal static string Describe() => $"guarded stages [{Stages?.Value}], level raised {Level?.Value}, Craaghelm level raised {CraaghelmLevel?.Value}, cheated crowns {CheatedCrowns(false)} + {CheatedCrowns(true)}";
     }
 }

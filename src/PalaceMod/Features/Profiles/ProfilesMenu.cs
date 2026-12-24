@@ -286,8 +286,10 @@ namespace PalaceMod.Profiles
                 actions[i].leftNav = row;
             }
             foreach (var r in rows) r.button.rightNav = actions.FirstOrDefault();
-            var (level, beaten) = store.Summary(profile);
-            info.text = $"{profile.name}: perk level {level}, {beaten} {(beaten == 1 ? "map" : "maps")} beaten."
+            var (main, craaghelm) = (store.BaseSummary(profile), store.CraaghelmSummary(profile));
+            static string Maps(int count) => $"{count} {(count == 1 ? "map" : "maps")} beaten";
+            info.text = $"{profile.name}: level {main.Level}, {Maps(main.Beaten)}."
+                + (craaghelm.Found ? $" Craaghelm: level {craaghelm.Level}, {Maps(craaghelm.Beaten)}." : "")
                 + (profile.id == ProfileStore.DefaultId ? "" : $" Created {profile.created}.")
                 + (active ? "\nIn use now. Only the profile in use syncs to Steam Cloud." : "");
             frame.RefetchManagedElements();
