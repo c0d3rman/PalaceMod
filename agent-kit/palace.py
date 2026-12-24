@@ -5682,6 +5682,13 @@ def _truthy(text):
         return t in ("true", "1", "yes")
 
 
+def _try_fast(g, switch):
+    try:
+        g.agent("fast " + switch)
+    except Fail:
+        pass    # an older PalaceMod without it
+
+
 def run_fixture(env, path, timeout=180):
     """Runs one tests/logic-examples fixture in the game: imports its pack into the library, plays its level (fast
     mode), runs its play steps and reports each. Steps: {"cmd": dev command}, {"do": [actions]} (run as the level
@@ -5698,10 +5705,7 @@ def run_fixture(env, path, timeout=180):
            timeout, f"the level {level} to load")
     g.wait_level_day(timeout=timeout)
     time.sleep(2.5)
-    try:
-        g.agent("fast on")
-    except Fail:
-        pass
+    _try_fast(g, "on")
 
     def game_time():
         try:
@@ -5733,6 +5737,10 @@ def run_fixture(env, path, timeout=180):
                     time.sleep(float(step["wait"]))
             elif "expect" in step or "expectLog" in step or "expectState" in step:
                 within = float(step.get("within", 5))
+                # Fast mode runs several game seconds between two looks, enough to miss something short-lived.
+                brief = "expect" in step and within <= 5
+                if brief:
+                    _try_fast(g, "off")
                 t0 = game_time()
                 wall_end = time.time() + within * 2 + 20
                 passed, last = False, None
@@ -5749,7 +5757,9 @@ def run_fixture(env, path, timeout=180):
                     t = game_time()
                     if passed or time.time() > wall_end or (t0 is not None and t is not None and t - t0 > within):
                         break
-                    time.sleep(0.3)
+                    time.sleep(0.1 if brief else 0.3)
+                if brief:
+                    _try_fast(g, "on")
                 r["passed"] = passed
                 if last is not None:
                     r["value"] = last[:300]
