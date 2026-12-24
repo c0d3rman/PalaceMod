@@ -74,7 +74,7 @@ namespace PalaceMod
                 int wave = args.Length > 0 ? int.Parse(args[0]) - 1 : CurrentWaveIndex();
                 var sb = new StringBuilder($"wave {wave + 1}/{EnemySpawner.instance.WaveCount}{(IsLive(wave) ? " (live)" : "")}");
                 foreach (var group in Gather(wave, IsLive(wave)))
-                    sb.Append($"\n{group.Label}: ").Append(string.Join(", ", group.Enemies.Select(e =>
+                    sb.Append($"\n{group.Label} <{group.Line.parent?.name}/{group.Line.name}>: ").Append(string.Join(", ", group.Enemies.Select(e =>
                         $"{(e.Info.eliteEnemy ? "elite " : "")}{e.Info.enemyName} {(IsLive(wave) ? $"{e.Spawned}/" : "")}{e.Info.enemyCount}")));
                 return sb.ToString();
             });
