@@ -414,10 +414,12 @@ namespace PalaceMod.Builder.Logic
         [HarmonyPatch]
         private static class ManualAttack_Patch
         {
-            // Most of the king's weapons override Attack without calling the base; one that does raises `attack` once.
+            // Craaghelm's weapons (ManualAttackExt) override Attack without calling the base. The base game's abilities
+            // that do (heal, shield, lightning...) have never raised `attack`, and levels are built around that.
             private static int depth;
 
-            private static IEnumerable<MethodBase> TargetMethods() => GameOverrides.Of(typeof(ManualAttack), nameof(ManualAttack.Attack));
+            private static IEnumerable<MethodBase> TargetMethods() =>
+                GameOverrides.Of(typeof(ManualAttackExt), nameof(ManualAttack.Attack)).Append(AccessTools.Method(typeof(ManualAttack), nameof(ManualAttack.Attack)));
 
             private static readonly AccessTools.FieldRef<ManualAttack, TaggedObject> target = AccessTools.FieldRefAccess<ManualAttack, TaggedObject>("target");
 
