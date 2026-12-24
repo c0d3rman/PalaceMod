@@ -187,7 +187,7 @@ namespace PalaceMod
             int built = 0;
             for (int pass = 0; pass < 6; pass++)
             {
-                var slots = UnityEngine.Object.FindObjectsOfType<BuildSlot>().Where(s => s.CanBeUpgraded).ToList();
+                var slots = LiveSlots.All().Where(s => s.CanBeUpgraded).ToList();
                 if (slots.Count == 0) break;
                 foreach (var slot in slots) slot.DEBUGUpgradeToMax();
                 built += slots.Count;

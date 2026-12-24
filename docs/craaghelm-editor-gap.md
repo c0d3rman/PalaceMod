@@ -184,10 +184,10 @@ What they taught:
 | Test | Result |
 |---|---|
 | Loot Goblin, Leap Bot on Nordfels | Both work. |
-| Scrapper on Nordfels | Walks and fights, never jumps, calls no waves. Logs a missing graph, `The Scrapper L WO gates`. |
-| Lava Golem on Nordfels | Walks and fights; throws a `NullReferenceException` when damage should start a phase. |
-| Construct Colossus on Nordfels | Stands at its spawn point; one `NullReferenceException`. |
-| Crystal Dragon on Nordfels | Not reached. |
+| Scrapper on Nordfels | Works: jumps at half health, grows, calls its seven waves. |
+| Lava Golem on Nordfels | Works: three recoveries, landing on a new side each time. |
+| Construct Colossus on Nordfels | Works: fetches its three parts, calls its five waves. |
+| Crystal Dragon on Nordfels | Works: circles in, sheds its crystal, flies three times. |
 | DLC slots on a `flat` Grundsteg | Barracks, Energy Pole, Workshop, Blockade and Geyser Trap clone and build. **The trap never fired**: its geysers are siblings of the slot, and only the slot is copied. |
 | `flat` or `cleared` Zentrum, `cleared` Lichtspalt | Every route was blocked, though Zentrum is fine as shipped. **Fixed since**: Craaghelm floors were hidden as scenery or lay below our height limit. All eight maps now have routes on both bases. |
 
@@ -275,7 +275,7 @@ plan.
 - Custom win and loss rules, a hidden or moving castle, fighting by day.
 - Custom enemies, statuses, projectiles and weapon swaps, instead of one script per boss.
 - Units that change sides, player abilities on keys, darkness and light as rules.
-- A boss that runs on any map. Three of the DLC's four don't work off their own; the fourth wasn't tested.
+- A boss that runs on any map. (The DLC's four now do in Palace: it gives them landing places, parts and waves from the level.)
 
 ## Not covered
 

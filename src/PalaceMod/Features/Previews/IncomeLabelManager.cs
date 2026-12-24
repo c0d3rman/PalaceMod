@@ -79,7 +79,7 @@ namespace PalaceMod
                 int built = 0;
                 for (int p = 0; p < passes; p++)
                 {
-                    foreach (var slot in Object.FindObjectsOfType<BuildSlot>())
+                    foreach (var slot in LiveSlots.All())
                     {
                         if (slot.Level != 0 || slot.ActivatorUpgradesThis || !slot.CanBeUpgraded || slot.NextUpgradeIsChoice || !slot.gameObject.activeInHierarchy) continue;
                         slot.TryToBuildOrUpgradeAndPay(player, false);

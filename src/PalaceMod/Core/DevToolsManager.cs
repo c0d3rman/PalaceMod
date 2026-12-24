@@ -29,6 +29,7 @@ namespace PalaceMod
             "run <h> <v> <seconds>  hold the movement stick (each axis -1..1) for a while",
             "circle <seconds>       run in a circle, for testing camera motion",
             "sprint <on|off>        hold sprint while running",
+            "interact [seconds]     hold the interact key (default 3 s), as the game reads it: pay for what the king stands at",
             "stop                   release all fake input",
             "settings               open the Settings screen on the Mods tab",
             "ui [up|down|left|right|apply|close]   navigate the open menu like a controller; prints the selection",
@@ -198,8 +199,18 @@ namespace PalaceMod
                 case "sprint":
                     sprint = args.Length < 2 || args[1] != "off";
                     return "";
+                case "interact":
+                {
+                    float seconds = args.Length > 1 ? float.Parse(args[1]) : 3f;
+                    interactDown = Time.frameCount + 1;
+                    interactUp = int.MaxValue;
+                    interactUntil = Time.unscaledTime + seconds;
+                    var focus = PlayerInteraction.instance != null ? PlayerInteraction.instance.FocussedInteractor : null;
+                    return $"holding interact for {seconds:0.##} s at {(focus != null ? $"{focus.GetType().Name} of {focus.transform.parent?.name}" : "nothing in reach")} {KingInputState()}".TrimEnd();
+                }
                 case "stop":
                     inputActive = circling = sprint = false;
+                    interactUntil = 0f;
                     return "";
                 case "settings":
                 {
@@ -303,8 +314,13 @@ namespace PalaceMod
             inputActive = true;
         }
 
+        // The interact key as the game reads it: down for a frame, held, up for a frame.
+        private static int interactDown = -1, interactUp = -1;
+        private static float interactUntil;
+
         private void UpdateFakeInput()
         {
+            if (interactUp == int.MaxValue && Time.unscaledTime >= interactUntil) interactUp = Time.frameCount + 1;
             if (!inputActive) return;
             if (Time.unscaledTime >= inputUntil)
             {
@@ -337,6 +353,25 @@ namespace PalaceMod
             private static void Postfix(string actionName, ref bool __result)
             {
                 if (inputActive && sprint && actionName == "Sprint") __result = true;
+                if (interactUp >= 0 && actionName == "Interact" && Time.frameCount >= interactDown && Time.frameCount < interactUp) __result = true;
+            }
+        }
+
+        [HarmonyPatch(typeof(Rewired.Player), nameof(Rewired.Player.GetButtonDown), [typeof(string)])]
+        private class Player_GetButtonDown_Patch
+        {
+            private static void Postfix(string actionName, ref bool __result)
+            {
+                if (actionName == "Interact" && Time.frameCount == interactDown) __result = true;
+            }
+        }
+
+        [HarmonyPatch(typeof(Rewired.Player), nameof(Rewired.Player.GetButtonUp), [typeof(string)])]
+        private class Player_GetButtonUp_Patch
+        {
+            private static void Postfix(string actionName, ref bool __result)
+            {
+                if (actionName == "Interact" && Time.frameCount == interactUp) __result = true;
             }
         }
     }

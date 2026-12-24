@@ -383,7 +383,7 @@ namespace PalaceMod
         {
             if (string.IsNullOrEmpty(name) || name.Equals("nearest", StringComparison.OrdinalIgnoreCase)) return NearestBuilding();
             Vector3 king = PlayerInteraction.instance.transform.position;
-            var slot = Object.FindObjectsOfType<BuildSlot>()
+            var slot = LiveSlots.All()
                 .Where(s => string.Equals(s.buildingName, name, StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(s.name, name, StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(BuildingName(s), name, StringComparison.OrdinalIgnoreCase))

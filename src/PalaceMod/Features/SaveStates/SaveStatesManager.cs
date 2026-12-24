@@ -343,7 +343,7 @@ namespace PalaceMod
                         // Test setup: build or upgrade up to n affordable buildings, paying their cost.
                         int n = rest.Length > 0 ? int.Parse(rest) : 5, built = 0;
                         var player = PlayerInteraction.instance;
-                        foreach (var slot in UnityEngine.Object.FindObjectsOfType<BuildSlot>())
+                        foreach (var slot in LiveSlots.All())
                         {
                             if (built >= n) break;
                             if (!slot.CanBeUpgraded || slot.ActivatorUpgradesThis) continue;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 /*
     Player-facing names for enemy spawn lines, shared by the pause menu's spawn panel (EnemyPreviewManager) and the
@@ -29,6 +30,17 @@ namespace PalaceMod
             var (name, air) = Clean(line.name);
             string place = (IsGeneric(name) ? Landmark(line.parent) : name) ?? Compass(MarkerPosition(line));
             return air ? $"{place} (air)" : place;
+        }
+
+        private static CastleCenter castle;
+
+        /// <summary>Where this level's castle stands, built or not. The game's own CastleCenterPosition is only set once the
+        /// castle is built: until then it still holds the last level's (or 0, 0, 0), which turned every direction.</summary>
+        public static Vector3 CastlePosition()
+        {
+            if (CastleCenter.instance != null) return CastleCenter.instance.transform.position;
+            if (castle == null) castle = Object.FindObjectsOfType<CastleCenter>(true).FirstOrDefault();
+            return castle != null ? castle.transform.position : CastleCenter.CastleCenterPosition;
         }
 
         /// <summary>The point the game puts the daytime spawn marker at.</summary>
@@ -99,7 +111,7 @@ namespace PalaceMod
         private static string Compass(Vector3 position)
         {
             var (up, right) = CameraBasis();
-            var d = position - CastleCenter.CastleCenterPosition;
+            var d = position - CastlePosition();
             float angle = Mathf.Atan2(Vector3.Dot(d, right), Vector3.Dot(d, up)) * Mathf.Rad2Deg;
             int sector = Mathf.RoundToInt((angle + 360f) % 360f / 45f) % 8;
             return Directions[sector];

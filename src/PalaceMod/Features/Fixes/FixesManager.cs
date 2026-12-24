@@ -198,7 +198,7 @@ namespace PalaceMod
                         if (ChoiceManager.instance.ChoiceCoroutineRunning) throw new InvalidOperationException("close the upgrade choice first");
                         int built = 0;
                         for (int pass = 0; pass < 4; pass++)
-                            foreach (var slot in UnityEngine.Object.FindObjectsOfType<BuildSlot>())
+                            foreach (var slot in LiveSlots.All())
                                 if (slot.CanBeUpgraded) { slot.DEBUGUpgradeToMax(); built++; }
                         return $"upgraded {built} build slots";
                     }
