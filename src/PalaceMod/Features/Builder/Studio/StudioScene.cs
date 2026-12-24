@@ -89,6 +89,9 @@ namespace PalaceMod.Builder.Studio
         /// switched off. Only the view: the items keep their own places.</summary>
         public static readonly Dictionary<string, (Vector3 pos, float yaw)?> NightView = new(StringComparer.Ordinal);
 
+        /// <summary>Where an item is drawn: its place, or where it is on the night being shown.</summary>
+        public static Vector3 ShownPos(StudioItem item) => NightView.TryGetValue(item.Key, out var at) && at != null ? at.Value.pos : item.Pos;
+
         public static void ShowNight(IReadOnlyDictionary<string, (Vector3 pos, float yaw)?> view)
         {
             var before = NightView.Keys.ToList();
