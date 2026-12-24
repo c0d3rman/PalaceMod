@@ -102,7 +102,7 @@ namespace PalaceMod
                              ?? throw new InvalidOperationException("no PlayerUnitsInfo");
                 var info = source.GetUnitsInfo();
                 return string.Join("\n", info.Units.Select(u =>
-                    $"{u.unitName} x{u.unitCount} stars={(infoBadges.TryGetValue(u, out var b) ? b.Stars : 0)} hp={u.maxHP}: {u.unitDescription.Replace("\n", " / ")}"));
+                    $"{u.unitName} x{u.unitCount} stars={(infoBadges.TryGetValue(u, out var b) ? b.Stars : 0)} hp={u.maxHPMin}-{u.maxHPMax}: {u.unitDescription.Replace("\n", " / ")}"));
             });
             DevCommands.Register("upgv.showtypes", "upgv.showtypes [off]   show the command-mode unit icons as if commanding (test helper)", args =>
             {

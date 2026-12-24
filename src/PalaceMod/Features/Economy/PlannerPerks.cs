@@ -171,8 +171,8 @@ namespace PalaceMod
                 econ.TryGetValue(key, out var perk);
                 float x = i % perRow * (Tile + TileGap);
                 float ty = y + i / perRow * (Tile + TileGap);
-                string name = eq == null ? perk?.Name : eq.icon == null ? EconomySnapshot.Translate(eq.LOCIDENTIFIER_NAME, eq.displayName) : null;
-                var t = ModTile.Create(root, "perk:" + key, new Vector2(Tile, Tile), eq?.icon, name, 13f).Place(new Vector2(x, -ty));
+                string name = eq == null ? perk?.Name : eq.Icon == null ? EconomySnapshot.Translate(eq.LOCIDENTIFIER_NAME, eq.displayName) : null;
+                var t = ModTile.Create(root, "perk:" + key, new Vector2(Tile, Tile), eq?.Icon, name, 13f).Place(new Vector2(x, -ty));
                 if (name != null)
                 {
                     // No icon: its name, small and wrapped.

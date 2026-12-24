@@ -228,7 +228,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                 kv.Key.enabled = kv.Value;
                 var mr = kv.Key.GetComponent<MeshRenderer>();
                 var mf = kv.Key.GetComponent<MeshFilter>();
-                if (mr != null && mf != null && kv.Value) kv.Key.OnMeshOrMaterialUpdate(mf.sharedMesh, mr.sharedMaterial);
+                if (mr != null && mf != null && kv.Value) kv.Key.OnMeshOrMaterialUpdate(mr.sharedMaterial);
             }
             foreach (var kv in s.Enabled) if (kv.Key != null && !(kv.Key.GetComponent<GPUInstanced>() is { enabled: true })) kv.Key.enabled = kv.Value;
         }
@@ -251,7 +251,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                 {
                     var mf = g.GetComponent<MeshFilter>();
                     var mr = g.GetComponent<MeshRenderer>();
-                    if (mf != null && mr != null && g.enabled) g.OnMeshOrMaterialUpdate(mf.sharedMesh, mr.sharedMaterial);
+                    if (mf != null && mr != null && g.enabled) g.OnMeshOrMaterialUpdate(mr.sharedMaterial);
                 }
                 if (notes.Count > 0) throw new LogicError($"setVisual mesh: {string.Join("; ", notes)}");
             }

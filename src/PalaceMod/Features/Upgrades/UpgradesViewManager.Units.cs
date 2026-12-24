@@ -301,7 +301,7 @@ namespace PalaceMod
                     unitCount = 1,
                 };
                 var hp = go.GetComponent<Hp>();
-                if (hp != null) info.maxHP = hp.maxHp;
+                if (hp != null) info.maxHPMin = info.maxHPMax = hp.maxHp;
                 var move = go.GetComponent<PathfindMovementPlayerunit>();
                 if (move != null) info.speed = move.movementSpeed;
                 var attack = go.GetComponent<AutoAttack>();
@@ -331,7 +331,7 @@ namespace PalaceMod
                                 damage *= modifier.damageMultiplyer;
                             }
                         }
-                        info.attackDamage = damage;
+                        info.attackDamageMin = info.attackDamageMax = damage;
                         info.projectileSpeed = attack.weapon.projectileSpeed;
                     }
                 }

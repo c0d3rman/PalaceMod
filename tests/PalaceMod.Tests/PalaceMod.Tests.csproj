@@ -82,7 +82,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="UnityEngine.Modules" Version="2022.3.50" IncludeAssets="compile" />
+    <PackageReference Include="UnityEngine.Modules" Version="6000.3.18" IncludeAssets="compile" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>../../lib/Newtonsoft.Json.dll</HintPath>
     </Reference>

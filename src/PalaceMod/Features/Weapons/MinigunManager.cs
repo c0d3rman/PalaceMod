@@ -195,7 +195,7 @@ namespace PalaceMod
             // PerkManager.metaLevelByPerk and throw).
             minigun.unlockRequirement = global::Equippable.UnlockRequirement.CampaignProgress;
             minigun.requiredBeatenLevel = global::Equippable.LevelName.DefaultUnlocked;
-            minigun.icon = MinigunIcon.Create();
+            AccessTools.Field(typeof(global::Equippable), "icon").SetValue(minigun, MinigunIcon.Create());
             minigun.hideFlags = HideFlags.DontUnloadUnusedAsset;
         }
 
@@ -427,7 +427,7 @@ namespace PalaceMod
                 case "icons":
                     string dir = args.Length > 1 ? args[1] : throw new ArgumentException("usage: minigun icons <dir>");
                     foreach (var e in pm.allEquippables.OfType<EquippableWeapon>())
-                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, e.name + ".png"), ReadSprite(e.icon).EncodeToPNG());
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, e.name + ".png"), ReadSprite(e.Icon).EncodeToPNG());
                     return "ok";
                 case "dump":
                     var sb = new StringBuilder();

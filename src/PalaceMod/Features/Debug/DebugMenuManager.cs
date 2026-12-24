@@ -325,7 +325,7 @@ namespace PalaceMod
                             }
                             else if (!pendingLoadout.Remove(item)) pendingLoadout.Add(item);
                             return "";
-                        }), item.icon);
+                        }), item.Icon);
                 }
             }
         }
@@ -444,7 +444,7 @@ namespace PalaceMod
                     string value = always ? "Always" : item.IsUnlocked ? "Unlocked"
                         : reward > 0 ? $"Locked (level {reward + 1})" : stage != null ? $"Locked (beat {ProgressionActions.StageName(stage)})" : "Locked";
                     page.Row(DebugActions.DisplayName(item), value, () => ProgressionActions.HowUnlocked(item),
-                        always ? null : () => Run(() => ProgressionActions.SetUnlocked(item, !item.IsUnlocked), quiet: true), item.icon);
+                        always ? null : () => Run(() => ProgressionActions.SetUnlocked(item, !item.IsUnlocked), quiet: true), item.Icon);
                 }
             }
         }

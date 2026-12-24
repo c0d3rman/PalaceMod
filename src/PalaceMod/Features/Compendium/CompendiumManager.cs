@@ -283,7 +283,7 @@ namespace PalaceMod
                         var body = CompendiumStats.Translate(item.LOCIDENTIFIER_DESCRIPTION);
                         if (item is EquippableMutation mutation) body += $"\n\nScore on a win: {CompendiumStats.Percent(mutation.scoreMultiplyerOnWin)}";
                         return body;
-                    }, icon: item.icon);
+                    }, icon: item.Icon);
                 }
                 if (locked.Count > 0)
                     page.Row(CompendiumStats.Translate("Menu/Locked"), locked.Count.ToString(), () =>
