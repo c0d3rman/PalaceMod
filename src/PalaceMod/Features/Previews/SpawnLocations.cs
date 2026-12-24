@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 /*
@@ -42,11 +43,34 @@ namespace PalaceMod
             if (name.StartsWith("Fly - ", StringComparison.OrdinalIgnoreCase)) { name = name.Substring(6); air = true; }
             if (name.EndsWith(" air", StringComparison.OrdinalIgnoreCase)) { name = name.Substring(0, name.Length - 4); air = true; }
             if (name.Equals("air", StringComparison.OrdinalIgnoreCase)) { name = ""; air = true; }
-            name = StripCopySuffix(name);
+            name = Readable(StripCopySuffix(name));
             if (name.StartsWith("Bot ", StringComparison.Ordinal)) name = "Bottom " + name.Substring(4);
             if (name.Any(char.IsLetter) && !name.Any(char.IsLower)) name = TitleCase(name);
             return (name.Trim(), air);
         }
+
+        private static readonly Dictionary<string, string> Compasses = new()
+        {
+            ["N"] = "North", ["NE"] = "Northeast", ["E"] = "East", ["SE"] = "Southeast", ["S"] = "South", ["SW"] = "Southwest", ["W"] = "West", ["NW"] = "Northwest",
+            ["North East"] = "Northeast", ["South East"] = "Southeast", ["South West"] = "Southwest", ["North West"] = "Northwest",
+        };
+
+        // Craaghelm's lines have object-style names: "Spawner_NE" -> "Northeast", "SpawnLine_LavaBoss" -> "Lava Boss",
+        // "CrystalDragonSpawn" -> "Crystal Dragon", "Hill_west" -> "Hill West".
+        private static string Readable(string name)
+        {
+            if (IsGeneric(name)) return name;
+            bool objectStyle = name.Contains('_') || !name.Contains(' ');
+            var words = (objectStyle ? CamelBreak.Replace(name.Replace('_', ' '), " ") : name).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (words.Count > 1 && words[^1].Equals("Spawn", StringComparison.OrdinalIgnoreCase)) words.RemoveAt(words.Count - 1);
+            if (objectStyle && words.Count > 1 && words[0] is ("Spawner" or "Spawn")) words.RemoveAt(0);
+            if (objectStyle && words.Count > 1 && words[0] == "Line") words.RemoveAt(0);
+            if (objectStyle) words = words.Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1)).ToList();
+            var text = string.Join(" ", words);
+            return Compasses.TryGetValue(text, out var direction) ? direction : text;
+        }
+
+        private static readonly Regex CamelBreak = new("(?<=[a-z])(?=[A-Z])");
 
         // "Eldermolde Statue (2)" -> "Eldermolde Statue"
         private static string StripCopySuffix(string name)

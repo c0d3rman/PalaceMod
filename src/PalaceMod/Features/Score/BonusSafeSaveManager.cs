@@ -71,7 +71,7 @@ namespace PalaceMod
         private static bool pendingBaseline;
         private static bool sessionHasSave;
         private static string dirtyReason = "no save yet";
-        private static int baselineBalance;
+        private static int baselineBalance, baselineCores; // cores: Craaghelm's second currency, 0 elsewhere
         private static Dictionary<string, string> baseline;
         private static float nextDiff;
         private static bool inDaySave;
@@ -140,7 +140,8 @@ namespace PalaceMod
                 if (settleUntil < 0f) settleUntil = Time.unscaledTime + SettleSeconds;
                 if (!balanceReady)
                 {
-                    baselineBalance = SavedBalance() ?? PlayerInteraction.instance.TrueBalance;
+                    baselineBalance = SavedBalance("balance") ?? PlayerInteraction.instance.TrueBalance;
+                    baselineCores = SavedBalance("energyCoreBalance") ?? PlayerInteraction.instance.TrueEnergyCoreBalance;
                     balanceReady = true;
                 }
                 if (Time.unscaledTime < settleUntil) { CheckCheap(); return; }
@@ -176,7 +177,9 @@ namespace PalaceMod
             if (state != null && state.CurrentState != LocalGamestate.State.InMatch) { MarkDirty("the match ended"); return; }
             var player = PlayerInteraction.instance;
             if (player != null && player.TrueBalance != baselineBalance)
-                MarkDirty(player.TrueBalance < baselineBalance ? "gold was spent" : "gold was gained");
+                MarkDirty(player.TrueBalance < baselineBalance ? $"{Currency.Name} was spent" : $"{Currency.Name} was gained");
+            else if (player != null && player.TrueEnergyCoreBalance != baselineCores)
+                MarkDirty(player.TrueEnergyCoreBalance < baselineCores ? "energy cores were spent" : "energy cores were gained");
         }
 
         private static void CheckDiff()
@@ -198,7 +201,8 @@ namespace PalaceMod
         {
             pendingBaseline = false;
             baseline = Snapshot();
-            baselineBalance = SavedBalance() ?? PlayerInteraction.instance?.TrueBalance ?? 0;
+            baselineBalance = SavedBalance("balance") ?? PlayerInteraction.instance?.TrueBalance ?? 0;
+            baselineCores = SavedBalance("energyCoreBalance") ?? PlayerInteraction.instance?.TrueEnergyCoreBalance ?? 0;
             nextDiff = Time.unscaledTime + DiffInterval;
             if (baseline == null) MarkDirty("couldn't read the game state");
             else Log.For<BonusSafeSaveManager>().Debug($"Tracking {sessionMap} from a clean start of day ({baseline.Count} saved values, {baselineBalance} gold)");
@@ -261,13 +265,13 @@ namespace PalaceMod
             _ => Convert.ToString(value, CultureInfo.InvariantCulture),
         };
 
-        private static int? SavedBalance()
+        private static int? SavedBalance(string key)
         {
             var save = MatchSaveLoadHandler.CurrentSave;
             var entity = PlayerInteraction.instance != null ? PlayerInteraction.instance.GetComponentInParent<SaveLoadEntity>() : null;
             if (save == null || entity == null) return null;
             int balance = 0;
-            return MatchSaveLoadHandler.TryLoadValue(entity.GUID, "balance", ref balance) ? balance : null;
+            return MatchSaveLoadHandler.TryLoadValue(entity.GUID, key, ref balance) ? balance : null;
         }
 
         // ---- Patches ----

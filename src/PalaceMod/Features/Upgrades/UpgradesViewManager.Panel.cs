@@ -181,24 +181,41 @@ namespace PalaceMod
             var slot = UpgradeInfo.Owner(best.targetBuilding);
             if (slot == null || slot.OwnUpgrades.Count == 0) return null;
             // Nothing to say about a one-level building that's built and has no choices.
-            if (slot.Level >= 1 && UpgradeInfo.TakenChoices(slot).Count == 0 && !UpgradeInfo.HasRemaining(slot)) return null;
+            if (slot.Level >= 1 && UpgradeInfo.TakenChoices(slot).Count == 0 && !UpgradeInfo.HasRemaining(slot) && !UpgradeInfo.HasBoost(slot)) return null;
             return slot;
         }
 
         private string PanelKey(BuildSlot slot)
         {
             // The deficit is shown ("need 6 more"), so it's part of the key; once affordable the balance no longer matters.
-            int cost = slot.NextUpgradeOrBuildCost;
-            int deficit = UpgradeInfo.Next(slot) == null ? 0 : Mathf.Max(0, cost - Purse(slot));
-            return $"{slot.GetInstanceID()}|{slot.Level}|{string.Join(",", slot.AppliedUpgrades)}|{cost}|{deficit}|{slot.CanBeUpgraded}|{ShowFuture.Value}|{showDetails}";
+            var (cost, cores) = Price(slot);
+            int deficit = Mathf.Max(0, cost - Purse(slot, cores));
+            return $"{slot.GetInstanceID()}|{slot.Level}|{string.Join(",", slot.AppliedUpgrades)}|{cost}|{cores}|{deficit}|{slot.CanBeUpgraded}|{slot.isBoosted}|{slot.IsBoostAvailable}|{ShowFuture.Value}|{showDetails}";
         }
 
         private static readonly AccessTools.FieldRef<CostDisplay, int> FilledCoins =
             AccessTools.FieldRefAccess<CostDisplay, int>("currentlyFilledCoins");
 
-        /// <summary>Coins the king has toward the slot's next step, counting ones already paid into it while holding
+        /// <summary>What Interact would buy here now, the next step or the boost; (0, false) when there's nothing.</summary>
+        private static (int Amount, bool Cores) Price(BuildSlot slot)
+        {
+            if (UpgradeInfo.Next(slot) != null) return UpgradeInfo.NextCost(slot);
+            return slot.IsBoostAvailable ? (slot.BoostUpgrade.energyCoreCost, true) : (0, false);
+        }
+
+        /// <summary>"4 coins", or the same dimmed with what's missing.</summary>
+        private static string PriceText(BuildSlot slot, out bool affordable)
+        {
+            var (cost, cores) = Price(slot);
+            int missing = cost - Purse(slot, cores);
+            affordable = missing <= 0;
+            string price = cores ? Currency.Cores(cost) : Currency.Money(cost);
+            return affordable ? price : $"<color=#{ModStyle.Hex(ModStyle.Dim)}>{price}  (need {missing} more)</color>";
+        }
+
+        /// <summary>Coins (or energy cores) the king has toward the slot's next step, counting ones already paid into it while holding
         /// Interact (the game takes them from the balance one at a time).</summary>
-        private static int Purse(BuildSlot slot)
+        private static int Purse(BuildSlot slot, bool cores)
         {
             var king = PlayerInteraction.instance;
             if (king == null) return 0;
@@ -206,7 +223,7 @@ namespace PalaceMod
             var interactor = slot.buildingInteractor;
             if (interactor != null && interactor.costDisplay != null)
                 paid = FilledCoins(interactor.costDisplay);
-            return king.Balance + paid;
+            return (cores ? king.EnergyCoreBalance : king.Balance) + paid;
         }
 
         // ---------- Construction ----------
@@ -294,14 +311,8 @@ namespace PalaceMod
             var next = UpgradeInfo.Next(slot);
             if (next is { } n)
             {
-                int cost = slot.NextUpgradeOrBuildCost;
-                int balance = Purse(slot);
-                bool affordable = balance >= cost;
                 string label = slot.Level < 1 ? "Build" : "Next";
-                string costText = affordable
-                    ? $"{cost}<sprite name=\"coin\">"
-                    : $"<color=#{ModStyle.Hex(ModStyle.Dim)}>{cost}<sprite name=\"coin\">  (need {cost - balance} more)</color>";
-                AddSectionLabel(content, $"{label} · {costText}");
+                AddSectionLabel(content, $"{label} · {PriceText(slot, out bool affordable)}");
                 // A single-branch step is already described by the game's tooltip right beside the panel.
                 if (n.IsChoice) AddOptions(slot, n, TileSize, dim: !affordable, withNames: true);
             }
@@ -312,10 +323,15 @@ namespace PalaceMod
                 AddOptions(slot, blocked, TileSize, dim: true, withNames: true);
             }
 
+            // The boost: the game's tooltip beside the panel describes it once it can be bought.
+            if (slot.isBoosted) AddSectionLabel(content, "Boost · active");
+            else if (slot.IsBoostAvailable) AddSectionLabel(content, $"Boost · {PriceText(slot, out _)}");
+
             if (ShowFuture.Value)
             {
                 var later = UpgradeInfo.Future(slot);
-                if (later.Count > 0)
+                bool laterBoost = UpgradeInfo.HasBoost(slot) && !slot.isBoosted && !slot.IsBoostAvailable;
+                if (later.Count > 0 || laterBoost)
                 {
                     AddSectionLabel(content, "Later");
                     foreach (var step in later)
@@ -331,7 +347,10 @@ namespace PalaceMod
                         {
                             AddText(row, Shorten(UpgradeInfo.StepText(slot, step)), ModStyle.BodyFont, 22f, ModStyle.Dim, TextAlignmentOptions.MidlineLeft);
                         }
+                        if (step.Upgrade.energyCoreCost > 0) AddText(row, Currency.Cores(step.Upgrade.energyCoreCost), ModStyle.BodyFont, 22f, ModStyle.Dim, TextAlignmentOptions.MidlineLeft);
                     }
+                    if (laterBoost)
+                        AddText(content, $"Boost · {Currency.Cores(slot.BoostUpgrade.energyCoreCost)}", ModStyle.BodyFont, 22f, ModStyle.Dim);
                 }
             }
 
@@ -350,7 +369,7 @@ namespace PalaceMod
         private bool HasChoices(BuildSlot slot)
         {
             if (UpgradeInfo.TakenChoices(slot).Count > 0) return true;
-            if (slot.Level < slot.OwnUpgrades.Count && !slot.OwnUpgrades[slot.Level].disableInThisMode && slot.OwnUpgrades[slot.Level].upgradeBranches.Count > 1) return true;
+            if (UpgradeInfo.HasRemaining(slot) && slot.OwnUpgrades[slot.Level].upgradeBranches.Count > 1) return true;
             return ShowFuture.Value && UpgradeInfo.Future(slot).Any(s => s.IsChoice);
         }
 

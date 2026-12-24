@@ -32,6 +32,12 @@ namespace PalaceMod
         // Badge data for the UnitInfo entries made by the patched GetUnitsInfo, keyed by object identity.
         private static readonly Dictionary<UnitInfo, UnitUpgrades> infoBadges = new();
 
+        // The units behind each of those entries, for the stat details.
+        private static readonly Dictionary<UnitInfo, List<TaggedObject>> infoUnits = new();
+
+        /// <summary>The units a pause menu tile stands for, or null when the game built the list itself.</summary>
+        internal static List<TaggedObject> UnitsBehind(UnitInfo info) => info != null && infoUnits.TryGetValue(info, out var units) ? units : null;
+
         private readonly List<GameObject> commandStars = new();
 
         private bool MarkingUnits => IsEnabled && MarkUnits.Value;
@@ -116,6 +122,7 @@ namespace PalaceMod
         {
             ClearCommandStars();
             infoBadges.Clear();
+            infoUnits.Clear();
         }
 
         /// <summary>Rebuilds the pause menu's unit list if it's showing, so marks appear or go away right away.</summary>
@@ -248,12 +255,17 @@ namespace PalaceMod
         [HarmonyPatch(typeof(PlayerUnitsInfo), nameof(PlayerUnitsInfo.GetUnitsInfo))]
         private static class GetUnitsInfoPatch
         {
-            private static bool Prefix(ref UnitsInfo __result)
+            // The game's own number: what the weapon does to a plain enemy times the unit's damage multiplier.
+            private static readonly System.Func<PlayerUnitsInfo, AutoAttack, float> GetDamage =
+                AccessTools.MethodDelegate<System.Func<PlayerUnitsInfo, AutoAttack, float>>(AccessTools.Method(typeof(PlayerUnitsInfo), "GetDamage"));
+
+            private static bool Prefix(PlayerUnitsInfo __instance, ref UnitsInfo __result)
             {
                 var self = Feature<UpgradesViewManager>.Instance;
                 if (self == null || !self.MarkingUnits || TagManager.instance == null) return true;
                 RefreshUnitSlots(force: true);
                 infoBadges.Clear();
+                infoUnits.Clear();
                 var found = new List<TaggedObject>();
                 TagManager.instance.FindAllTaggedObjectsWithTags(found, [TagManager.ETag.PlayerUnit], []);
                 var result = new UnitsInfo();
@@ -268,9 +280,12 @@ namespace PalaceMod
                     if (groups.TryGetValue(key, out var existing))
                     {
                         existing.unitCount++;
+                        infoUnits[existing].Add(item);
+                        Widen(existing, go, __instance);
                         continue;
                     }
-                    var info = Describe(go, marker);
+                    var info = Describe(go, marker, __instance);
+                    infoUnits[info] = [item];
                     if (upgrades is { } u)
                     {
                         info.unitDescription = UpgradesViewManager.AppendUpgrades(info.unitDescription, u);
@@ -291,7 +306,7 @@ namespace PalaceMod
             }
 
             // Same stats the game reads in PlayerUnitsInfo.GetUnitsInfo.
-            private static UnitInfo Describe(GameObject go, ScreenMarkerIcon marker)
+            private static UnitInfo Describe(GameObject go, ScreenMarkerIcon marker, PlayerUnitsInfo game)
             {
                 var info = new UnitInfo
                 {
@@ -308,34 +323,27 @@ namespace PalaceMod
                 if (attack != null)
                 {
                     info.attackCooldown = attack.cooldownDuration;
-                    if (attack.targetPriorities.Count > 0)
-                    {
-                        info.range = attack.targetPriorities[0].range;
-                        foreach (var priority in attack.targetPriorities)
-                        {
-                            if (priority.mustHaveTags.Contains(TagManager.ETag.EnemyOwned))
-                            {
-                                info.range = priority.range;
-                                break;
-                            }
-                        }
-                    }
-                    if (attack.weapon != null)
-                    {
-                        float damage = 0f;
-                        foreach (var modifier in attack.weapon.directDamage)
-                        {
-                            if (modifier.requiredTags.Count == 1 && modifier.requiredTags[0] == TagManager.ETag.EnemyOwned)
-                            {
-                                damage += modifier.damageAdded;
-                                damage *= modifier.damageMultiplyer;
-                            }
-                        }
-                        info.attackDamageMin = info.attackDamageMax = damage;
-                        info.projectileSpeed = attack.weapon.projectileSpeed;
-                    }
+                    info.range = CompendiumStats.RangeFor(attack, TagManager.ETag.EnemyOwned);
+                    info.attackDamageMin = info.attackDamageMax = GetDamage(game, attack);
+                    if (attack.weapon != null) info.projectileSpeed = attack.weapon.projectileSpeed;
                 }
                 return info;
+            }
+
+            // Units of one tile can differ in health and damage (veterans, boosts); the game shows the span.
+            private static void Widen(UnitInfo info, GameObject go, PlayerUnitsInfo game)
+            {
+                var hp = go.GetComponent<Hp>();
+                if (hp != null)
+                {
+                    info.maxHPMin = Mathf.Min(info.maxHPMin, hp.maxHp);
+                    info.maxHPMax = Mathf.Max(info.maxHPMax, hp.maxHp);
+                }
+                var attack = go.GetComponent<AutoAttack>();
+                if (attack == null) return;
+                float damage = GetDamage(game, attack);
+                info.attackDamageMin = Mathf.Min(info.attackDamageMin, damage);
+                info.attackDamageMax = Mathf.Max(info.attackDamageMax, damage);
             }
         }
 

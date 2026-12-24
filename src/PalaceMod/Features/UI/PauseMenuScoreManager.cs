@@ -156,7 +156,7 @@ namespace PalaceMod
                 if (mutators.Count > 0 && !ScoreCalculator.IsEternalTrial)
                 {
                     footer.Append($"Mutators: <style=Body Numerals>+{Mathf.RoundToInt((m - 1f) * 100f)}%</style> on victory");
-                    footerTip.Append("Added to your score and gold bonus when you win:");
+                    footerTip.Append($"Added to your score and {Currency.Name} bonus when you win:");
                     foreach (var (name, mult) in mutators)
                         footerTip.Append($"\n{name}: +{Mathf.RoundToInt((mult - 1f) * 100f)}%");
                 }
@@ -286,7 +286,7 @@ namespace PalaceMod
         {
             var sb = new StringBuilder("If you win now:");
             sb.Append($"\nScore: {v.Score}");
-            sb.Append($"\nGold bonus: +{v.Gold}");
+            sb.Append($"\n{Currency.Title} bonus: +{v.Gold}");
             if (v.Mutators > 0) sb.Append($"\nMutator bonus: +{v.Mutators}");
             if (v.NoRetry > 0) sb.Append($"\nNo retries bonus: +{v.NoRetry}");
             return sb.ToString();

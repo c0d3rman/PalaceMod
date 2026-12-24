@@ -567,7 +567,7 @@ namespace PalaceMod
                     return LoadoutText(helper);
                 }
                 var transitions = SceneTransitionManager.instance ?? throw new InvalidOperationException("not loaded yet");
-                if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != transitions.levelSelectScene)
+                if (!transitions.IsInLevelSelect())
                     throw new InvalidOperationException("go to level select first: `cmd levelselect`");
                 string scene = string.Join(" ", args);
                 var info = LevelProgressManager.instance.GetLevelInfoFromSceneName(scene) ?? throw new ArgumentException($"no level \"{scene}\"");
