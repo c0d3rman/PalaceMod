@@ -3449,6 +3449,12 @@
     },
     {
       "on": "entity",
+      "name": "enabled",
+      "returns": "bool",
+      "description": "Switched on (not switched off by disable or its schedule)."
+    },
+    {
+      "on": "entity",
       "name": "elite",
       "returns": "bool",
       "description": "An elite enemy (the game's elite flag)."

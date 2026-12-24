@@ -759,6 +759,7 @@ Selector functions anchor at `self`; call them as methods (`castle.count('enemy'
 | entity | `.maxHp` | number | Maximum hit points. |
 | entity | `.hpPct` | number | hp / maxHp, 0..1. |
 | entity | `.alive` | bool | Not dead (a knocked-out building is not alive). |
+| entity | `.enabled` | bool | Switched on (not switched off by disable or its schedule). |
 | entity | `.elite` | bool | An elite enemy (the game's elite flag). |
 | entity | `.pos` | position | Its position. |
 | entity | `.x` | number | Its x. |

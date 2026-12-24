@@ -5,6 +5,7 @@ timeline, same messages); the routes are an estimate on palace.py's grid (`palac
 import math
 
 EVERYWHERE = ("enable", "disable", "toggle", "destroy")
+CLIMB = 0.45     # m the graphs step up
 MAX_STEP = 2.5   # m between a deck's top and the ground beside it (the game's DeckOpenings.MaxStep)
 
 
@@ -265,8 +266,9 @@ def _point(v, base_y):
     return None
 
 
-def footprints(objs, night):
-    """What stands on the ground on a night: [{x, z, w, d, yaw, top, walk, round}] for walkable decks and solid bodies."""
+def footprints(objs, night, mesh_size=None):
+    """What stands on the ground on a night: [{x, z, w, d, yaw, top, walk, round}] for walkable decks and solid bodies.
+    mesh_size(name): a scenery mesh's (width, depth) in the world, or None: a deck is no larger than the mesh it shows."""
     out = []
     for o in objs:
         if not o.key.startswith("place:"):
@@ -285,7 +287,13 @@ def footprints(objs, night):
         r = body.get("radius") if _num(body.get("radius")) else 0.5
         box = body.get("box") if isinstance(body.get("box"), list) and len(body["box"]) == 2 and all(_num(v) for v in body["box"]) else None
         h = body.get("height") if _num(body.get("height")) else 1.0
-        out.append({"x": pos[0], "z": pos[2], "w": box[0] if box else 2 * r, "d": box[1] if box else 2 * r, "yaw": yaw, "top": pos[1] + h,
+        w, d = box if box else (2 * r, 2 * r)
+        look = _dict(o.d.get("visual"))
+        if walk and mesh_size and isinstance(look.get("mesh"), str):
+            seen, k = mesh_size(look["mesh"]), look.get("scale") if _num(look.get("scale")) else 1
+            if seen and not look.get("offset") and not look.get("rot") and min(w, seen[0] * k) >= 1 and min(d, seen[1] * k) >= 1:
+                w, d = min(w, seen[0] * k), min(d, seen[1] * k)
+        out.append({"x": pos[0], "z": pos[2], "w": w, "d": d, "yaw": yaw, "top": pos[1] + h,
                     "walk": walk, "round": box is None and not walk, "fixed": not (o.poses or o.docks)})
     return out
 
@@ -309,9 +317,11 @@ def open_decks(prints, ground, cell):
         n = int(math.ceil(reach / (cell / 2)))
         around = [(f["x"] + i * cell / 2, f["z"] + j * cell / 2) for i in range(-n, n + 1) for j in range(-n, n + 1)]
         touching[k] = [p for p in around if inside(f, p[0], p[1], cell / 2)]
+        under = max([h for h in (ground(x, z) for x, z in touching[k] if inside(f, x, z)) if h is not None] or [f["top"]])
         if f["fixed"]:
-            under = [h for h in (ground(x, z) for x, z in touching[k] if inside(f, x, z)) if h is not None]
-            f["top"] = max([f["top"]] + under)
+            f["top"] = max(f["top"], under)
+        elif under > f["top"] + CLIMB:
+            touching[k] = []   # buried where it meets its bank: the ground is a wall there
     good, grew = set(), True
     while grew:
         grew = False

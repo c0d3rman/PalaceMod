@@ -3085,7 +3085,7 @@ def offline_routes(ref, data, level, slots, castle, night=1):
     gone = ps.closed_on(objs, night)[1]
     if gone:
         level = {**level, "props": [p for p in level.get("props") or [] if p.get("id") not in gone]}
-    ground = LevelGround(ref, level, slots, ps.footprints(objs, night))
+    ground = LevelGround(ref, level, slots, ps.footprints(objs, night, mesh_sizes(ref)))
     cpos = slots[castle].pos
     used = used_lines(data, level)
     routes = []
@@ -3110,16 +3110,29 @@ def offline_routes(ref, data, level, slots, castle, night=1):
     return routes
 
 
+def mesh_sizes(ref):
+    """name -> (width, depth) in metres of an upright scenery mesh as the game shows it, or None."""
+    meshes = {m.get("name"): m for m in (getattr(ref, "scenery", None) or {}).get("meshes", [])}
+
+    def size(mesh):
+        m = meshes.get(mesh.partition(":")[2].split("@")[0]) if mesh.startswith("mesh:") else None
+        if not m or not m.get("size"):
+            return None
+        s, k = m["size"], m.get("scale") or [1, 1, 1]
+        return s[0] * k[0], s[1] * k[1]   # mesh space, z up
+    return size
+
+
 def night_routes(ref, data, level, slots, castle, nights=None):
     """The routes on every night, given every schedule: [{night, closed: [lines], used: [lines], routes}]. Nights on which
     the same things stand share one grid."""
     ps = schedule_module()
     objs = ps.objects(data, level)
     defs = ps.night_defs(data, level)
-    seen, out_ = {}, []
+    seen, out_, sizes = {}, [], mesh_sizes(ref)
     for n in nights or range(1, max(1, len(defs) or level_nights(ref, level)) + 1):
         closed, gone = ps.closed_on(objs, n)
-        key = json.dumps([ps.footprints(objs, n), sorted(gone)])
+        key = json.dumps([ps.footprints(objs, n, sizes), sorted(gone)])
         if key not in seen:
             seen[key] = offline_routes(ref, data, level, slots, castle, n)
         out_.append({"night": n, "closed": sorted(closed), "used": sorted(ps.lines_used(defs, n)) if defs else None,

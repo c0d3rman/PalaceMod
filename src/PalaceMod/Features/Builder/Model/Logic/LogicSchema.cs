@@ -608,6 +608,7 @@ namespace PalaceMod.Builder.Model.Logic
             Prop(LType.Entity, "maxHp", LType.Number, "Maximum hit points.");
             Prop(LType.Entity, "hpPct", LType.Number, "hp / maxHp, 0..1.");
             Prop(LType.Entity, "alive", LType.Bool, "Not dead (a knocked-out building is not alive).");
+            Prop(LType.Entity, "enabled", LType.Bool, "Switched on (not switched off by disable or its schedule).");
             Prop(LType.Entity, "elite", LType.Bool, "An elite enemy (the game's elite flag).");
             Prop(LType.Entity, "pos", LType.Position, "Its position.");
             Prop(LType.Entity, "x", LType.Number, "Its x."); Prop(LType.Entity, "y", LType.Number, "Its y (height)."); Prop(LType.Entity, "z", LType.Number, "Its z.");
