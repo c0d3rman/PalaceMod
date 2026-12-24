@@ -7,7 +7,7 @@ authoring: things that take one component in the DLC take three objects and a ru
 
 The best additions for their effort are a schedule for any object, a real second currency, and docked moving platforms.
 
-Checked at `4dfbb20` on game 2.17, December 2026.
+Checked at `4dfbb20` on game 2.17, December 2026. Three findings marked **Fixed since** were repaired in the same update.
 
 ## What was added
 
@@ -176,7 +176,7 @@ What they taught:
   second object. This is the main reason prototype 2 needs three places per span.
 - **Bug: a list variable of two numbers becomes a position.** `{"type": "list", "value": [1, 3]}` reads as `(1, 0, 3)`,
   so `.has(1)` is false, with no warning. The string `"[1, 3]"` works. The cause is `StartValue` in
-  `Logic/Runtime/LogicWorld.cs`, which ignores the declared type.
+  `Logic/Runtime/LogicWorld.cs`, which ignores the declared type. **Fixed since.**
 - **The boss's leap is a trick**: an invisible projectile is launched and the boss is linked to it.
 
 ### Borrowing DLC content
@@ -189,7 +189,7 @@ What they taught:
 | Construct Colossus on Nordfels | Stands at its spawn point; one `NullReferenceException`. |
 | Crystal Dragon on Nordfels | Not reached. |
 | DLC slots on a `flat` Grundsteg | Barracks, Energy Pole, Workshop, Blockade and Geyser Trap clone and build. **The trap never fired**: its geysers are siblings of the slot, and only the slot is copied. |
-| `flat` or `cleared` Zentrum, `cleared` Lichtspalt | Every route is blocked, though Zentrum is fine as shipped. Cause not found. `flat` Grundsteg works. |
+| `flat` or `cleared` Zentrum, `cleared` Lichtspalt | Every route was blocked, though Zentrum is fine as shipped. **Fixed since**: Craaghelm floors were hidden as scenery or lay below our height limit. All eight maps now have routes on both bases. |
 
 ## Primitives worth building, by value for effort
 
@@ -251,7 +251,7 @@ plan.
   tables, and mark each entry with the DLC it needs.
 - **Unlocks:** the look of all eight maps, and any later DLC without new code. Enemies already work this way.
 - **Needed anyway:** without the DLC, our catalog still offered all eight maps and every DLC enemy, and a Craaghelm-hosted
-  level loaded. Ownership must gate this.
+  level loaded. **Fixed since**: ownership gates both.
 
 ### 8. Camera cue (S)
 
@@ -259,7 +259,7 @@ plan.
 - **Unlocks:** the only two mechanics we can't do at all, on Tiefenlift and Zentrum.
 - **Beyond the DLC:** intros, objective reveals.
 
-**Do first:** the ownership gate in 7, on its own, because it affects players without the DLC now.
+**Do first:** 1, schedules. It is the cheapest of the top three and unlocks the DLC's central idea.
 
 ## Where our design was already right
 
