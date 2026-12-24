@@ -203,7 +203,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                 case "waterLevel":
                 {
                     if (!p.Has("level")) throw new LogicError("terrain waterLevel: needs \"level\" (world y)");
-                    float to = Mathf.Clamp((float)p.Number("level") - g.Y, TerrainGrid.MinHeight - g.Y, g.MaxWorld - g.Y);
+                    float to = Mathf.Clamp((float)p.Number("level") - g.Y, g.MinWorld - g.Y, g.MaxWorld - g.Y);
                     string flood = p.Text("flood", "connected");
                     if (flood is not ("connected" or "all" or "none")) throw new LogicError($"terrain waterLevel: flood is connected, all or none, not \"{flood}\"");
                     if (over > 0f) anims.Add(new Anim { Shape = shape, Water = true, From = g.WaterLevel, To = to, Over = over, Flood = flood });

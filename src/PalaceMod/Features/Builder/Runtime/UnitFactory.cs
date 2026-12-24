@@ -263,7 +263,7 @@ namespace PalaceMod.Builder
 
         private static List<DamageModifyer> ToGame(List<DamageModDef> defs) => defs.Select(d => new DamageModifyer
         {
-            requiredTags = (d.Tags ?? []).Select(t => (TagManager.ETag)Enum.Parse(typeof(TagManager.ETag), t)).ToList(),
+            requiredTags = (d.Tags ?? []).Select(GameTags.Parse).ToList(),
             damageAdded = d.Add,
             damageMultiplyer = d.Mult,
         }).ToList();
@@ -275,8 +275,8 @@ namespace PalaceMod.Builder
             if (t == null) return;
             foreach (var tagged in go.GetComponentsInChildren<TaggedObject>(true))
             {
-                var remove = (t.Remove ?? []).Select(n => (TagManager.ETag)Enum.Parse(typeof(TagManager.ETag), n)).ToList();
-                var add = (t.Add ?? []).Select(n => (TagManager.ETag)Enum.Parse(typeof(TagManager.ETag), n)).ToList();
+                var remove = (t.Remove ?? []).Select(GameTags.Parse).ToList();
+                var add = (t.Add ?? []).Select(GameTags.Parse).ToList();
                 // A live instance that's enabled is registered with the TagManager by tag, so go through its API.
                 if (inPlace && tagged.isActiveAndEnabled)
                 {

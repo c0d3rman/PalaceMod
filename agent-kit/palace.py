@@ -2370,6 +2370,10 @@ class Terrain:
     def max_world(y):
         return max(Terrain.MAX_Y, y + Terrain.MAX_ABOVE)
 
+    @staticmethod
+    def min_world(y):
+        return y + Terrain.MIN_Y if y < Terrain.MIN_Y else Terrain.MIN_Y
+
     def __init__(self, t, host=None):
         self.ox, self.oz = t["origin"]
         self.cell = float(t["cell"])
@@ -2452,7 +2456,7 @@ class Terrain:
         return self.y + v / 100.0
 
     def clamp_cm(self, rel):
-        world = max(self.MIN_Y, min(self.max_world(self.y), self.y + rel))
+        world = max(self.min_world(self.y), min(self.max_world(self.y), self.y + rel))
         return int(round((world - self.y) * 100))
 
     def corners_in(self, shape):
@@ -4384,7 +4388,7 @@ def reference_markdown(ref):
         z0, z1 = g["origin"][1] + 12, g["origin"][1] + g["size"][1] * g["cell"] - 12
         large_r, slope = host_graphs(ref, name)
         heads.append(f"| {name} | {x1 - x0:.0f} x {z1 - z0:.0f} | {c[0] - x0:.0f} / {x1 - c[0]:.0f} / {c[2] - z0:.0f} / {z1 - c[2]:.0f} | "
-                     f"{c[1]:.1f} | {Terrain.max_world(c[1]) - c[1]:+.1f} / {Terrain.MIN_Y - c[1]:+.1f} | {large_r:g} | {slope:g} |")
+                     f"{c[1]:.1f} | {Terrain.max_world(c[1]) - c[1]:+.1f} / {Terrain.min_world(c[1]) - c[1]:+.1f} | {large_r:g} | {slope:g} |")
     L.append("\n| Host | Playable rectangle (m) | Castle to west / east / south / north edge (m) | Castle y | Terrain headroom up / down from the castle (m) | Large-enemy clearance (m) | Walkable slope (°) |")
     L.append("|---|---|---|---|---|---|---|")
     L += heads
@@ -5682,6 +5686,13 @@ def _truthy(text):
         return t in ("true", "1", "yes")
 
 
+def _try_fast(g, switch):
+    try:
+        g.agent("fast " + switch)
+    except Fail:
+        pass    # an older PalaceMod without it
+
+
 def run_fixture(env, path, timeout=180):
     """Runs one tests/logic-examples fixture in the game: imports its pack into the library, plays its level (fast
     mode), runs its play steps and reports each. Steps: {"cmd": dev command}, {"do": [actions]} (run as the level
@@ -5698,10 +5709,7 @@ def run_fixture(env, path, timeout=180):
            timeout, f"the level {level} to load")
     g.wait_level_day(timeout=timeout)
     time.sleep(2.5)
-    try:
-        g.agent("fast on")
-    except Fail:
-        pass
+    _try_fast(g, "on")
 
     def game_time():
         try:
@@ -5733,6 +5741,10 @@ def run_fixture(env, path, timeout=180):
                     time.sleep(float(step["wait"]))
             elif "expect" in step or "expectLog" in step or "expectState" in step:
                 within = float(step.get("within", 5))
+                # Fast mode runs several game seconds between two looks, enough to miss something short-lived.
+                brief = "expect" in step and within <= 5
+                if brief:
+                    _try_fast(g, "off")
                 t0 = game_time()
                 wall_end = time.time() + within * 2 + 20
                 passed, last = False, None
@@ -5749,7 +5761,9 @@ def run_fixture(env, path, timeout=180):
                     t = game_time()
                     if passed or time.time() > wall_end or (t0 is not None and t is not None and t - t0 > within):
                         break
-                    time.sleep(0.3)
+                    time.sleep(0.1 if brief else 0.3)
+                if brief:
+                    _try_fast(g, "on")
                 r["passed"] = passed
                 if last is not None:
                     r["value"] = last[:300]

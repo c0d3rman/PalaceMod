@@ -27,7 +27,7 @@ namespace PalaceMod.Tests
         public static void EmbeddedCatalogIsSane()
         {
             var c = Catalog();
-            Assert.True(c.Unity == "2022.3.62f2", "unity version");
+            Assert.True(c.Unity == "6000.3.18f1", "unity version");
             Assert.True(c.Meshes.Count >= 30, $"only {c.Meshes.Count} meshes");
             Assert.True(c.Meshes.Select(x => x.Name).Distinct().Count() == c.Meshes.Count, "names are unique");
             foreach (var e in c.Meshes)
@@ -43,7 +43,7 @@ namespace PalaceMod.Tests
         {
             var bytes = SyntheticFile(out long pathId);
             using var r = new AssetFileReader(new MemoryStream(bytes));
-            Assert.Equal("2022.3.62f2", r.UnityVersion);
+            Assert.Equal("6000.3.18f1", r.UnityVersion);
             Assert.Equal(22, r.Format);
             var m = r.ReadMesh(pathId);
             Assert.Equal("Tri", m.Name);
@@ -114,7 +114,7 @@ namespace PalaceMod.Tests
             int n = 0;
             foreach (var f in RawColorscheme.Fields)
             {
-                if (f == RawColorscheme.Particles) { obj.I32(0); obj.I64(0); continue; }
+                if (RawColorscheme.Skipped.TryGetValue(f, out int skip)) { for (; skip > 0; skip -= 4) obj.I32(0); continue; }
                 obj.F32(n++ / 100f); obj.F32(0.5f); obj.F32(0.25f); obj.F32(1f);
             }
             var bytes = Wrap(obj.ToArray(), 114, 11);
@@ -122,7 +122,7 @@ namespace PalaceMod.Tests
             {
                 var s = r.ReadColorscheme(11, "Test Map");
                 Assert.Equal("Test Map", s.Name);
-                Assert.Equal(RawColorscheme.Fields.Length - 1, s.Colors.Count);
+                Assert.Equal(RawColorscheme.Fields.Length - RawColorscheme.Skipped.Count, s.Colors.Count);
                 Assert.True(s.Colors["sunsetLightColor"][0] == 0f && s.Colors["globalShadowColor"][0] == 0.02f && s.Colors["Group3Color"][3] == 1f, "colour values in order");
                 Assert.True(Throws(() => r.ReadColorscheme(11, "Other")), "name checked");
             }
@@ -195,7 +195,7 @@ namespace PalaceMod.Tests
         private static byte[] Wrap(byte[] objBytes, int classId, long pathId)
         {
             var meta = new Writer();
-            meta.CStr("2022.3.62f2");
+            meta.CStr("6000.3.18f1");
             meta.I32(2);          // platform
             meta.B(0);            // no type trees
             meta.I32(1);          // one type

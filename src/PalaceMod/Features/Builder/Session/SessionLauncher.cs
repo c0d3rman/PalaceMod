@@ -44,7 +44,9 @@ namespace PalaceMod.Builder
             public int? Best;
         }
 
-        private int savedPerkLevel, savedPerkXp;
+        /// <summary>The base game's and Craaghelm's levels and XP (each realm has its own; `level` and `xp` mean the
+        /// loaded map's, and a session can start in one realm and end in the other).</summary>
+        private (int baseLevel, int baseXp, int dlcLevel, int dlcXp)? savedPerks;
         private bool resultRecorded;
 
         /// <summary>Whether the running session is the level Studio's, and in which state (None for every other
@@ -133,18 +135,23 @@ namespace PalaceMod.Builder
             Finish();
         }
 
-        private void Finish()
+        /// <param name="replaced">Another session takes over at once, so the player's own loadout stays put away.</param>
+        private void Finish(bool replaced = false)
         {
             var ended = Current;
             if (ended == null) return;
             Current = null;
             StudioKind = StudioSessionKind.None;
             BuilderServices.Waves.SetPending(null, null);
-            if (PerkManager.instance != null)
+            if (PerkManager.instance is { } perks && savedPerks is { } was)
             {
-                PerkManager.instance.level = savedPerkLevel;
-                PerkManager.instance.xp = savedPerkXp;
+                perks.SetBaseGameLevel(was.baseLevel);
+                perks.SetBaseGameXP(was.baseXp);
+                perks.SetCraaghelmLevel(was.dlcLevel);
+                perks.SetCraaghelmXP(was.dlcXp);
             }
+            savedPerks = null;
+            if (!replaced) TestLoadout.Leave();
             // The in-memory match save is the custom run's: never let a vanilla run continue from it.
             MatchSaveLoadHandler.OverwriteCurrentSave = true;
             // GameplayImpact keeps its record when the same map is re-entered without a fresh start (continuing a
@@ -269,6 +276,11 @@ namespace PalaceMod.Builder
                 if (waveSet == null) { error = $"no wave set \"{request.WaveSetId}\" in {pack.Id}"; return false; }
             }
             string host = level?.Host ?? waveSet.Host;
+            if ((BuilderServices.Catalog as IDlcContext)?.DlcOf(host) is string dlc)
+            {
+                error = $"the map \"{host}\" needs the {dlc} DLC, which isn't available here";
+                return false;
+            }
             if (!LevelProgressManager.SceneExists(host)) { error = $"the map \"{host}\" isn't in this version of the game"; return false; }
             return true;
         }
@@ -283,7 +295,7 @@ namespace PalaceMod.Builder
             string host = level?.Host ?? waveSet.Host;
             // Replacing a running session (e.g. the editor's Test from the pause menu): the new one takes over the
             // isolation at once, and the transition that follows unloads the old map.
-            if (Current != null) Finish();
+            if (Current != null) Finish(replaced: true);
             Armed = null;
             StudioKind = StudioSessionKind.None;
             // Read the vanilla record before the session's stand-in replaces it.
@@ -295,8 +307,8 @@ namespace PalaceMod.Builder
             };
             VanillaBeaten = vanillaBeaten;
             resultRecorded = false;
-            savedPerkLevel = PerkManager.instance?.level ?? 0;
-            savedPerkXp = PerkManager.instance?.xp ?? 0;
+            savedPerks = PerkManager.instance is { } perks
+                ? (perks.GetBaseGameLevel(), perks.GetBaseGameXP(), perks.GetCraaghelmLevel(), perks.GetCraaghelmXP()) : null;
             BuilderServices.Waves.SetPending(pack, waveSet);
             LocalGamestate.SelectedGameMode = LocalGamestate.GameMode.Classic;
             // Never continue the host's vanilla mid-match save; the session's own one stays in memory only. Point the

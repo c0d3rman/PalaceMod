@@ -171,6 +171,9 @@ namespace PalaceMod.Builder.Logic
                 var inner = o["value"];
                 if (inner == null || inner.Type == JTokenType.Null)
                     return (string)o["type"] == "list" ? Value.List([]) : Value.None;
+                // A bare [1, 3] is a position; under a declared list it's two numbers.
+                if ((string)o["type"] == "list" && inner is JArray items)
+                    return Value.List(items.Select((x, i) => StartValue(x, ctx, $"{path}[{i}]")).ToList());
                 return StartValue(inner, ctx, path);
             }
             if (t is JArray a && a.Count == 0) return Value.List([]);

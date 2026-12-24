@@ -6,8 +6,8 @@ using System.Text;
 /*
     A minimal reader for the game's own serialized asset files (sharedassetsN.assets, resources.assets), just enough to
     copy a Mesh's buffers out of the player's install: the file header and object table of serialized format 22 (Unity
-    2022.3), and the Mesh layout of 2022.3 up to m_VertexData. Thronefall's builds carry no type trees, so the layout is
-    fixed here (from Unity's 2022.3 Mesh type tree) and every read is checked: the Unity version in the header must be
+    2022.3 to 6000.3), and the Mesh layout up to m_VertexData (the same in both). Thronefall's builds carry no type trees,
+    so the layout is fixed here (from Unity's Mesh type tree) and every read is checked: the Unity version in the header must be
     the catalog's, the object must be a Mesh with the expected name and vertex count, and anything unexpected (blend
     shapes, compressed or streamed vertex data, type trees) is refused rather than guessed at. It also reads the maps'
     Colorscheme assets (ReadColorscheme), checked by name and exact size.
@@ -85,16 +85,30 @@ namespace PalaceMod.Builder.Library
     {
         public const string Particles = "particlesToAttachToPlayer";
 
+        /// <summary>Fields that aren't Colors, with their size in bytes: a prefab reference, and the per-scheme shading
+        /// overrides added for the DLC's maps (a switch and a ColorschemeOverride-shaped block each). Their values are
+        /// skipped: every base map has the switches off.</summary>
+        public static readonly Dictionary<string, int> Skipped = new(StringComparer.Ordinal)
+        {
+            [Particles] = 12,
+            ["needToOverrideAlly"] = 4, ["allyOverride"] = 132,
+            ["needToOverrideAllyRanged"] = 4, ["allyRangedOverride"] = 132,
+            ["needToOverride"] = 4, ["selfShadingSize..shadowOcclusion"] = 132,
+        };
+
         /// <summary>Colorscheme's serialized fields in order (dayLightColor is readonly, so not serialized); all are
-        /// Colors except Particles, a prefab reference.</summary>
+        /// Colors except the Skipped ones.</summary>
         public static readonly string[] Fields =
         [
             "sunsetLightColor", "nightLightColor", "globalShadowColor", "bonfireLightColor",
             "enemyLightColor", "enemyMidColor",
-            "allyLightColor", "allyMidColor", "allyRangedLightColor", "allyRangedMidColor", "allyMeleeIndicatorColor", "allyRangedIndicatorColor",
+            "allyLightColor", "allyMidColor", "needToOverrideAlly", "allyOverride",
+            "allyRangedLightColor", "allyRangedMidColor", "needToOverrideAllyRanged", "allyRangedOverride",
+            "allyMeleeIndicatorColor", "allyRangedIndicatorColor",
             "playerLightColor", "playerMidColor", "playerCapeLightColor", "playerCapeMidColor", "playerCrownLightColor", "playerCrownMidColor",
             "horseLightColor", "horseMidColor",
-            "buildingLightColor", "buildingMidColor", "coinLightColor", "coinMidColor",
+            "buildingLightColor", "buildingMidColor", "needToOverride", "selfShadingSize..shadowOcclusion",
+            "coinLightColor", "coinMidColor",
             "groundColor", "groundColorHigh", "groundColorLow", "earthLightColor", "earthMidColor", "sandColor",
             "treeLightColor", "treeMidColor", "rockLightColor", "rockMidColor", "waterLightColor", "waterSecondaryColor", "roadColor",
             "upgradeInteractorColor",
@@ -103,6 +117,17 @@ namespace PalaceMod.Builder.Library
             "RangeIndicatorBuiltLightColor", "RangeIndicatorBuiltMidColor",
             "Group1Color", "Group2Color", "Group3Color",
         ];
+
+        /// <summary>Bytes a scheme's fields take in the file.</summary>
+        public static int Size
+        {
+            get
+            {
+                int n = 0;
+                foreach (var f in Fields) n += Skipped.TryGetValue(f, out int size) ? size : 16;
+                return n;
+            }
+        }
 
         public string Name;
         public Dictionary<string, float[]> Colors = new(StringComparer.Ordinal);
@@ -247,11 +272,11 @@ namespace PalaceMod.Builder.Library
             reader.ReadBytes(12);      // m_Script
             var scheme = new RawColorscheme { Name = AlignedString() };
             if (scheme.Name != expectedName) throw new InvalidDataException($"object {pathId} is \"{scheme.Name}\", expected \"{expectedName}\"");
-            long need = (RawColorscheme.Fields.Length - 1) * 16 + 12;
+            long need = RawColorscheme.Size;
             if (end - stream.Position != need) throw new InvalidDataException($"the colour scheme has {end - stream.Position} bytes of fields; the layout needs {need}");
             foreach (var field in RawColorscheme.Fields)
             {
-                if (field == RawColorscheme.Particles) { reader.ReadBytes(12); continue; }   // a PPtr to a prefab
+                if (RawColorscheme.Skipped.TryGetValue(field, out int skip)) { reader.ReadBytes(skip); continue; }
                 scheme.Colors[field] = [F32(), F32(), F32(), F32()];
             }
             return scheme;

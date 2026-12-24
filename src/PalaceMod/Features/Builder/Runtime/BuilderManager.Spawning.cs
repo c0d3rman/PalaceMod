@@ -22,6 +22,13 @@ namespace PalaceMod
             }
         }
 
+        [HarmonyPatch(typeof(TagManager), "OnEnable")]
+        private static class DroppedTags_Patch
+        {
+            private static void Postfix(Dictionary<TagManager.ETag, List<TaggedObject>> ___dictonaryOfListsOfTaggedObjects) =>
+                GameTags.AddLists(___dictonaryOfListsOfTaggedObjects);
+        }
+
         // The game spawns scene-placed enemies by activating them in place when enemyPrefab.scene.isLoaded. Our templates
         // live in the (loaded) DontDestroyOnLoad scene and must be instantiated instead, and GetComponentInChildren<T>()
         // must see into them although they're inactive. Swap those calls for template-aware ones; vanilla prefabs and
