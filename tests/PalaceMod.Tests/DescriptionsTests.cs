@@ -36,7 +36,7 @@ namespace PalaceMod.Tests
             Assert.Equal(Descriptions.For(DescKind.Upgrade, "Sacrifice"), Descriptions.For(DescKind.Upgrade, "Sacrifice 2"), "tier suffix");
         }
 
-        /// <summary>TagManager.ETag as of game 2.14, spelled out because Assembly-CSharp isn't loadable from tests.</summary>
+        /// <summary>TagManager.ETag as of game 2.17, plus the dropped Undead and Vampire, spelled out because Assembly-CSharp isn't loadable from tests.</summary>
         internal static readonly string[] GameTags =
         [
             "NONE", "PlayerOwned", "EnemyOwned", "Player", "CastleCenter", "MeeleFighter", "RangedFighter", "Flying", "PlayerUnit",
@@ -47,6 +47,7 @@ namespace PalaceMod.Tests
             "NaturallyVulnerableToSplash", "NaturallyHighHealthTarget", "UnreachableForBigEnemiesDueToLevelDesign", "PlayerShrine",
             "VodooCursed", "PlayerHeroUnit", "FireAndExplosionResistant", "Humanoid", "LargeUnit", "Exploding", "TrainingFacility", "Bridge",
             "Group1", "Group2", "Group3", "OnDeathEnemySpawner", "Undead", "Vampire",
+            "ResistantToKnockback", "PathPoint", "ArmoredAgainstFire", "ArmoredAgainstExplosion", "AUTO_Hidden", "AUTO_Locked",
         ];
 
         public static void EveryGameTagIsDescribed()

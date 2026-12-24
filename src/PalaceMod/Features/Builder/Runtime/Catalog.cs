@@ -341,7 +341,7 @@ namespace PalaceMod.Builder
                 ["version"] = DesignPack.CurrentVersion,
                 ["gameVersion"] = Application.version,
                 ["generatedUtc"] = DateTime.UtcNow.ToString("o"),
-                ["tags"] = new JArray(Enum.GetNames(typeof(TagManager.ETag))),
+                ["tags"] = new JArray(GameTags.Names),
                 // The behaviour engine's vocabulary (events, actions, functions...) and built-in presets, for agents.
                 ["logic"] = PalaceMod.Builder.Model.Logic.LogicSchema.DumpWithPresets(),
                 ["units"] = new JArray(Units.Select(u => new JObject

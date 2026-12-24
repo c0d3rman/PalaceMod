@@ -276,6 +276,11 @@ namespace PalaceMod.Builder
                 if (waveSet == null) { error = $"no wave set \"{request.WaveSetId}\" in {pack.Id}"; return false; }
             }
             string host = level?.Host ?? waveSet.Host;
+            if ((BuilderServices.Catalog as IDlcContext)?.DlcOf(host) is string dlc)
+            {
+                error = $"the map \"{host}\" needs the {dlc} DLC, which isn't available here";
+                return false;
+            }
             if (!LevelProgressManager.SceneExists(host)) { error = $"the map \"{host}\" isn't in this version of the game"; return false; }
             return true;
         }

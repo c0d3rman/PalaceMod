@@ -308,7 +308,7 @@ namespace PalaceMod.Builder.Studio.Enemies
             yield return new Picker.Item { Header = true, Label = "Player side" };
             foreach (var t in common) yield return new Picker.Item { Id = t, Label = Schema.Words(t), Tooltip = Descriptions.Tag(t) };
             yield return new Picker.Item { Header = true, Label = "Others" };
-            foreach (var t in Enum.GetNames(typeof(TagManager.ETag)).Where(t => !common.Contains(t) && !t.StartsWith("AUTO_") && t != "NONE").OrderBy(t => t))
+            foreach (var t in GameTags.Names.Where(t => !common.Contains(t) && !t.StartsWith("AUTO_") && t != "NONE").OrderBy(t => t))
                 yield return new Picker.Item { Id = t, Label = Schema.Words(t), Tooltip = Descriptions.Tag(t) };
         }
 
