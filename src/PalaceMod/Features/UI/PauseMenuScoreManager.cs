@@ -16,7 +16,9 @@ using Object = UnityEngine.Object;
     which the game never shows (NightscoreUI.ShowNightScore skips the last wave because the end screen takes over).
 
     Layout: everything lives in one container, "PalaceMod Score", under the pause frame, anchored to the frame's
-    top-right corner (above the loadout). The enemy preview (bottom-left area) is another feature's.
+    top-right corner (above the loadout). The enemy preview (bottom-left area) is another feature's. The game lines its
+    enemy markers up along the screen's edges, also while paused, so the column sits inside that band; a marker whose
+    spawn is in view can be anywhere, so the column also has a plate behind it.
     Numbers come from ScoreCalculator, which mirrors the game's formulas.
     Hovering a score text shows how it's worked out, in the shared mod tooltip (ModTooltip).
 */
@@ -118,6 +120,7 @@ namespace PalaceMod
             }
             if (pausePanel == null || pausePanel.transform.parent != helper.transform) BuildPause(helper);
             pausePanel.SetActive(true);
+            ClearMarkerBand();
 
             int score = ScoreCalculator.CurrentScore;
             pauseHeader.text = $"{Term("Menu/Score", "Score")}: <style=Body Numerals>{score}</style>";
@@ -173,12 +176,13 @@ namespace PalaceMod
             var rect = (RectTransform)pausePanel.transform;
             rect.SetParent(helper.transform, false);
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
-            rect.anchoredPosition = new Vector2(-45f, -30f); // the dawn score panel's corner
             var layout = pausePanel.AddComponent<VerticalLayoutGroup>();
             layout.childAlignment = TextAnchor.UpperRight;
             layout.childControlWidth = layout.childControlHeight = true;
             layout.childForceExpandWidth = layout.childForceExpandHeight = false;
             layout.spacing = 6f;
+            layout.padding = new RectOffset(PlatePadding, PlatePadding, 10, 10);
+            AddPlate(rect);
             var fitter = pausePanel.AddComponent<ContentSizeFitter>();
             fitter.horizontalFit = fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             pauseGroup = pausePanel.AddComponent<CanvasGroup>();
@@ -188,6 +192,41 @@ namespace PalaceMod
             pauseNightLabel = CloneLabel(helper.nightPreviewText, pausePanel.transform, "Night label", 0.75f);
             pauseNight = NightPanel.Clone(pausePanel.transform, "Night breakdown");
             pauseFooter = CloneLabel(helper.nightPreviewText, pausePanel.transform, "Footer", 0.75f);
+        }
+
+        private const int PlatePadding = 18;
+        private const float BandGap = 12f;
+
+        private static void AddPlate(RectTransform column)
+        {
+            var source = GameWidgets.PauseTooltip?.selectionTitle?.GetComponentInParent<MPUIKIT.MPImage>(true);
+            if (source == null) return;
+            var plate = GameWidgets.Clone(source, column, "Plate", keepChildren: false);
+            plate.SetActive(true);
+            foreach (var c in plate.GetComponents<Component>())
+                if (c is LayoutGroup or ContentSizeFitter) Object.DestroyImmediate(c);
+            (plate.GetComponent<LayoutElement>() ?? plate.AddComponent<LayoutElement>()).ignoreLayout = true;
+            var rect = (RectTransform)plate.transform;
+            rect.SetAsFirstSibling();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var image = plate.GetComponent<MPUIKIT.MPImage>();
+            image.raycastTarget = false;
+            image.color = ModStyle.Panel;
+        }
+
+        // Keeps the column out of the edge band the game's enemy markers line up in, at whatever size they're drawn.
+        private void ClearMarkerBand()
+        {
+            Vector2 marker = Vector2.zero;
+            var markers = UIFrameManager.instance != null ? UIFrameManager.instance.OnScreenMarkerContainer : null;
+            var rect = (RectTransform)pausePanel.transform;
+            if (markers != null && rect.lossyScale.x > 0f)
+                foreach (Transform child in markers)
+                    if (child is RectTransform m) marker = Vector2.Max(marker, m.rect.size * (m.lossyScale.x / rect.lossyScale.x));
+            // The dawn score panel's corner, or further in.
+            rect.anchoredPosition = new Vector2(-Mathf.Max(45f - PlatePadding, marker.x + BandGap), -Mathf.Max(20f, marker.y + BandGap));
         }
 
         /// <summary>A text styled like the pause menu's "Night: 3/12" line.</summary>
