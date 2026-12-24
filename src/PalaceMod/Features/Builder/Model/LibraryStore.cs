@@ -680,6 +680,12 @@ namespace PalaceMod.Builder.Model
             }
             foreach (var u in pack.Units ?? []) Logic.LogicRefs.Rewrite(u, r => Map(r));
             foreach (var e in pack.Entities ?? []) Logic.LogicRefs.Rewrite(e, r => Map(r));
+            if (pack.SlotTemplates is { Count: > 0 })
+            {
+                var slots = JArray.FromObject(pack.SlotTemplates, Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings { NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore }));
+                foreach (var v in Logic.LogicRefs.TemplateValues(new JObject { ["slotTemplates"] = slots }).ToList()) v.Value = Map((string)v);
+                pack.SlotTemplates = slots.ToObject<List<Logic.SlotTemplateDef>>();
+            }
             foreach (var lv in pack.Levels ?? [])
                 if (lv?.Logic != null)
                 {
@@ -702,6 +708,7 @@ namespace PalaceMod.Builder.Model
             pack.Entities = back.Entities;
             pack.Statuses = back.Statuses;
             pack.Presets = back.Presets;
+            pack.SlotTemplates = back.SlotTemplates;
         }
 
         // ---------------------------------------------------------------- export

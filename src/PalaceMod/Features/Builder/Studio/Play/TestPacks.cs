@@ -30,7 +30,7 @@ namespace PalaceMod.Builder.Studio.Play
             // The behaviour engine's references too: the level's logic and every entity, status and preset (kept whole)
             // can spawn or name units ("spawn", "is:goblin", "@@goblin").
             if (level.Logic != null) queue.Enqueue(JToken.FromObject(level.Logic));
-            foreach (var x in (copy.Entities ?? []).Cast<object>().Concat(copy.Statuses ?? []).Concat(copy.Presets ?? []))
+            foreach (var x in (copy.Entities ?? []).Cast<object>().Concat(copy.Statuses ?? []).Concat(copy.Presets ?? []).Concat(copy.SlotTemplates ?? []))
                 queue.Enqueue(JToken.FromObject(x));
             while (queue.Count > 0)
             {

@@ -74,7 +74,7 @@ namespace PalaceMod.Builder.Level
             // New slots: clone first (so they can unlock each other), then wire requirements, then activate.
             var holder = new GameObject("PalaceBuilder holder");
             holder.SetActive(false);
-            var clones = new List<(BuildSlotAdd def, BuildSlot slot, Transform parent)>();
+            var clones = new List<(BuildSlotAdd def, SlotCopy.Result copy, Transform parent)>();
             foreach (var add in level.BuildSlots?.Add ?? [])
             {
                 if (add?.Id == null) continue;
@@ -92,31 +92,44 @@ namespace PalaceMod.Builder.Level
                 {
                     if (baseRef.Kind != RefKind.Scene || !slots.TryGetValue(baseRef.Id, out source)) { issues.Add(Warn($"slot \"{add.Id}\": no build slot \"{add.Base}\" on {level.Host} to copy")); continue; }
                     if (!LayoutScene.CanBeBase(source)) { issues.Add(Warn($"slot \"{add.Id}\": {source.name} can't be copied")); continue; }
-                    parent = source.transform.parent;
+                    parent = SlotCopy.Group(source).parent;
                 }
-                var go = UnityEngine.Object.Instantiate(source.gameObject, holder.transform);
+                // With what it keeps beside it (a geyser trap's geysers); see SlotCopy.
+                var copy = SlotCopy.Clone(source, holder.transform);
+                var clone = copy.Slot;
+                var go = clone.gameObject;
                 go.name = LayoutScene.AddedPrefix + add.Id;
-                LayoutScene.DropRuntimeChildren(go);
-                go.transform.SetPositionAndRotation(LayoutScene.ToVector(add.Pos), LayoutScene.WithYaw(source.transform.rotation, add.RotY));
+                if (copy.Root != go) copy.Root.name = LayoutScene.AddedPrefix + add.Id + " group";
+                foreach (var other in copy.Others) other.name = LayoutScene.AddedPrefix + add.Id + " " + other.name;
+                LayoutScene.DropRuntimeChildren(copy.Root);
+                copy.Place(LayoutScene.ToVector(add.Pos), LayoutScene.WithYaw(source.transform.rotation, add.RotY));
                 LayoutScene.SetGuid(go, LayoutScene.Guid(pack.Id, level.Id, add.Id));
-                var clone = go.GetComponent<BuildSlot>();
                 WalkableDeck(clone);
                 if (UnitHomes.ApplyOffsets(clone, add.Units) > 0) units++;
                 ApplyCosts(clone, add.Upgrades);
-                clones.Add((add, clone, parent));
+                clones.Add((add, copy, parent));
             }
 
-            wired = ApplyRequirements(level, host, slots, clones.ToDictionary(c => SlotRefs.Added(c.def.Id), c => c.slot, StringComparer.Ordinal), issues);
+            wired = ApplyRequirements(level, host, slots, clones.ToDictionary(c => SlotRefs.Added(c.def.Id), c => c.copy.Slot, StringComparer.Ordinal), issues);
 
-            foreach (var (_, clone, parent) in clones)
+            foreach (var (_, copy, parent) in clones)
             {
-                clone.transform.SetParent(parent, true);
-                if (parent == null && clone.gameObject.scene != scene) SceneManager.MoveGameObjectToScene(clone.gameObject, scene);
+                // A copy's other slots (a tunnel's second door) unlock with it, not with what unlocks the source's.
+                foreach (var other in copy.Others)
+                {
+                    if (other.ActivatorBuilding != null && other.ActivatorBuilding.transform.IsChildOf(copy.Root.transform)) continue;
+                    other.SetActivatorBuilding(copy.Slot.ActivatorBuilding);
+                    other.ActivatorLevel = copy.Slot.ActivatorLevel;
+                    other.StartDeactivated = copy.Slot.StartDeactivated;
+                }
+                var root = copy.Root;
+                root.transform.SetParent(parent, true);
+                if (parent == null && root.scene != scene) SceneManager.MoveGameObjectToScene(root, scene);
                 added++;
             }
             UnityEngine.Object.Destroy(holder);
             // The game loaded its match save before these existed: let it save and load them too (retry day, savestates).
-            int loadedSlots = AddedSlotSaves.Join(scene, pack.Id, level.Id, clones.Select(c => (c.def.Id, c.slot.gameObject)));
+            int loadedSlots = AddedSlotSaves.Join(scene, pack.Id, level.Id, clones.Select(c => (c.def.Id, c.copy.Slot.gameObject, c.copy.Root)));
 
             // Removals: deactivated before Start so the slot never registers; slots it unlocks never appear.
             var removals = new List<BuildSlot>();
@@ -216,7 +229,7 @@ namespace PalaceMod.Builder.Level
             foreach (var a in level.BuildSlots?.Add ?? [])
                 if (a?.Id != null && clones.ContainsKey(SlotRefs.Added(a.Id)))
                     if (a.Requires != null) wanted[SlotRefs.Added(a.Id)] = a.Requires;
-                    else if (LevelBases.IsEmpty(level) || BuildingRefs.IsBuilding(a.Base)) wanted[SlotRefs.Added(a.Id)] = LevelRequirements.CastleLevel(1);
+                    else if (LevelBases.IsEmpty(level) || BuildingRefs.IsBuilding(a.Base) || a.Template != null) wanted[SlotRefs.Added(a.Id)] = LevelRequirements.CastleLevel(1);
 
             // Drop what can't be applied, and loops (checked against the whole graph, host prerequisites included).
             foreach (var key in wanted.Keys.ToList())

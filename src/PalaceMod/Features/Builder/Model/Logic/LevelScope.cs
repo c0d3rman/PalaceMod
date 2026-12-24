@@ -19,10 +19,10 @@ namespace PalaceMod.Builder.Model.Logic
     public static class LevelScope
     {
         /// <summary>The kinds of shared item, by the pack field that holds them.</summary>
-        public static readonly string[] Fields = ["units", "entities", "statuses", "presets"];
+        public static readonly string[] Fields = ["units", "entities", "statuses", "presets", "slotTemplates"];
 
         /// <summary>Where each kind's items live in the library folder.</summary>
-        public static string Folder(string field) => field == "units" ? "enemies" : field;
+        public static string Folder(string field) => field == "units" ? "enemies" : field == "slotTemplates" ? "slots" : field;
 
         private static readonly JsonSerializer Serializer = JsonSerializer.Create(new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
 
@@ -105,6 +105,7 @@ namespace PalaceMod.Builder.Model.Logic
             "units" => (p.Units ?? []).Where(x => x?.Id != null).Select(x => x.Id),
             "entities" => (p.Entities ?? []).Where(x => x?.Id != null).Select(x => x.Id),
             "statuses" => (p.Statuses ?? []).Where(x => x?.Id != null).Select(x => x.Id),
+            "slotTemplates" => (p.SlotTemplates ?? []).Where(x => x?.Id != null).Select(x => x.Id),
             _ => (p.Presets ?? []).Where(x => x?.Id != null).Select(x => x.Id),
         };
 
@@ -114,9 +115,10 @@ namespace PalaceMod.Builder.Model.Logic
             p.Entities = (p.Entities ?? []).Where(x => x?.Id != null && ids["entities"].Contains(x.Id)).ToList();
             p.Statuses = (p.Statuses ?? []).Where(x => x?.Id != null && ids["statuses"].Contains(x.Id)).ToList();
             p.Presets = (p.Presets ?? []).Where(x => x?.Id != null && ids["presets"].Contains(x.Id)).ToList();
+            if (p.SlotTemplates != null) p.SlotTemplates = p.SlotTemplates.Where(x => x?.Id != null && ids["slotTemplates"].Contains(x.Id)).ToList();
         }
 
-        private static readonly Regex ItemPath = new(@"^(units|entities|statuses|presets|levels|waveSets)\[(\d+)\]", RegexOptions.Compiled);
+        private static readonly Regex ItemPath = new(@"^(units|entities|statuses|presets|slotTemplates|levels|waveSets)\[(\d+)\]", RegexOptions.Compiled);
 
         /// <summary>
         /// An issue of a scoped pack (For/Unused) as the library reports it: the path names the item by id instead of
@@ -135,6 +137,7 @@ namespace PalaceMod.Builder.Model.Logic
                 "entities" => scoped.Entities?.ElementAtOrDefault(i)?.Id,
                 "statuses" => scoped.Statuses?.ElementAtOrDefault(i)?.Id,
                 "presets" => scoped.Presets?.ElementAtOrDefault(i)?.Id,
+                "slotTemplates" => scoped.SlotTemplates?.ElementAtOrDefault(i)?.Id,
                 "levels" => scoped.Levels?.ElementAtOrDefault(i)?.Id,
                 _ => scoped.WaveSets?.ElementAtOrDefault(i)?.Id,
             };

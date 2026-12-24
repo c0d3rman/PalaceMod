@@ -95,6 +95,10 @@ namespace PalaceMod.Builder.Model
         [JsonProperty("id")] public string Id { get; set; }
         /// <summary>"scene:&lt;BuildSlot name on host&gt;" to clone.</summary>
         [JsonProperty("base")] public string Base { get; set; }
+        /// <summary>A slot template's id (pack "slotTemplates"), instead of a base.</summary>
+        [JsonProperty("template")] public string Template { get; set; }
+        /// <summary>The other half's id, for a template that comes in pairs (one of the two names the other).</summary>
+        [JsonProperty("pair")] public string Pair { get; set; }
         [JsonProperty("pos")] public float[] Pos { get; set; }
         [JsonProperty("rotY")] public float RotY { get; set; }
         /// <summary>What unlocks the slot; null keeps the host's (or, for an added slot, its base's).</summary>
