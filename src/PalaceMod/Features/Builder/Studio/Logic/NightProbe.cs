@@ -114,6 +114,9 @@ namespace PalaceMod.Builder.Studio.Logic
         {
             foreach (var (thing, _) in things)
                 if (Objects.FirstOrDefault(o => o.Key == thing.Object.Key) is { } now) thing.Object = now;
+                else thing.Object = new ScheduledObject { Key = thing.Object.Key, Id = thing.Object.Id, Def = thing.Object.Def };   // it lost its last change
+            // A line or a slot that has just got its first change has nothing on the ground to stand in for.
+            foreach (var o in Objects.Where(o => o.HasSchedule && !o.IsPlace && things.All(t => t.thing.Object.Key != o.Key))) things.Add((new NightRoutes.Thing { Object = o }, null));
             Run();
         }
 

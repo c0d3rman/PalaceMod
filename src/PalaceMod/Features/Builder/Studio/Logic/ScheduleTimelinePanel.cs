@@ -108,14 +108,6 @@ namespace PalaceMod.Builder.Studio.Logic
 
         public static void OnSelection() => dirty = true;
 
-        public static bool Cancel()
-        {
-            if (!open) return false;
-            if (Night != null) { Step(null); return true; }
-            Close();
-            return true;
-        }
-
         // ---- Per frame (an overlay of the edit mode) ---------------------------------------------------------------------
 
         public void Draw()
@@ -231,7 +223,7 @@ namespace PalaceMod.Builder.Studio.Logic
                 if (tip != null) ModTooltip.Attach(t, label, () => tip);
                 x -= 6f;
             }
-            Button("Close", 76f, Close, "Esc");
+            Button("Close", 76f, Close, "Shows the level as it's placed again. View brings the timeline back.");
             Button("Check routes", 140f, Check, "Looks again for a way to the castle from every spawn line, on every night.");
             Button("+ Row", 80f, () => PickRow(null), "Adds a row for a spawn line or a placed thing. Whatever is selected on the map has one already.");
             Button("Next", 70f, () => Step((Night ?? 0) + 1), "Shows the level on the next night.");

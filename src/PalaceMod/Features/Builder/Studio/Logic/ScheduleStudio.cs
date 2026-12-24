@@ -17,7 +17,6 @@ namespace PalaceMod.Builder.Studio.Logic
             Studio.AddOverlay(ScheduleTimelinePanel.Instance);
             Studio.AddViewToggle("nights", "Night timeline", () => ScheduleTimelinePanel.IsOpen, v => { if (v) ScheduleTimelinePanel.Open(); else ScheduleTimelinePanel.Close(); });
             Studio.AddContextItems(ContextItems);
-            Studio.AddCancelHandler(ScheduleTimelinePanel.Cancel);
             Studio.ItemsChanged += ScheduleTimelinePanel.OnItemsChanged;
             Studio.SelectionChanged += ScheduleTimelinePanel.OnSelection;
             DevCommands.Register("builder-schedule", "builder-schedule state | open | close | night <n|off> | set <key> <night> <what> [only] | cell <key> <night> | entry <index> | check   the Studio's night timeline", Run);
