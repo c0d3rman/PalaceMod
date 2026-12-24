@@ -30,10 +30,11 @@ Checked at `4dfbb20` on game 2.17, December 2026.
 
 **Method.** Each map's list is its own mechanics plus the five that every map shares. "Clean share" is possible
 divided by all; the last column counts an awkward one as half. Mechanics weigh the same, so read the numbers as
-±10 points. They describe play, not looks: a rebuilt map would use base-game scenery and look different.
+rough. They describe play, not looks: a rebuilt map would use base-game scenery and look different.
 
 **Reusing a DLC map is a separate matter.** A library level hosted on maps 3, 5, 6, 7 and 8, with the map's own
-nights, plays the original in full, bosses included. That is hosting, not making, so it isn't counted.
+nights, played as the original on every night I ran, including the four boss nights. That is hosting, not making, so it
+isn't counted.
 
 "Seen: game" means I ran the original, a prototype or the borrowed unit in the game. "Seen: code" means I read the scene data
 and our code and didn't run our version.
