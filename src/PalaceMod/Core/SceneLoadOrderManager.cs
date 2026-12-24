@@ -5,17 +5,18 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /*
-    Scene changes unload the old scene before they load the new one.
+    A level reloaded from inside itself unloads the old scene before it loads the new one.
 
     The game's SceneTransitionManager.SceneTransitionAnimation starts UnloadSceneAsync for every open scene (except _UI)
-    and LoadSceneAsync for the next one at the same moment, and waits for all of them together. Players always go
-    level -> level select -> level, so the scene being loaded is never the one being unloaded. A level started from
-    inside a level (Builder play/test/sandbox, `dev.py cmd level`, retry day) unloads and loads the *same* scene at
-    once, and that crashes natively now and then (3 in 145 reloads of a stress test; 0 in 264 with this): a
-    SIGSEGV on the main thread in EarlyUpdate.UpdatePreloading (looptrace), inside UnityPlayer while it walks a
-    std::map whose node was freed (UnityPlayer.dylib +0x4ef724, `ldr x8, [x22, #8]`), followed by mono's handler
-    dying in exit. This runs the same transition with the unloads finished before the load starts; everything else
-    (cloud fade, events, timing) is the game's.
+    and LoadSceneAsync for the next one at the same moment, and waits for all of them together. Reloading the open
+    level (retry day, Builder play/test/sandbox, `dev.py cmd level`) therefore unloads and loads the *same* scene at
+    once, and on Unity 2022.3 that crashed natively now and then (3 in 145 reloads of a stress test; 0 in 264 with
+    this): a SIGSEGV on the main thread in EarlyUpdate.UpdatePreloading (looptrace), inside UnityPlayer while it walks a
+    std::map whose node was freed.
+    On Unity 6000.3 the game's order survived 200 reloads of Nordfels in a row (no crash), but the game still starts both
+    at once and the old rate was low, so this stays.
+    Only that case runs the copy of the coroutine below; every other scene change runs the game's own. After a game
+    update, compare Transition with SceneTransitionAnimation: listeners depend on each event it fires.
 */
 namespace PalaceMod
 {
@@ -36,7 +37,7 @@ namespace PalaceMod
         {
             base.Awake(plugin);
             if (System.Environment.GetEnvironmentVariable("PALACEMOD_DEV") != "1") return;
-            DevCommands.Register("sceneorder", "sceneorder [sequential|vanilla]   scene changes unload before loading (default) or all at once like the game", args =>
+            DevCommands.Register("sceneorder", "sceneorder [sequential|vanilla]   reloading the open level unloads it before loading (default) or both at once like the game", args =>
             {
                 if (args.Length > 0) sequential = args[0] != "vanilla";
                 return sequential ? "sequential" : "vanilla";
@@ -48,7 +49,7 @@ namespace PalaceMod
         {
             private static bool Prefix(SceneTransitionManager __instance, string _scenename, ref IEnumerator __result)
             {
-                if (!sequential) return true;
+                if (!sequential || !SceneManager.GetSceneByName(_scenename).isLoaded) return true;
                 __result = Transition(__instance, _scenename);
                 return false;
             }
@@ -88,7 +89,7 @@ namespace PalaceMod
             while (load != null && !load.isDone) yield return null;
             LoopTraceManager.Note("scene load done");
 
-            if (scene == "_LevelSelect") Resources.UnloadUnusedAssets();
+            yield return Resources.UnloadUnusedAssets();
             t.onSceneChangeMid.Invoke();
             SceneManager.SetActiveScene(SceneManager.GetSceneByName(scene));
             UIFrameManager.instance.CloseAllFrames();
@@ -105,6 +106,8 @@ namespace PalaceMod
             t.loadingText.alpha = 0f;
             t.placeholderCloudsTransition.gameObject.SetActive(false);
             Running(t) = false;
+            // The game also sets CurrentlyLoadingLevelName twice here; TransitionToScene has already set it to this scene.
+            t.onSceneChangeEnd.Invoke();
         }
     }
 }
