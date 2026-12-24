@@ -207,10 +207,9 @@ namespace PalaceMod
         {
             total = knockedOut = 0;
             if (TagManager.instance == null) return;
-            TagManager.instance.FindAllTaggedObjectsWithTags(buffer, buildingTags, null);
+            NightScoreManager.FindScored(TagManager.instance, buffer, buildingTags, null);
             foreach (var b in buffer)
             {
-                if (b == null || b.transform.parent == null) continue;
                 var interactor = b.transform.parent.GetComponentInChildren<BuildingInteractor>(includeInactive: true);
                 if (interactor != null && interactor.KnockedOutTonight) knockedOut++;
             }
