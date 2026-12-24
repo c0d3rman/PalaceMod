@@ -51,15 +51,20 @@ namespace PalaceMod
             var w = LogicWorld.Current;
             if (w == null) { checkedWorld = null; readyFrames = 0; return; }
             if (checkedWorld == w) return;
-            if (!w.Scheduled.Any()) { checkedWorld = w; return; }
+            if (!w.Scheduled.Any() && Walkables.Count == 0) { checkedWorld = w; return; }
             if (LevelOverlay.ScanAfterFrame >= 0 || Walkables.ScanPending || AstarPath.active == null || EnemySpawner.instance == null) { readyFrames = 0; return; }
             if (++readyFrames < 5) return;
             checkedWorld = w;
             // Standing buildings close roads on purpose (a resumed run): only the layout is judged.
             if (PathCheck.BuiltCutters(EnemySpawner.instance.gameObject.scene) > 0) return;
-            var problems = NightRoutes.Problems(NightRoutes.CheckLive());
-            if (problems.Count > 0) Log.Warn($"Schedules leave enemies without a route: {string.Join("; ", problems)}");
-            else Log.Info($"Schedules: every ground line has a route on every night ({NightRoutes.LastTimings})");
+            var checks = NightRoutes.CheckLive();
+            var problems = NightRoutes.Problems(checks);
+            if (problems.Count == 0) { Log.Info($"every ground line has a route on every night ({NightRoutes.LastTimings})"); return; }
+            Log.Warn($"Enemies without a route: {string.Join("; ", problems)}");
+            // Told to the player as any layout that blocks its enemies is; nights without enemies there, and what an `if` may prevent, only in the log.
+            var sure = checks.Where(c => !c.Conditional).SelectMany(c => c.Blocked.Where(r => c.Used.Contains(r.Line)).Select(r => (r.Line, c.Night))).GroupBy(x => x.Line)
+                .Select(g => w.Scheduled.Any() ? $"{g.Key} (night {string.Join(", ", g.Select(x => x.Night))})" : g.Key).ToList();
+            if (sure.Count > 0) Notify.Show($"This layout blocks enemies from {string.Join(", ", sure)}: they can't reach the castle", NotifyKind.Warning, 8f, "builder-paths");
         }
 
         /// <summary>The king and units on a deck that a schedule switches off or moves away from under the ground's level
@@ -89,7 +94,10 @@ namespace PalaceMod
                     foreach (var (t, at) in riders)
                     {
                         if (t == null) continue;
-                        var ground = BodyNav.NearestFree(at, BodyNav.GroundMask());
+                        // The king and the player's units on the castle's side, so nobody is stranded without the bridge.
+                        bool enemy = t.GetComponent<TaggedObject>() is { } tagged && tagged.Tags.Contains(TagManager.ETag.EnemyOwned);
+                        var ground = enemy ? default : BodyNav.NearestAtCastle(at, 40f);
+                        if (ground.node == null) ground = BodyNav.NearestFree(at, BodyNav.GroundMask());
                         if (ground.node == null) { t.position = at; continue; }
                         if (t.GetComponent<PlayerMovement>() is { } king) king.TeleportTo(ground.position);
                         else { t.position = ground.position; t.GetComponent<PathfindMovement>()?.ClearCurrentPath(); }

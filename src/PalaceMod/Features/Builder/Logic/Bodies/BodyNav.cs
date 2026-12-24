@@ -53,6 +53,26 @@ namespace PalaceMod.Builder.Logic.Bodies
             return free.node != null ? free : hit;
         }
 
+        /// <summary>The nearest free node on the castle's side (connected to its ground) within a distance, on any ground graph;
+        /// an empty result when there is none.</summary>
+        public static NNInfo NearestAtCastle(Vector3 p, float within)
+        {
+            var astar = AstarPath.active;
+            if (astar == null || CastleCenter.instance == null) return default;
+            var areas = new HashSet<uint>();
+            var nn = NearestNodeConstraint.Walkable;
+            foreach (var g in astar.data.graphs)
+            {
+                if (g is not RecastGraph || g.name == AirGraph) continue;
+                nn.graphMask = GraphMask.FromGraph(g);
+                if (astar.GetNearest(CastleCenter.instance.transform.position, nn).node is { } n) areas.Add(n.Area);
+            }
+            nn.graphMask = GroundMask();
+            nn.filter = n => areas.Contains(n.Area) && Free(n);
+            nn.maxDistance = within;
+            return astar.GetNearest(p, nn);
+        }
+
         private static readonly int ObstacleMask = 1 << Level.LayoutScene.ObstacleLayer;
         private static int realFrame = -1;
         private static readonly Dictionary<uint, HashSet<uint>> realAreas = [];

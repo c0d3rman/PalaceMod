@@ -303,6 +303,10 @@ namespace PalaceMod.Builder.Logic.Bodies
             Refresh(d);
         }
 
+        /// <summary>A deck where it stands now, not one of the places its mover isn't at.</summary>
+        internal static bool Shown(DeckOpenings.Top t) =>
+            t.Live || decks.Any(d => d.Pose != null && d.Ghosts.TryGetValue(d.Pose, out var g) && g.ghost != null && t.Mesh.transform.IsChildOf(g.ghost.transform));
+
         internal static Deck DeckOf(BuilderBody body) => decks.FirstOrDefault(d => d.Body == body);
 
         /// <summary>Show a deck to the graphs as if it were on or off at a pose (NightRoutes; Refresh puts it back).</summary>
@@ -326,6 +330,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             if (AstarPath.active == null) return;
             bool first = !settled;
             settled = true;
+            GroundGraphs.DecksToCome = false;
             if (!scanPending && pendingAreas.Count == 0) return;
             if (scanPending || first)
             {

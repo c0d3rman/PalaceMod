@@ -73,12 +73,13 @@ namespace PalaceMod.Builder.Logic.Bodies
             started = true;
             home = transform.position;
             baseYaw = transform.eulerAngles.y;
+            body = GetComponent<BuilderBody>();
         }
 
         private void Start()
         {
             SetHome();
-            body = GetComponent<BuilderBody>();
+            body = GetComponent<BuilderBody>();   // (a restored one skips SetHome)
             Points = ResolvePath(PathToken);
             if (body != null && body.Solid) BodyNav.UseMoverRate();
         }

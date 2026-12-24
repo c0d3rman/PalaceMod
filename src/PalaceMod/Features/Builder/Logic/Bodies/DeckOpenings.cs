@@ -422,7 +422,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             if (castle == null) return list;
             foreach (var t in Walkables.NavTops())
             {
-                if (!t.Update() || !t.Mesh.activeInHierarchy) continue;
+                if (!t.Update() || !t.Mesh.activeInHierarchy || !Walkables.Shown(t)) continue;
                 var c = (t.Corners[0] + t.Corners[2]) / 2f;
                 var hit = astar.GetNearest(c, nn);
                 bool onDeck = hit.node != null && Mathf.Abs(hit.position.y - t.Y) < 0.6f && t.Inside(hit.position.x, hit.position.z);

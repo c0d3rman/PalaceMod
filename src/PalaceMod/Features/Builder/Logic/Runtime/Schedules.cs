@@ -133,6 +133,8 @@ namespace PalaceMod.Builder.Logic
 
         private void Change(LogicEntity e, string name, double night, int depth = 0)
         {
+            // On or off, never a mover's own toggle (running or stopped).
+            if (name == "toggle") name = e.Enabled ? "disable" : "enable";
             ScheduleChanging?.Invoke(e);
             DeliverSignal(e, new LogicEvent { Name = "signal", Text = name, Subject = e, Other = e, Value = night, Depth = depth, Seq = ++seq });
             ScheduleChanged?.Invoke(e);
