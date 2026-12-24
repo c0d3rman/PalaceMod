@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using PalaceMod.Builder.Logic.Bodies.Steering;
+using PalaceMod.Builder.Model;
 using UnityEngine;
 
 /*
@@ -94,6 +95,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             string name = id.StartsWith(Prefix) ? id.Substring(Prefix.Length) : id;
             if (byName.TryGetValue(name, out var w) && w != null) return w;
             w = BuilderServices.Catalog?.FindWeapon(name)?.Asset;
+            if (w == null && BuilderServices.Catalog is IDlcContext dlc && dlc.DlcOf(name) != null) return null;   // not owned
             if (w == null) w = Resources.FindObjectsOfTypeAll<Weapon>().FirstOrDefault(x => x.name == name && !Made(x));
             if (w != null) byName[name] = w;
             return w;

@@ -335,14 +335,8 @@ namespace PalaceMod
         [HarmonyPatch]
         private static class AttackGate
         {
-            private static IEnumerable<MethodBase> TargetMethods()
-            {
-                yield return AccessTools.Method(typeof(AutoAttack), nameof(AutoAttack.Update));
-                yield return AccessTools.Method(typeof(AutoAttackTower), nameof(AutoAttackTower.Update));
-                yield return AccessTools.Method(typeof(AutoAttackTwoTargets), nameof(AutoAttackTwoTargets.Update));
-                yield return AccessTools.Method(typeof(AutoAttackLowestInRangeMulti), nameof(AutoAttackLowestInRangeMulti.Update));
-                yield return AccessTools.Method(typeof(ManualAttack), nameof(ManualAttack.Update));
-            }
+            private static IEnumerable<MethodBase> TargetMethods() =>
+                GameOverrides.Of(typeof(AutoAttack), nameof(AutoAttack.Update)).Concat(GameOverrides.Of(typeof(ManualAttack), nameof(ManualAttack.Update)));
 
             private static bool Prefix(Component __instance)
             {

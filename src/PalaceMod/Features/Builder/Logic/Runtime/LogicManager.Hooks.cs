@@ -291,9 +291,11 @@ namespace PalaceMod.Builder.Logic
             }
         }
 
-        [HarmonyPatch(typeof(AimbotProjectile), nameof(AimbotProjectile.Fire))]
+        [HarmonyPatch]
         private static class ProjectileFire_Patch
         {
+            private static IEnumerable<MethodBase> TargetMethods() => GameOverrides.Of(typeof(AimbotProjectile), nameof(AimbotProjectile.Fire));
+
             private static void Postfix(AimbotProjectile __instance)
             {
                 if (World == null || currentAttacker == null) return;
@@ -302,9 +304,11 @@ namespace PalaceMod.Builder.Logic
             }
         }
 
-        [HarmonyPatch(typeof(AimbotProjectile), "Update")]
+        [HarmonyPatch]
         private static class ProjectileUpdate_Patch
         {
+            private static IEnumerable<MethodBase> TargetMethods() => GameOverrides.Of(typeof(AimbotProjectile), "Update");
+
             private static void Prefix(AimbotProjectile __instance, out Component __state)
             {
                 __state = currentAttacker;
@@ -407,21 +411,33 @@ namespace PalaceMod.Builder.Logic
             private static void Postfix(Component __state) => currentAttacker = __state;
         }
 
-        [HarmonyPatch(typeof(ManualAttack), nameof(ManualAttack.Attack))]
+        [HarmonyPatch]
         private static class ManualAttack_Patch
         {
+            // Most of the king's weapons override Attack without calling the base; one that does raises `attack` once.
+            private static int depth;
+
+            private static IEnumerable<MethodBase> TargetMethods() => GameOverrides.Of(typeof(ManualAttack), nameof(ManualAttack.Attack));
+
             private static readonly AccessTools.FieldRef<ManualAttack, TaggedObject> target = AccessTools.FieldRefAccess<ManualAttack, TaggedObject>("target");
 
             private static void Prefix(ManualAttack __instance, out Component __state)
             {
                 __state = currentAttacker;
+                depth++;
                 if (World != null) currentAttacker = __instance;
+            }
+
+            private static Exception Finalizer(Exception __exception)
+            {
+                depth--;
+                return __exception;
             }
 
             private static void Postfix(ManualAttack __instance, Component __state)
             {
                 currentAttacker = __state;
-                if (!Listening("attack")) return;
+                if (depth > 1 || !Listening("attack")) return;
                 var e = Of(__instance, "attack");
                 if (e == null) return;
                 var t = target(__instance);
