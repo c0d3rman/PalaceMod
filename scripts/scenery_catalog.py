@@ -21,7 +21,7 @@ from pathlib import Path
 
 import UnityPy
 
-UNITY_VERSION = "2022.3.62f2"
+UNITY_VERSION = "6000.3.18f1"
 MAIN = ["Neuland(Tutorial)", "Nordfels", "Durststein", "Frostsee", "Uferwind", "Sturmklamm", "Wildbach", "Moorweg", "Freifort",
         "Totend"]
 NON_PROP_LAYERS = {4, 5, 6, 10, 11, 12, 13, 18, 21, 24, 29, 31}

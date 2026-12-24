@@ -15,7 +15,7 @@ from pathlib import Path
 import UnityPy
 from UnityPy.helpers.TypeTreeGenerator import TypeTreeGenerator
 
-UNITY_VERSION = "2022.3.62f2"
+UNITY_VERSION = "6000.3.18f1"
 ELITE_HP, ELITE_DAMAGE = 4.0, 3.0
 
 # TagManager.ETag
