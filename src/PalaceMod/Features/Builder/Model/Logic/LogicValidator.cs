@@ -994,7 +994,7 @@ namespace PalaceMod.Builder.Model.Logic
                         Error(pp + ".var", $"no level variable \"{name}\" (declare it in logic.vars)");
                     Num(x.Amount, pp + ".amount", scope, 0, 100000);
                     if (x.Level != null && !slot) Error(pp + ".level", "level is for a build slot's pay (attach pay); an interact pays every time");
-                    else if (x.Level is < 1 or > 40) Error(pp + ".level", "1 (the build) to 40");
+                    else if (x.Level is < 1 or > 10) Error(pp + ".level", "1 (the build) to 10");
                 }
             }
 

@@ -412,6 +412,7 @@ namespace PalaceMod
         /// <summary>The other end of a Craaghelm tunnel, which is built along with this one, or null.</summary>
         private static BuildSlot TunnelEnd(BuildSlot slot)
         {
+            if (Builder.Level.Templates.TemplateSlot.Of(slot) is { } template) return template.Partner != null ? template.Partner.Slot : null;
             var tunnel = slot.GetComponentsInChildren<Tunnel>(true).FirstOrDefault(t => tunnelSlot.GetValue(t) as BuildSlot == slot || t.gameObject == slot.gameObject);
             return tunnel != null && tunnelPair.GetValue(tunnel) is Tunnel pair && pair != null
                 ? tunnelSlot.GetValue(pair) as BuildSlot ?? pair.GetComponent<BuildSlot>() : null;
@@ -601,6 +602,7 @@ namespace PalaceMod
             if (action.Slots[0].Hp != null && action.LevelBefore > 0 && action.Slots[0].HpValue <= 0f)
                 MarkUnrevertible(action, "it was knocked out");
             CheckNewObjects(action, action.NewObjects);
+            if (Builder.Level.Templates.TemplateSlot.UndoBlocker(root) is { } blocker) MarkUnrevertible(action, blocker);
 
             action.SettleFrame = Time.frameCount + SettleFrames;
             stack.Add(action);
