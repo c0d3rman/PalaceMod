@@ -175,6 +175,9 @@ namespace PalaceMod
             exclusive[context] = whileActive;
         }
 
+        /// <summary>Whether a context silences every key outside it while it's up (see ClaimExclusive).</summary>
+        internal static bool IsExclusive(string context) => context != null && exclusive.ContainsKey(context);
+
         private static int exclusiveFrame = -1;
         private static string exclusiveNow;
 
