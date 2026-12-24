@@ -1134,7 +1134,7 @@ linked parts or group either (an immune body stays immune), while a hit on a par
   fast.", "pay": {"cores": 1}, "cost": 0, "for": "night", "status": "volley"}]`: the king buys the status there by day.
   Offered only while nothing more can be built on that slot (its last level, or `upgradeCap` holds it back), and not
   while the building still has the status. `for`: `"night"` (until dawn, the default) or seconds. Up to 4; with
-  several the king picks one. Buying fires `interact` on the building with `event.choice` = the boost's id.
+  several the king picks one, each shown with its `icon` (as for resources; default: the paying resource's). Buying fires `interact` on the building with `event.choice` = the boost's id.
 - Undo gives prices back. `economy` and the in-game planner count gold only and say so.
 - `game cmd resources` lists amounts, drops on the ground and income; `game cmd "resources give cores 5"` for tests;
   `game cmd "hold <building name>"` buys as the king does (free `build` doesn't charge resources).

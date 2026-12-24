@@ -55,6 +55,8 @@ namespace PalaceMod.Builder.Model.Logic
         /// <summary>"night" (default: until the next dawn) or seconds.</summary>
         [JsonProperty("for")] public JToken For { get; set; }
         [JsonProperty("status")] public string Status { get; set; }
+        /// <summary>Its picture when the king picks between several: like a resource's icon. None: that of the resource it costs.</summary>
+        [JsonProperty("icon")] public string Icon { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 
@@ -142,6 +144,12 @@ namespace PalaceMod.Builder.Model.Logic
                     if (d.Chance is double c && !(c > 0 && c <= 1)) error(dp + ".chance", "must be above 0 and at most 1");
                 }
             }
+            void Icon(string icon, string ip)
+            {
+                if (icon == null) return;
+                if (icon.StartsWith("asset:")) checkImage(icon, ip);
+                else if (ResourceIcons.Find(icon) == null) error(ip, $"no icon \"{icon}\" (built in: {string.Join(", ", ResourceIcons.Names)}; or \"asset:<key>\")");
+            }
             for (int i = 0; i < (pack.Units?.Count ?? 0); i++) Drops(pack.Units[i]?.Drops, $"units[{i}].drops");
             for (int i = 0; i < (pack.WaveSets?.Count ?? 0); i++)
                 for (int n = 0; n < (pack.WaveSets[i]?.Nights?.Count ?? 0); n++)
@@ -163,11 +171,7 @@ namespace PalaceMod.Builder.Model.Logic
                     else if (res.Id == "gold") error(rp + ".id", "gold is the game's own; pick another id");
                     else if (!ids.Add(res.Id)) error(rp + ".id", $"\"{res.Id}\" is used twice");
                     else if (l.Logic.Vars?.ContainsKey(res.Id) == true) error(rp + ".id", $"\"{res.Id}\" is also in logic.vars; a resource is its own variable (its start value is `start`)");
-                    if (res.Icon != null)
-                    {
-                        if (res.Icon.StartsWith("asset:")) checkImage(res.Icon, rp + ".icon");
-                        else if (ResourceIcons.Find(res.Icon) == null) error(rp + ".icon", $"no icon \"{res.Icon}\" (built in: {string.Join(", ", ResourceIcons.Names)}; or \"asset:<key>\")");
-                    }
+                    Icon(res.Icon, rp + ".icon");
                     if (res.Color != null && !ParamForms.TryParseColor(res.Color, out _, out _, out _, out _)) error(rp + ".color", $"\"{res.Color}\" isn't a colour (use {ParamForms.ColorHelp})");
                     if (res.Cap is < 1 or > 1000000) error(rp + ".cap", "must be between 1 and 1000000");
                     if (res.Start is < 0 or > 1000000) error(rp + ".start", "must be between 0 and 1000000");
@@ -211,6 +215,7 @@ namespace PalaceMod.Builder.Model.Logic
                         else if (pack.Statuses?.Any(s => s?.Id == x.Status) != true) error(xp + ".status", $"no status \"{x.Status}\" in this pack");
                         if (x.Cost is < 0 or > 10000) error(xp + ".cost", "must be between 0 and 10000");
                         Map(x.Pay, xp + ".pay", 1, "gold goes in `cost`");
+                        Icon(x.Icon, xp + ".icon");
                         if (ResourceMath.Seconds(x) is double sec) { if (sec < 1 || sec > 3600) error(xp + ".for", "must be \"night\" or 1 to 3600 seconds"); }
                         else if (x.For != null && !(x.For.Type == JTokenType.String && (string)x.For == ResourceMath.Night)) error(xp + ".for", "must be \"night\" or 1 to 3600 seconds");
                     }

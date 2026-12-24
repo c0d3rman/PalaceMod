@@ -46,7 +46,7 @@ Common rules:
   `upgrades[i].pay: { "cores": 2 }`. Income is the change that level makes, as the game's `goldIncomeChange` is, so the
   levels add up. It arrives at dawn with the gold; a building knocked out that night pays none.
 - Boosts: `boosts` on an attached slot: `[{ "id", "label", "description", "cost", "pay", "for": "night" | seconds,
-  "status" }]` (`cost`: gold). On offer by day while nothing more can be built on the slot, as with the game's own, and
+  "status", "icon" }]` (`cost`: gold; `icon`: its picture when there are several). On offer by day while nothing more can be built on the slot, as with the game's own, and
   while the building doesn't have the status.
 - Code for other features: `Logic/Bodies/World/SlotResources` (`Apply`, `SetBranchIncome`, `IncomeOf`, `NextIncome`,
   `NextPay`).

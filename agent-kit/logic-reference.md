@@ -854,7 +854,7 @@ What each JSON block accepts (a field not listed draws an "unknown field" warnin
 - **presetParam**: `type`, `default`, `min`, `max`, `options`, `description`
 - **logic**: `seed`, `vars`, `resources`, `rules`, `places`, `attach`, `hud`, `kingActions`, `caps`, `game` (blocks: `places[]` → place, `attach{}` → attach, `hud[]` → hud, `kingActions[]` → kingAction, `caps` → caps, `game` → game, `resources[]` → resource)
 - **resource**: `id`, `name`, `plural`, `icon`, `color`, `start`, `cap`
-- **boost**: `id`, `label`, `description`, `cost`, `pay`, `for`, `status`
+- **boost**: `id`, `label`, `description`, `cost`, `pay`, `for`, `status`, `icon`
 - **attach**: `name`, `labels`, `vars`, `statuses`, `targeting`, `rules`, `light`, `interact`, `pay`, `boosts` (blocks: `light` → light, `interact` → interact, `pay[]` → pay, `boosts[]` → boost)
 - **hud**: `id`, `text`, `icon`, `visible`
 - **kingAction**: `id`, `name`, `icon`, `when`, `cooldown`, `uses` (blocks: `uses` → uses)

@@ -95,6 +95,17 @@ namespace PalaceMod.Builder.Studio.Logic
 
             LogicFields.Section(page, "Icon", LogicFields.WhenColor);
             string now = R()?.Icon ?? ResourceIcons.Default;
+            IconTiles(page, now, icon => Put(id, "icon", "Set icon", icon));
+            LogicFields.Buttons(page, ("Remove resource", () =>
+            {
+                RuleEditor.Close();
+                LogicOwner.Level().Edit("Remove resource", n => (n["resources"] as JArray)?.OfType<JObject>().FirstOrDefault(x => (string)x["id"] == id)?.Remove());
+            }, "Prices, income and drops that use it are kept and shown as problems until you change them."));
+        });
+
+        /// <summary>The icons to pick from: the game's, then the library's own pictures.</summary>
+        private static void IconTiles(ModPage page, string now, Action<string> pick)
+        {
             // The DLC's two only where they're its own pictures (or already chosen): their stand-ins are in the list.
             var icons = ResourceIcons.All.Where(i => i.StandIn == null || i.Name == now || LevelResources.BuiltIn(i.Name) != LevelResources.BuiltIn(i.StandIn)).Select(i => (Id: i.Name, Icon: LevelResources.BuiltIn(i.Name), Label: (string)null))
                 .Concat((LogicOwner.DraftPack?.Assets ?? []).Where(a => a.Value?.Path?.EndsWith(".png", StringComparison.OrdinalIgnoreCase) == true).Select(a => (Id: "asset:" + a.Key, Icon: (Sprite)null, Label: a.Key))).ToList();
@@ -107,18 +118,13 @@ namespace PalaceMod.Builder.Studio.Logic
                 var tile = ModTile.Create(area, "Icon " + icon, new Vector2(size, size), sprite, label ?? (sprite == null ? icon : null), 15f);
                 tile.Place(new Vector2(i % perRow * (size + gap), -(i / perRow) * (size + gap)));
                 tile.SetOn(icon == now);
-                tile.Applied += () => Put(id, "icon", "Set icon", icon);
+                tile.Applied += () => pick(icon);
                 string tip = icon is ResourceIcons.EnergyCore or ResourceIcons.Mithril
                     ? "The Craaghelm DLC's own icon; players without the DLC see a similar one from the base game." : null;
                 ModTooltip.Attach(tile, LogicCatalog.Humanize(label ?? icon), () => tip ?? (label != null ? "A picture of yours." : ""));
             }
             page.Text(Dim("Your own: put a .png in the library's assets and it shows here."));
-            LogicFields.Buttons(page, ("Remove resource", () =>
-            {
-                RuleEditor.Close();
-                LogicOwner.Level().Edit("Remove resource", n => (n["resources"] as JArray)?.OfType<JObject>().FirstOrDefault(x => (string)x["id"] == id)?.Remove());
-            }, "Prices, income and drops that use it are kept and shown as problems until you change them."));
-        });
+        }
 
         // ---- Drops -------------------------------------------------------------------------------------------------
 
@@ -224,6 +230,10 @@ namespace PalaceMod.Builder.Studio.Logic
                         if (b.Pay.Count == 0) b.Pay = null;
                     }), 0, 999);
                 }
+                if (list.Count > 1)
+                    StudioDock.DetailRow(page, "   Picture", B()?.Icon is string pic ? Esc(LogicCatalog.Humanize(pic.Replace("asset:", ""))) : Dim("the resource's"), false, B() is { } shown ? LevelResources.Sprite(shown) : null,
+                        () => LogicStudio.OpenSide("Boost: which picture?", p => IconTiles(p, B()?.Icon, icon => Change("Set boost picture", b => b.Icon = b.Icon == icon ? null : icon))),
+                        () => "Shown when the king picks between several boosts. Pick the lit one again to go back to the resource's.");
                 LogicFields.Action(page, Dim("   Remove boost"), () => Edit("Remove boost", l => { if (idx < l.Count) l.RemoveAt(idx); }), null, "×");
             }
             if (list.Count < 4)

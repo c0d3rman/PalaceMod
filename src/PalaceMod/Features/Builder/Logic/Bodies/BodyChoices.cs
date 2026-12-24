@@ -34,7 +34,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                 string id = (string)c["id"] ?? $"choice{list.Count + 1}";
                 int price = owner.Price(c["cost"]);
                 var pays = owner.Pays(c["pay"]);
-                var choice = new Choice(id, (string)c["description"] ?? "", Icon(c));
+                var choice = new Choice(id, (string)c["description"] ?? "") { icon = Icon(c) };   // the game's constructor drops its icon argument
                 string key = UnitFactory.LocaPrefix + "choice/" + (++serial);
                 ours[choice] = key;
                 string label = BuilderInteractor.EvalText((string)c["label"] ?? id, owner.Entity);
@@ -57,17 +57,17 @@ namespace PalaceMod.Builder.Logic.Bodies
             return true;
         }
 
-        /// <summary>The same popup for a plain list (a building's boosts): up to 4 of (id, label, description).
+        /// <summary>The same popup for a plain list (a building's boosts): up to 4.
         /// <paramref name="picked"/> gets the picked id; not called on Esc.</summary>
-        public static bool Pick(BuildSlot origin, List<(string id, string label, string description)> items, System.Action<string> picked)
+        public static bool Pick(BuildSlot origin, List<(string id, string label, string description, Sprite icon)> items, System.Action<string> picked)
         {
             var manager = ChoiceManager.instance;
             if (manager == null || origin == null || manager.ChoiceCoroutineRunning || items.Count == 0) return false;
             ours.Clear();
             var list = new List<Choice>();
-            foreach (var (id, label, description) in items.Take(4))
+            foreach (var (id, label, description, icon) in items.Take(4))
             {
-                var choice = new Choice(id, description, null);
+                var choice = new Choice(id, description) { icon = icon };   // the game's constructor drops its icon argument
                 string key = UnitFactory.LocaPrefix + "choice/" + (++serial);
                 ours[choice] = key;
                 UnitFactory.Texts[key] = label;

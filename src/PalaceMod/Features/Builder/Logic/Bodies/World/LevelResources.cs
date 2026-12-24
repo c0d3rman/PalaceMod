@@ -52,9 +52,13 @@ namespace PalaceMod.Builder.Logic.Bodies
         }
 
         /// <summary>The resource's icon, or null when its image is missing.</summary>
-        public static Sprite Sprite(ResourceDef r)
+        public static Sprite Sprite(ResourceDef r) => Sprite(r.Icon ?? ResourceIcons.Default);
+
+        /// <summary>A boost's picture: its own, else that of the first resource it costs, else a star.</summary>
+        public static Sprite Sprite(BoostDef b) => Sprite(b.Icon ?? (b.Pay?.Keys.Select(Find).FirstOrDefault(r => r != null) is { } paid ? paid.Icon ?? ResourceIcons.Default : "star"));
+
+        private static Sprite Sprite(string icon)
         {
-            string icon = r.Icon ?? ResourceIcons.Default;
             if (icon.StartsWith("asset:")) return WorldCommon.PackEntry is { } entry ? BuilderServices.Assets.GetSprite(entry, icon) : null;
             return BuiltIn(icon);
         }
