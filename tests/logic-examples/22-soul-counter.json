@@ -89,11 +89,11 @@
       "count": 10,
       "at": "vec(20, 10)",
       "spread": 2
-     }
-    ]
-   },
-   {
-    "do": [
+     },
+     {
+      "do": "wait",
+      "seconds": 0.05
+     },
      {
       "do": "kill",
       "target": "all('enemy and in:@ritual')"

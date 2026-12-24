@@ -86,7 +86,7 @@
           {
            "do": "setVar",
            "name": "$sunkUnder",
-           "value": "count('foe')"
+           "value": "count('enemy')"
           }
          ]
         },
@@ -340,6 +340,11 @@
       "do": "setVar",
       "name": "$trap",
       "value": true
+     },
+     {
+      "do": "setVar",
+      "name": "$sunkUnder",
+      "value": 0
      }
     ]
    },
