@@ -37,7 +37,7 @@ namespace PalaceMod
             BodyActions.Register();
             LogicSaveState.Register("bodies", BodySave.Capture, BodySave.Restore);
             LogicSaveState.Register("lifetimes", SpawnLives.Capture, SpawnLives.Restore);
-            DevCommands.Register("logic-l2", "logic-l2 status | nav ... | act <action> [json] [self=<role>] [other=<role>] | build <template> <x> <z> [rotY] | look [filter] | bodies [filter] | signal <entity> <input> [value] | interact <entity> [frames] | choices | pick <n>   bodies (L2): spikes, actions with literal params, entities", args =>
+            DevCommands.Register("logic-l2", "logic-l2 status | nav ... | act <action> [json] [self=<role>] [other=<role>] | build <template> <x> <z> [rotY] | look [filter] | bodies [filter] | signal <entity> <input> [value] | interact <entity> [frames] | docks | choices | pick <n>   bodies (L2): spikes, actions with literal params, entities", args =>
             {
                 string sub = args.FirstOrDefault() ?? "";
                 return sub switch
@@ -48,6 +48,7 @@ namespace PalaceMod
                     "build" => BodyDev.Build(args.Skip(1).ToArray()),
                     "signal" => BodyDev.Signal(args.Skip(1).ToArray()),
                     "events" => BodyDev.Events(),
+                    "docks" => BodyDev.Docks(),
                     "vp" => BodyDev.Vanilla(args.Skip(1).ToArray()),
                     "interact" => BodyDev.Interact(args.Skip(1).ToArray()),
                     "focus" => BodyDev.Focus(),

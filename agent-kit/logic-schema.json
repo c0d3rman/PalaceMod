@@ -350,6 +350,47 @@
       "since": "1.0.0"
     },
     {
+      "name": "depart",
+      "group": "Movement",
+      "description": "(movers with docks) It leaves a dock. event.name is the dock it leaves.",
+      "params": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Only this dock."
+        }
+      ],
+      "pos": true,
+      "fields": {
+        "name": "text"
+      },
+      "owners": [
+        "any"
+      ],
+      "since": "1.0.0"
+    },
+    {
+      "name": "dock",
+      "group": "Movement",
+      "description": "(movers with docks) It has arrived at a dock: units path over it again. event.name is the dock.",
+      "params": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Only this dock."
+        }
+      ],
+      "pos": true,
+      "fields": {
+        "name": "text"
+      },
+      "owners": [
+        "any"
+      ],
+      "example": "{ \"when\": { \"on\": \"dock\", \"name\": \"north\" }, \"do\": [...] }",
+      "since": "1.0.0"
+    },
+    {
       "name": "bump",
       "group": "Movement",
       "description": "A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped.",
@@ -3593,6 +3634,12 @@
     },
     {
       "on": "entity",
+      "name": "dock",
+      "returns": "text",
+      "description": "A docked mover's dock: its name while it is there, none while it glides (or for anything without docks)."
+    },
+    {
+      "on": "entity",
       "name": "moveSpeed",
       "returns": "number",
       "description": "Movement speed, m/s. (with modifiers)"
@@ -4463,13 +4510,26 @@
         "running",
         "pose",
         "poses",
-        "turnSpeed"
+        "turnSpeed",
+        "docks",
+        "at",
+        "riders",
+        "barriers"
       ],
       "children": {
         "swing": "swing",
         "pose{}": "pose",
-        "poses{}": "pose"
+        "poses{}": "pose",
+        "docks{}": "dock"
       }
+    },
+    "dock": {
+      "fields": [
+        "offset",
+        "pos",
+        "rotY"
+      ],
+      "children": {}
     },
     "swing": {
       "fields": [

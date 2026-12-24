@@ -246,6 +246,11 @@ namespace PalaceMod.Builder.Model.Logic
             Ev("impact", "Projectiles", "(projectiles) It hit something or the ground. `other` is what it hit (none for ground).", other: "hit entity", pos: true, owners: ["projectile"]);
             Ev("expire", "Time", "Its lifetime (or projectile range) ran out; it's destroyed after its rules run.");
             Ev("arrive", "Movement", "(movers, path followers, moveTo) It reached a point.", value: LType.Number, valueMeaning: "the point index");
+            Ev("depart", "Movement", "(movers with docks) It leaves a dock. event.name is the dock it leaves.", pos: true,
+                ps: [P("name", "text", "Only this dock.")], fields: new() { ["name"] = LType.Text });
+            Ev("dock", "Movement", "(movers with docks) It has arrived at a dock: units path over it again. event.name is the dock.", pos: true,
+                ps: [P("name", "text", "Only this dock.")], fields: new() { ["name"] = LType.Text },
+                example: "{ \"when\": { \"on\": \"dock\", \"name\": \"north\" }, \"do\": [...] }");
             Ev("bump", "Movement", "A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped.",
                 other: "obstacle", value: LType.Number, valueMeaning: "the push distance left (metres)", pos: true, owners: ["unit"], aliases: A("obstacle", "other"),
                 example: "{ \"when\": \"bump\", \"if\": \"event.value > 1\", \"do\": [{ \"do\": \"applyStatus\", \"status\": \"flipped\" }] }");
@@ -630,6 +635,7 @@ namespace PalaceMod.Builder.Model.Logic
             Prop(LType.Entity, "light", LType.Number, "How lit it is, 0..1: daylight plus the lights that reach it (lightAt(its position)).");
             Prop(LType.Entity, "lit", LType.Bool, "Whether it stands in the light (light >= 0.5): day, or near a light at night or in an eclipse.");
             Prop(LType.Entity, "weapon", LType.Text, "Its current weapon's id (\"vanilla:<weapon>\"; the king's is his equipped weapon's auto attack), \"none\" when disarmed by setWeapon, or none.");
+            Prop(LType.Entity, "dock", LType.Text, "A docked mover's dock: its name while it is there, none while it glides (or for anything without docks).");
             foreach (var s in Stats.Values)
                 if (Property(LType.Entity, s.Name) == null) Prop(LType.Entity, s.Name, LType.Number, s.Description + " (with modifiers)");
             Prop(LType.Position, "x", LType.Number, "x."); Prop(LType.Position, "y", LType.Number, "y."); Prop(LType.Position, "z", LType.Number, "z.");
@@ -849,7 +855,8 @@ namespace PalaceMod.Builder.Model.Logic
             C("visual", typeof(VisualsDef));
             C("body", typeof(BodyDef));
             C("projectile", typeof(ProjectileDef));
-            C("mover", typeof(MoverDef), ("swing", "swing"), ("pose{}", "pose"), ("poses{}", "pose"));
+            C("mover", typeof(MoverDef), ("swing", "swing"), ("pose{}", "pose"), ("poses{}", "pose"), ("docks{}", "dock"));
+            C("dock", typeof(DockDef));
             C("swing", typeof(SwingDef));
             C("pose", typeof(PoseDef));
             C("area", typeof(AreaDef), ("shape", "shape"));

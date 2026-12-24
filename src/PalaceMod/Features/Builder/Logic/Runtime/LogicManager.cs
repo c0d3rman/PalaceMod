@@ -30,6 +30,9 @@ namespace PalaceMod.Builder.Logic
         private int sceneLoadedFrame = -1;
         private bool startFailed;
         private string pendingRestore;
+
+        /// <summary>A savestate is being put back into a custom level and its world hasn't restarted yet.</summary>
+        internal static bool Restoring => Feature<LogicManager>.Instance is { startFailed: false } m && BuilderServices.Sessions?.Current != null && (m.pendingRestore != null || SaveStates.IsRestoring);
         private BuilderSessionInfo snapshotSession;
         private readonly Dictionary<int, string> dawnSnapshots = [];
         private readonly HashSet<string> loggedTrace = [];

@@ -466,6 +466,8 @@ namespace PalaceMod.Builder.Logic
         /// <summary>Empty build slots (level 0) as entities, for selectors whose filter opts in (`unbuilt`,
         /// `include:unbuilt`); L1 installs it (GameSlots). Called with (center, radius, into).</summary>
         public static Action<Vec, float, List<LogicEntity>> UnbuiltSlots;
+        /// <summary>`.dock`: the dock a docked mover is at, or null (L2).</summary>
+        public static Func<LogicEntity, string> DockOf;
         /// <summary>Entity properties the game answers beyond the core's own (a slot's `.cost`); null when it doesn't
         /// know the name.</summary>
         public static Func<LogicEntity, string, Value?> GameProperty;

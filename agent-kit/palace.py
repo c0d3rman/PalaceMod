@@ -2039,7 +2039,7 @@ class Ops:
         """{"op":"wire","from":"place:lever"|"slot:Tower 3"|...,"event":"interact","to":"bridge","input":"up","value":0,
         "delay":0,"do":[...]}: a rule on the source that signals the target when the event fires. "to" is a place id or
         name (or an attach name). For an input that isn't built in (enable, disable, toggle, destroy, start, stop,
-        reverse, goto, show, hide, lock, unlock, or a mover pose's name), "do" adds the target's listener rule."""
+        reverse, goto, show, hide, lock, unlock, or the name of a mover's pose or dock), "do" adds the target's listener rule."""
         src_rules, src = self.rule_owner({**op, "on": op["from"]})
         to = op["to"].lstrip("@")
         logic = self.logic(op)
@@ -2058,7 +2058,8 @@ class Ops:
             sig["delay"] = op["delay"]
         when = op.get("event", "interact")
         src_rules.append({"when": when, "do": [sig], "note": f"wire: {when} -> {to}.{op['input']}"})
-        poses = set(((target or {}).get("mover") or {}).get("pose") or {})
+        mover = (target or {}).get("mover") or {}
+        poses = set(mover.get("pose") or {}) | set(mover.get("docks") or self.template_docks((target or {}).get("entity")) or {})
         if op["input"] in self.BUILT_IN_INPUTS or op["input"] in poses:
             return f"wire {src} {when} -> {to}.{op['input']} (built-in input)"
         if op.get("do") is None:
@@ -2066,6 +2067,45 @@ class Ops:
         listener = {"when": {"on": "signal", "name": op["input"]}, "do": op["do"], "note": f"wire: on {op['input']}"}
         (ensure(target, "rules", []) if target is not None else ensure(attach[1], "rules", [])).append(listener)
         return f"wire {src} {when} -> {to}.{op['input']} (+ listener)"
+
+    def template_docks(self, entity):
+        """The docks of an entity template's mover ({} when it has none)."""
+        t = next((x for x in self.data.get("entities") or [] if x.get("id") == entity), None)
+        return ((t or {}).get("mover") or {}).get("docks") or {}
+
+    def op_docks(self, op):
+        """{"op":"docks","place":"ferry","docks":{"north":{"at":[10,40],"rotY":0},"south":{"at":[10,12]},
+        "sunk":{"offset":[0,-9,0]}},"start":"north","speed":4,"riders":"carry"|"ashore","barriers":true}: gives a placed
+        walkable deck docks to glide between. A dock's "at" [x, z] takes the deck's own height above the ground or water
+        there, as `place` does; "pos" [x, y, z] and "offset" are written as given; null removes a dock. Docks already
+        there stay. Send the deck with a signal of the dock's name (`wire` with "input": "<dock>")."""
+        lv = self.level(op)
+        place = next((x for x in self.logic(op).get("places") or [] if x.get("id") == op["place"]), None)
+        if place is None:
+            raise Fail(f"no place {op['place']!r} (add the deck first with the place op)")
+        mover = ensure(place, "mover", {})
+        docks = ensure(mover, "docks", {})
+        for name, d in (op.get("docks") or {}).items():
+            if d is None:
+                docks.pop(name, None)
+                continue
+            d = dict(d)
+            if d.get("at") is not None:
+                x, z = self.numbers(d.pop("at"), 2, f"docks.{name}.at")
+                p = self.pos(lv, {"at": [x, z]}, strict=False)
+                wy = self.water_y(lv, x, z)
+                d["pos"] = [p[0], round(max(p[1], wy), 2) if wy is not None else p[1], p[2]]
+            docks[name] = d
+        if op.get("start") is not None:
+            mover["at"] = op["start"]
+        for k in ("speed", "turnSpeed", "riders", "barriers"):
+            if op.get(k) is not None:
+                mover[k] = op[k]
+        if isinstance(place.get("body"), dict) and not place["body"].get("solid"):
+            place["body"].setdefault("walkable", True)
+        if not docks:
+            raise Fail("give at least one dock")
+        return f"{op['place']}: docks {', '.join(docks)}; starts at {mover.get('at') or 'the one it is placed in, else ' + next(iter(docks))}"
 
     def op_var(self, op):
         """{"op":"var","name":"souls","value":0}: a level variable and its start value (a number, bool, "'text'",

@@ -902,6 +902,8 @@ namespace PalaceMod.Builder.Model.Logic
                         if (pose.Value?.Pos != null && pose.Value.Pos.Length != 3) Error(pp + ".pos", "must be [x, y, z]");
                         if (pose.Value?.Offset != null && pose.Value?.Pos != null) Warn(pp, "give offset or pos, not both");
                     }
+                    Enum(mv.Riders, p + ".mover.riders", "carry", "ashore");
+                    DockCheck.Run(mv, e.Body?.Walkable == true, p + ".mover", Error, Warn);
                 }
                 if (e.Area is { } ar)
                 {
