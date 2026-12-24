@@ -411,11 +411,14 @@ namespace PalaceMod
             return names;
         }
 
-        // Menu actions the game only reads on particular screens (the Settings and wardrobe tabs).
-        private static readonly HashSet<string> ScreenSpecificMenuActions = ["NextTab", "PrevTab"];
+        // Actions the game only reads on particular menu screens: the Settings and wardrobe tabs, and turning the king in
+        // the wardrobe tent (also the title menu's DLC pages). The rotate pair isn't in Rewired's UI category.
+        private static readonly HashSet<string> ScreenSpecificMenuActions = ["NextTab", "PrevTab", "Wardrobe Rotate Left", "Wardrobe Rotate Right"];
 
         /// <summary>Whether two actions sharing a binding can both act at the same moment. A mod key with a context acts
-        /// only there: on a menu screen (AllowInMenus) that excludes gameplay keys and other screens' menu keys.</summary>
+        /// only there: on a menu screen (AllowInMenus) that excludes gameplay keys and other screens' menu keys. While an
+        /// exclusive context is up every other mod key is inert, so its keys only clash with each other. A context over
+        /// live play (one that spares the game) clashes with gameplay keys too, whatever its flags.</summary>
         private static bool Clashes(int a, int b, int uiCategory)
         {
             bool aMine = byAction.TryGetValue(a, out var ka), bMine = byAction.TryGetValue(b, out var kb);
@@ -424,16 +427,18 @@ namespace PalaceMod
             {
                 if (ka.Context != null && kb.Context != null) return ka.Context == kb.Context;
                 var scoped = ka.Context != null ? ka : kb.Context != null ? kb : null;
+                if (scoped != null && Keybinds.IsExclusive(scoped.Context)) return false;
                 var other = scoped == ka ? kb : ka;
                 return scoped == null || !InMenus(scoped) || InMenus(other);
             }
             var mod = aMine ? ka : kb;
             var native = ReInput.mapping.GetAction(aMine ? b : a);
             if (native == null) return false;
-            bool menuAction = native.categoryId == uiCategory;
+            bool screenSpecific = ScreenSpecificMenuActions.Contains(native.name);
+            bool menuAction = screenSpecific || native.categoryId == uiCategory;
             if (mod.Context == null) return !menuAction || InMenus(mod);
             if (!InMenus(mod)) return !menuAction;
-            return menuAction && !ScreenSpecificMenuActions.Contains(native.name);
+            return menuAction ? !screenSpecific : Keybinds.SparesGame(mod.Context);
         }
 
         private static bool InMenus(Keybind keybind) => (keybind.Flags & KeybindFlags.AllowInMenus) != 0;
