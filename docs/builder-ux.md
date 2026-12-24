@@ -1019,7 +1019,9 @@ graveyard pieces), and 479 of the Craaghelm DLC's for players who have it.
   (`OnColorChange`). Inspector: "Colours" on any scenery selection toggles between "Level's" and the map it comes
   from (the library entry's "@Map" or home map; the host for its own scenery). The level's `colors` (Level tab,
   "Colours") gives the whole level another map's scheme through the game's own `EasySwitchEntireColorSchemeTo` (set
-  before `ColorAndLightManager.Start` in play), keeping the host's weather particles.
+  before `ColorAndLightManager.Start` in play), keeping the host's weather particles. A DLC map's scheme also brings the
+  map's own landscape materials by role (`Library/MapLook.cs`; docs/builder-primitives.md, section 7);
+  `dev.py cmd "builder-library look [file]"` dumps the loaded map's lights, post-processing and materials.
 - **Refs:** placed library items are ordinary `props` entries with `base: "mesh:<name>"`, optionally
   `"mesh:<name>@<Map>"` for one map's mesh; a DLC's
   always have their map. `SceneryLibrary.Resolve(scene, base)` looks in the host's own scenery first (so existing levels look the
