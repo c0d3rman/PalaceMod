@@ -231,7 +231,7 @@ namespace PalaceMod.Builder.Studio
 
         /// <summary>The slot of a kind nearest a spot, to base a copy on (it unlocks along with its neighbours).</summary>
         public static string NearestBase(string type, Vector3 near) =>
-            StudioScene.Natives.Where(n => n.CanBase && n.Template == null && n.Type == type).OrderBy(n => (n.Pos - near).sqrMagnitude).FirstOrDefault()?.Name;
+            StudioScene.Natives.Where(n => n.CanBase && n.Template == null && n.Type == type).OrderBy(n => n.Standard).ThenBy(n => (n.Pos - near).sqrMagnitude).FirstOrDefault()?.Name;
 
         // ---- Copy, paste, duplicate -------------------------------------------------------------------------------
 

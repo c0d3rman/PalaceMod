@@ -130,12 +130,11 @@ namespace PalaceMod.Builder.Studio
                 }
                 natives[slot.name] = info;
             }
-            // Kinds the host doesn't have: the game's standard building of that kind (BuildingPrefabs).
-            var hostKinds = new HashSet<string>(natives.Values.Where(n => n.CanBase).Select(n => n.Type), StringComparer.Ordinal);
+            // The game's standard building of every kind (BuildingPrefabs): the palette's for kinds the host lacks, and
+            // what a level's "building:<kind>" slots look like, whether or not the host has its own of that kind.
             foreach (var (id, prefab) in BuildingPrefabs.All())
             {
                 string type = BuildingPrefabs.TypeName(id, prefab);
-                if (!hostKinds.Add(type)) continue;
                 string name = BuildingRefs.Ref(id);
                 var parent = looks;
                 natives[name] = new NativeSlot
