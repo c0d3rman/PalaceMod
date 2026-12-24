@@ -118,7 +118,7 @@ namespace PalaceMod
         private static string Details(SaveStateInfo s)
         {
             string when = s.IsNight ? $"During night {s.NightNumber} of {s.WaveCount}" : $"Day before night {s.NightNumber} of {s.WaveCount}";
-            return $"{when}\n{s.Gold} gold, score {s.Score}\n{s.UnitsAlive} units alive" +
+            return $"{when}\n{s.Gold} gold{(s.EnergyCores > 0 ? $", {s.EnergyCores} energy cores" : "")}, score {s.Score}\n{s.UnitsAlive} units alive" +
                 (s.IsNight ? $", {s.EnemiesAlive} enemies" : "") + $"\nSaved {s.CreatedUtc.ToLocalTime():MMM d, HH:mm}";
         }
 
@@ -139,6 +139,7 @@ namespace PalaceMod
             Thumbnail(header.transform.parent, state);
             page.Row("When", state.IsNight ? $"Night {state.NightNumber} of {state.WaveCount}" : $"Day before night {state.NightNumber}");
             page.Row("Gold", state.Gold.ToString());
+            if (state.EnergyCores > 0) page.Row("Energy cores", state.EnergyCores.ToString());
             page.Row("Score", state.Score.ToString());
             page.Row("Units alive", state.UnitsAlive.ToString());
             if (state.IsNight) page.Row("Enemies alive", state.EnemiesAlive.ToString());
@@ -162,7 +163,9 @@ namespace PalaceMod
             {
                 case "load":
                     page.Header($"Load \"{state.Name}\"?");
-                    page.Text("Everything since that moment is replaced. An undo state (\"Before last load\") is kept on the Automatic tab. " +
+                    page.Text("Everything since that moment is replaced. " + (SaveStates.CanCapture(out string noUndo)
+                            ? "An undo state (\"Before last load\") is kept on the Automatic tab. "
+                            : $"This moment can't be saved, so there's no undo state ({noUndo}). ") +
                         "Loading a state makes this run unranked.");
                     page.Button("Load", () => Load(state));
                     break;

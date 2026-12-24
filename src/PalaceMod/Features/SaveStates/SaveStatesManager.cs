@@ -242,6 +242,19 @@ namespace PalaceMod
             private static bool Prefix() => !StateRestorer.ReplayingDusk;
         }
 
+        [HarmonyPatch(typeof(PerkInterestPerCycle), nameof(PerkInterestPerCycle.OnDusk))]
+        private class InterestPerCycle_Patch
+        {
+            private static bool Prefix() => !StateRestorer.ReplayingDusk;
+        }
+
+        // Its saved position is already tonight's; toggling again would put a bridge the wrong way round.
+        [HarmonyPatch(typeof(CutOpenPathInteractor), nameof(CutOpenPathInteractor.OnDusk))]
+        private class PathToggle_Patch
+        {
+            private static bool Prefix() => !StateRestorer.ReplayingDusk;
+        }
+
         [HarmonyPatch(typeof(UpgradeBuildersGuild), nameof(UpgradeBuildersGuild.OnDuskEarly))]
         private class BuildersGuild_Patch
         {

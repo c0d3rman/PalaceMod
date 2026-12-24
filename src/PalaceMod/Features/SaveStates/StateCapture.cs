@@ -35,6 +35,7 @@ namespace PalaceMod
                 reason = "Wait for the sunrise to finish";
             else if (ChoiceManager.instance != null && ChoiceManager.instance.ChoiceCoroutineWaiting) reason = "Finish the current choice first";
             else if (PayingForSomething()) reason = "Finish paying first";
+            else if (PhasedBossFighting()) reason = "This boss's phases can't be saved; save before or after the fight";
             return reason == null;
         }
 
@@ -46,6 +47,18 @@ namespace PalaceMod
                 if (Priv.Get<int>(display, "currentlyFilledCoins") > 0) return true;
             }
             return false;
+        }
+
+        // Craaghelm's bosses run on private phase machines (coroutines, jumps, picked-up parts, waves triggered by their
+        // health) that a fresh copy can't be put back into, so a state taken mid-fight would load a different fight.
+        private static bool PhasedBossFighting()
+        {
+            if (DayNightCycle.Instance.CurrentTimestate != DayNightCycle.Timestate.Night) return false;
+            return Alive<CrystalDragonPhasing>() || Alive<LavaGolemPhasing>() || Alive<TheScrapperController>() ||
+                   Alive<ConstructColossusController>() || Alive<SpawnerWithTrigger>();
+
+            static bool Alive<T>() where T : Component =>
+                Object.FindObjectsOfType<T>().Any(c => c.GetComponentInParent<Hp>() is not Hp hp || hp.HpValue > 0f);
         }
 
         public static SaveStateData Capture()
@@ -82,6 +95,12 @@ namespace PalaceMod
 
             data.native = CaptureNative(out var playerEntity);
             if (playerEntity != null) SetInt(data.native, playerEntity.GUID + "_balance", banked);
+            // Energy cores the same way (the game's own save banks the ones on the ground too).
+            data.energyCores = player.TrueEnergyCoreBalance;
+            foreach (var core in TagManager.instance.energyCores)
+                if (core != null && core.IsFree) data.freeEnergyCores.Add(core.transform.position);
+            if (playerEntity != null && data.freeEnergyCores.Count > 0)
+                SetInt(data.native, playerEntity.GUID + "_energyCoreBalance", data.energyCores - data.freeEnergyCores.Count);
             var real = MatchSaveLoadHandler.CurrentSave;
             if (real != null && !MatchSaveLoadHandler.OverwriteCurrentSave)
             {
@@ -252,6 +271,15 @@ namespace PalaceMod
             {
                 if (Priv.Get<TempleUpgrade.State>(temple, "state") == TempleUpgrade.State.EnabledTonight) data.templesTonight.Add(paths.Of(temple.transform));
             }
+            // Powered up by day, or spent at dusk and firing tonight: the game saves neither.
+            foreach (var powered in Object.FindObjectsOfType<PoweredAttackController>())
+            {
+                var power = Priv.Get<ScheduledActivationInteractor>(powered, "scheduledPower");
+                var attack = Priv.Get<AutoAttack>(powered, "attack");
+                if (power != null && (power.IsPoweredUp || data.night && attack != null && attack.enabled)) data.poweredUp.Add(paths.Of(powered.transform));
+            }
+            foreach (var path in Object.FindObjectsOfType<CutOpenPathInteractor>())
+                data.pathsToggled.Add(new FlagData { path = paths.Of(path.transform), value = Priv.Get<bool>(path, "wasToggledThisDay") });
         }
 
         private static void CaptureEnemies(SaveStateData data, ScenePaths paths)
@@ -270,10 +298,12 @@ namespace PalaceMod
                 {
                     prefab = clone ? StateUtil.StripClone(root.name) : "",
                     scenePath = clone ? "" : paths.Of(root.transform),
-                    position = root.transform.position,
+                    position = LandingPoint(root),
                     rotation = root.transform.rotation,
                     hps = hps.Select(h => new EnemyHp
                     {
+                        path = PartPath(h.transform, root.transform),
+                        position = h.transform.position,
                         hp = h.HpValue,
                         maxHp = h.maxHp,
                         hpOriginal = h.HpOriginal,
@@ -284,14 +314,44 @@ namespace PalaceMod
                     damage = root.GetComponentsInChildren<AutoAttack>(true).Select(a => a.DamageMultiplyer).ToArray(),
                     cooldowns = root.GetComponentsInChildren<AutoAttack>(true).Select(a => a.cooldownDuration).ToArray(),
                     speeds = root.GetComponentsInChildren<PathfindMovementEnemy>(true).Select(m => m.movementSpeed).ToArray(),
+                    homes = root.GetComponentsInChildren<PathfindMovementEnemy>(true).Select(m => (V3)m.HomePosition).ToArray(),
                 };
+                if (root.GetComponentInChildren<ThiefController>(true) is ThiefController thief)
+                {
+                    enemy.thief = true;
+                    enemy.thiefHold = Priv.Get<float>(thief, "_holdTimer");
+                    enemy.thiefStolen = Priv.Get<int>(thief, "_actualStolenAmount");
+                }
                 data.enemies.Add(enemy);
                 data.enemiesAlive++;
             }
         }
 
+        internal static string PartPath(Transform part, Transform root) =>
+            part == root ? "" : part.parent == root || part.parent == null ? part.name : PartPath(part.parent, root) + "/" + part.name;
+
+        // An enemy caught mid-jump is put back on the ground below it (the jump itself isn't resumed).
+        private static Vector3 LandingPoint(GameObject root)
+        {
+            var jump = root.GetComponentInChildren<JumpBehaviour>();
+            return jump != null && jump.IsJumping && jump.unitMovement != null
+                ? jump.unitMovement.GetNearestGroundPosition(root.transform.position) : root.transform.position;
+        }
+
         private static void CaptureSpawner(SaveStateData data, EnemySpawner spawner)
         {
+            foreach (object spawn in Priv.Get<IEnumerable>(spawner, "pendingDeathSpawns"))
+            {
+                var prefab = Priv.Get<GameObject>(spawn, "prefab");
+                if (prefab == null) continue;
+                data.deathSpawns.Add(new DeathSpawnData
+                {
+                    prefab = prefab.name,
+                    position = Priv.Get<Vector3>(spawn, "position"),
+                    rotation = Priv.Get<Quaternion>(spawn, "rotation"),
+                    elite = Priv.Get<bool>(spawn, "elite"),
+                });
+            }
             data.hasSpawner = true;
             data.spawner = new SpawnerData
             {
