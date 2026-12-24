@@ -183,7 +183,7 @@ What they taught:
 
 | Test | Result |
 |---|---|
-| Loot Goblin, Leap Bot on Nordfels | Both work. |
+| Loot Goblin, Leap Bot on Nordfels | Both work. The goblin also robs a prop tagged as an economy building. |
 | Scrapper on Nordfels | Works: jumps at half health, grows, calls its seven waves. |
 | Lava Golem on Nordfels | Works: three recoveries, landing on a new side each time. |
 | Construct Colossus on Nordfels | Works: fetches its three parts, calls its five waves. |
