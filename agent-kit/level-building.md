@@ -694,6 +694,9 @@ island with three causeways; if that's where yours is heading, check whether ano
   splits his defence. Long `interval` streams are easier than bursts.
 - Difficulty multiplier 1.0-1.2 early, 1.3-2 late; prefer more or tougher enemies over huge multipliers.
 - Bosses (`E Eldermole`, `E Thing`, `E Big Spider`) once, late. Elite groups are spice, not the meal.
+- Craaghelm's bosses (`E LavaGolemRebased`, `The Scrapper`, `E Construct Colossus`, `E Crystal Dragon`) fight on any map.
+  Off their own they get their landing places, parts and way from the level's walkable ground 35 to 80 m from the
+  castle, so leave open ground there; the Scrapper and the Colossus also call their own waves, by the level's ground lines.
 - Compare `waves --compare`: effective HP per night vs vanilla tells you if you're far off.
 - Number of nights: 8-10 for a short level, 12-15 like vanilla. Fewer, denser nights for small maps.
 
