@@ -58,6 +58,11 @@ Common rules:
 Action `leap`: `{ "do": "leap", "to": <position>, "height": 6, "seconds": 1.2, "then": [actions on landing] }`,
 targeted. It carries a unit (or the king) over walls and returns it to its path or orders. Event: `land`.
 
+- It lands on the nearest free walkable ground to `to`, checked again on landing. A flyer keeps its height.
+- In the air it doesn't attack and isn't pushed or steered, but it can be hit (a status with `invulnerable` or
+  `untargetable` changes that). Dying in the air: no `land`, no `then`. A leap during a knockback waits for its end.
+- Its own parts ride along; a part that leaps comes off its parent first.
+
 ## 5. Phases
 
 `phases` on a unit:

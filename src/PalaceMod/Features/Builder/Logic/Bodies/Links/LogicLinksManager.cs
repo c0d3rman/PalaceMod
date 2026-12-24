@@ -74,13 +74,16 @@ namespace PalaceMod
                 int depth = 0;
                 for (var p = parent; p?.Link != null; p = p.Parent) depth++;
                 if (depth >= 4) { w.TraceAdd(parent.Id, null, null, "parts", TraceOutcome.Capped, "parts nest deeper than 4; skipped", 0, null); continue; }
+                parent.PartsBuilt = true;
                 for (int i = 0; i < parts.Count && i < 32; i++)
                 {
+                    if (parent.PartsGone?.Contains(i) == true) continue;
                     if (parts[i] is not JObject def || (string)def["entity"] is not { } template) continue;
                     try
                     {
                         var spec = LinkSpec.FromJson(def);
                         spec.FromParts = true;
+                        spec.PartIndex = i;
                         var rot = Heading.Rotation(parent);
                         var at = parent.Position.ToVector3() + rot * spec.Offset.ToVector3();
                         string team = (string)def["team"] is { } t && t != "owner" ? t : parent.Team;
@@ -105,6 +108,8 @@ namespace PalaceMod
             if (hp != null)
             {
                 if (hp.HpValue <= 0) return;
+                // The level is unloading (its camera is gone, which the game's death effects need).
+                if (Camera.main == null) return;
                 bool inv = hp.invulnerable;
                 hp.invulnerable = false;
                 partKilling = true;

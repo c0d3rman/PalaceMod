@@ -80,7 +80,10 @@ namespace PalaceMod.Builder.Logic.Bodies
         }
 
         /// <summary>A point stands on (or just above) a riding deck's top: a unit put there rides it.</summary>
-        public static bool OnRidingDeck(Vector3 p)
+        public static bool OnRidingDeck(Vector3 p) => RidingDeckUnder(p) != null;
+
+        /// <summary>The riding deck a point stands on (null: none).</summary>
+        public static Transform RidingDeckUnder(Vector3 p)
         {
             foreach (var d in decks)
             {
@@ -88,9 +91,9 @@ namespace PalaceMod.Builder.Logic.Bodies
                 var l = d.Proxy.transform.InverseTransformPoint(p);
                 if (Mathf.Abs(l.x) > 0.5f || Mathf.Abs(l.z) > 0.5f) continue;
                 float dy = p.y - d.Proxy.transform.TransformPoint(new Vector3(l.x, 0.5f, l.z)).y;
-                if (dy > -0.6f && dy < 1.5f) return true;
+                if (dy > -0.6f && dy < 1.5f) return d.Proxy.transform;
             }
-            return false;
+            return null;
         }
 
         /// <summary>A walkable body linked as a moving part leaves the graphs (and comes back when it's unlinked).</summary>

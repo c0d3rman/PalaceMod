@@ -123,12 +123,13 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
                             .Select(s => $"{s.Entity?.Id} {s.Go.transform.position:F1} mode={s.Move.Mode}");
                         return string.Join("\n", lines.DefaultIfEmpty("no steered units"));
                     }
+                case "leaps": return Leaps.Status();
                 case "counterparts":
                     {
                         return string.Join("\n", new[] { "player", "enemy" }.SelectMany(side => new[] { "melee", "ranged", "flying" }.Select(role => $"{side}/{role}: {SteerTeams.Counterpart(side, role)?.Id ?? "-"}")));
                     }
                 default:
-                    return "logic-steer apply <role> <json> | state <role> | units | counterparts";
+                    return "logic-steer apply <role> <json> | state <role> | units | leaps | counterparts";
             }
         }
     }

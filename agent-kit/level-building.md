@@ -801,6 +801,7 @@ log warns by file). Delete or rename shared items with the `remove_*` / `rename_
 - `bump` (units): a shove (`push`, or the game's own knockback) was stopped short by something solid: a wall, a
   building, a solid body, a cliff or the map's edge. `other` is the building or body it hit (none for terrain),
   `event.value` the metres of push it didn't travel, `event.pos` where it stopped.
+- `land` (units, the king): a `leap` came down; `event.value` is the metres it covered. Not if it died in the air.
 - Rules run one frame after the event, in order; actions that raise events queue them after. Waits resume later.
 
 ### 12.4 Expressions (the one formula language)
@@ -891,12 +892,19 @@ runs once per member and the other params are evaluated per member with `it` bou
 | Make | `spawn` (any template; `then` runs with `spawned`; `for` makes them temporary, below), `launch` (a projectile template toward a target; `onImpact`), `spawnGroup` (a wave-style group that counts toward the night), `replace` (morph into another template) |
 | Health | `damage` (`amount`, `source` credited, `types` like `["fire"]`), `heal`, `kill`, `revive`, `setHp` |
 | Stats | `setStat` (`stat`, one of `value`/`add`/`mult`, `for` seconds or `"night"`/`"day"`), `applyStatus`, `removeStatus`, `setWeapon` (below) |
-| Team, move | `convert` (switch side), `teleport`, `push` (knockback), `drift` (continuous pull/wind), `moveTo`, `setMovement`, `setTargeting` (`prepend`, `remove`, `for`), `taunt`, `command` (player units: follow/hold/home), `turn` (`facing`/`by`/`toward`, `speed`: aim a beam, a turret, an area), `setShape` (an area's shape or size, a body's footprint, at runtime) |
+| Team, move | `convert` (switch side), `teleport`, `push` (knockback), `drift` (continuous pull/wind), `moveTo`, `setMovement`, `setTargeting` (`prepend`, `remove`, `for`), `taunt`, `command` (player units: follow/hold/home), `leap` (a jump over walls, below), `turn` (`facing`/`by`/`toward`, `speed`: aim a beam, a turret, an area), `setShape` (an area's shape or size, a body's footprint, at runtime) |
 | Links | `link` (`to` a parent, `offset`, `follow`, `onParentDeath`, `damageToParent`, `damageToGroup`, `damageKept`), `unlink` (`release` drop/stay, `children`) |
 | Logic | `signal`, `setVar`, `addVar`, `listAdd`/`listRemove`/`listClear`, `addLabel`/`removeLabel`, `enableRule`/`disableRule`, `enable`/`disable`/`toggle`, `wait`, `if` (`cond`, `then`, `else`), `repeat` (`times`, `every`, `actions`), `forEach` (`in`, `actions`, `limit`), `choose` (`options: [{weight, do}]`), `stop` |
 | World | `terrain` (change the ground during play, below), `gold` (give/take), `dropCoins`, `building` (build, upgrade, knockOut, repair, demolish, lock, unlock, setCost, setIncome a slot: `slot` is any expression giving a building or slot entity, `@name`, `it`, `$var`, `it.$slot`, `nearest('unbuilt and type:House')`, or a Studio key `"add:h1"`; without `slot` it acts on each `target`), `waves` (addSpawn, removeUnit, scaleCount, scaleHp, clearRemaining, startNight, endNight, skipNight), `endLevel` |
 | Show | `effect`, `sound`, `message`, `floatText`, `setVisual`, `hud`, `shake`, `marker`, `lighting` (darken or tint the level: an eclipse, day made night), `setLight` (a light that follows anything: a torch on the king) |
 | End | `destroy` (`drops`, `effects`, `silent`): removes anything; a unit the logic spawned is removed outright, one of the game's own player troops is knocked out for good (no revive at dawn); buildings, the castle and the king are only knocked out |
+
+`leap`: `{ "do": "leap", "to": "nearest('foe and building', 40)", "height": 6, "seconds": 1.2, "then": [...] }` carries
+a unit (or the king) through the air over walls, water and buildings. It lands on the nearest free walkable ground to
+`to`, fires `land`, runs `then`, and goes on with its path or orders (a path walker skips waypoints it jumped past). In
+the air it doesn't attack, can't be pushed or steered, and **can be hit**: apply a status with `invulnerable` or
+`untargetable` for the same seconds to change that. If it dies in the air, `then` doesn't run. Its parts ride along; a
+part that leaps comes off its parent. Buildings and props are skipped. It's kept by savestates mid-air.
 
 **How long spawned things stay.** What `spawn` makes stays until something removes it, so units the level hands out
 build up night after night. Add `"for"` to make them temporary: seconds, `"night"` (until the next dawn) or `"day"`

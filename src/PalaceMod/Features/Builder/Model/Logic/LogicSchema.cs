@@ -246,6 +246,7 @@ namespace PalaceMod.Builder.Model.Logic
             Ev("impact", "Projectiles", "(projectiles) It hit something or the ground. `other` is what it hit (none for ground).", other: "hit entity", pos: true, owners: ["projectile"]);
             Ev("expire", "Time", "Its lifetime (or projectile range) ran out; it's destroyed after its rules run.");
             Ev("arrive", "Movement", "(movers, path followers, moveTo) It reached a point.", value: LType.Number, valueMeaning: "the point index");
+            Ev("land", "Movement", "It came down from a leap (the leap action). Not if it died in the air.", value: LType.Number, valueMeaning: "how far it leapt (m)", pos: true);
             Ev("bump", "Movement", "A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped.",
                 other: "obstacle", value: LType.Number, valueMeaning: "the push distance left (metres)", pos: true, owners: ["unit"], aliases: A("obstacle", "other"),
                 example: "{ \"when\": \"bump\", \"if\": \"event.value > 1\", \"do\": [{ \"do\": \"applyStatus\", \"status\": \"flipped\" }] }");
@@ -373,6 +374,11 @@ namespace PalaceMod.Builder.Model.Logic
                 P("keepLook", "bool", "Keep its look.", def: true), P("hpPct", "number", "Hit points as a fraction of max.", min: 0, max: 1),
             ], targeted: true, example: "{ \"do\": \"convert\", \"target\": \"other\", \"team\": \"=self.team\", \"hpPct\": 0.5 }");
             Act("teleport", "Move", "Moves it instantly. A building or the castle moves with its whole build slot (colliders, navmesh cut, add-ons) onto the ground at `at`; enemies repath to it, and the castle still loses the level when it falls.", [P("at", "position", "Where.", req: true)], targeted: true);
+            Act("leap", "Move", "A unit or the king jumps in an arc to a point, over walls, water and buildings, then goes back to its path or orders. In the air it doesn't attack and isn't pushed, but it can be hit. It lands on the nearest free ground to `to`; fires land there (not if it died in the air).",
+            [
+                P("to", "position", "Where it comes down (the nearest free walkable ground to it).", req: true), P("height", "number", "How high the arc rises, m.", def: 6, min: 0),
+                P("seconds", "number", "Time in the air.", def: 1.2, min: 0.1), P("then", "actions", "Run when it lands."),
+            ], targeted: true, example: "{ \"do\": \"leap\", \"to\": \"nearest('foe and building', 40)\", \"then\": [ { \"do\": \"damage\", \"target\": \"all('foe', 4)\", \"amount\": 20 } ] }");
             Act("push", "Move", "A one-off shove (the game's knockback), on units (flyers included).",
             [
                 P("from", "position", "Push away from here (default self)."), P("toward", "position", "Pull toward here instead."),

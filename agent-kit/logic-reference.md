@@ -126,6 +126,7 @@ Names an expression can use for entities in a rule.
 | Event | Params | other | event.value | Fires when |
 |---|---|---|---|---|
 | `arrive` |  |  | number: the point index | (movers, path followers, moveTo) It reached a point. |
+| `land` |  |  | number: how far it leapt (m) | It came down from a leap (the leap action). Not if it died in the air. |
 | `bump` (unit) |  | obstacle (obstacle = other) | number: the push distance left (metres) | A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped. |
 | `end` |  |  |  | (movers, path followers) It reached the end of its path (before then: destroy acts). |
 
@@ -341,6 +342,16 @@ Each action is `{"do": "<name>", ...params}`. `target` (where listed) is a selec
 
 - `target` (entities; default "self"): Who it acts on: a selector (one entity or a set; each member in turn, with `it` bound). Default self.
 - `at` (position; required): Where.
+
+**`leap`**: A unit or the king jumps in an arc to a point, over walls, water and buildings, then goes back to its path or orders. In the air it doesn't attack and isn't pushed, but it can be hit. It lands on the nearest free ground to `to`; fires land there (not if it died in the air).
+
+- `target` (entities; default "self"): Who it acts on: a selector (one entity or a set; each member in turn, with `it` bound). Default self.
+- `to` (position; required): Where it comes down (the nearest free walkable ground to it).
+- `height` (number; default 6; 0..): How high the arc rises, m.
+- `seconds` (number; default 1.2; 0.1..): Time in the air.
+- `then` (actions): Run when it lands.
+
+  `{ "do": "leap", "to": "nearest('foe and building', 40)", "then": [ { "do": "damage", "target": "all('foe', 4)", "amount": 20 } ] }`
 
 **`push`**: A one-off shove (the game's knockback), on units (flyers included).
 

@@ -82,6 +82,11 @@ namespace PalaceMod.Builder.Logic
             }
             if (e.Labels.Count > 0) s["labels"] = new JArray(e.Labels.OrderBy(l => l, StringComparer.Ordinal));
             if (!e.Enabled) s["enabled"] = false;
+            if (e.PartsBuilt && e.Def?["parts"] is JArray partDefs)
+            {
+                var gone = Enumerable.Range(0, partDefs.Count).Where(i => !e.Children.Any(c => c.Link?.FromParts == true && c.Link.PartIndex == i)).ToList();
+                if (gone.Count > 0) s["partsGone"] = new JArray(gone);
+            }
             if (e.Parent != null && e.Link != null) { s["parent"] = e.Parent.Id; s["link"] = e.Link.ToJson(); }
             if (e.Rules.Count > 0)
             {
@@ -200,6 +205,7 @@ namespace PalaceMod.Builder.Logic
             }
             if (s["labels"] is JArray labels) { e.Labels.Clear(); foreach (var l in labels) e.Labels.Add((string)l); }
             e.Enabled = (bool?)s["enabled"] ?? true;
+            if (s["partsGone"] is JArray gone) e.PartsGone = [.. gone.Select(g => (int)g)];
             if (s["rules"] is JArray rules)
                 foreach (var rs in rules.OfType<JObject>())
                 {

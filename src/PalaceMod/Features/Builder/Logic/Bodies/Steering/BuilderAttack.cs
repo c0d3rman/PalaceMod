@@ -113,7 +113,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
             bool day = cycle == null || cycle.CurrentTimestate == DayNightCycle.Timestate.Day;
             if ((When == "night" && day) || (When == "day" && !day)) return;
             if (hp != null && hp.KnockedOut) return;
-            if (movement != null && !movement.enabled) return;   // knocked back, or the game froze it
+            if (movement != null && !movement.enabled || Leaps.Flying(gameObject)) return;   // knocked back, leaping, or the game froze it
             if (StatusFlags.Has(gameObject, "stunned") || StatusFlags.Has(gameObject, "disarmed")) return;
             cooldown -= Time.deltaTime;
             if (cooldown > 0) return;

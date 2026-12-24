@@ -193,6 +193,7 @@ namespace PalaceMod.Builder.Logic
             int wave = EnemySpawner.instance.Wavenumber;
             if (pendingRestore != null)
             {
+                RestoredEnemies.Adopt(world);
                 restored = "savestate: " + world.Restore(JObject.Parse(pendingRestore), SetHp);
                 pendingRestore = null;
             }

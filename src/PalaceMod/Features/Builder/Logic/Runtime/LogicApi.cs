@@ -125,6 +125,10 @@ namespace PalaceMod.Builder.Logic
         public LinkSpec Link;
         /// <summary>Entities linked to this one, in link order.</summary>
         public readonly List<LogicEntity> Children = [];
+        /// <summary>Its template's `parts` were made (so one that isn't linked any more died or came off).</summary>
+        public bool PartsBuilt;
+        /// <summary>Indices of `parts` not to make again after a savestate load: they had died or come off by then.</summary>
+        public HashSet<int> PartsGone;
 
         /// <summary>The entity's rules with their per-owner state (the world's own).</summary>
         internal List<RuleInstance> Rules = [];

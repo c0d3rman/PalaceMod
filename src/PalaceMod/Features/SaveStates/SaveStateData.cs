@@ -215,6 +215,8 @@ namespace PalaceMod
         public bool thief;
         public float thiefHold;
         public int thiefStolen;
+        /// <summary>Its entity in a custom level's behaviour (Builder RestoredEnemies); null without one, and in older states.</summary>
+        public string logicId;
     }
 
     [Serializable]
