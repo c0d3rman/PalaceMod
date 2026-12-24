@@ -82,6 +82,7 @@ namespace PalaceMod.Economy
             var spawner = EnemySpawner.instance;
             w.Gold = player.TrueBalance;
             w.HasCores = Currency.InCraaghelm;
+            w.MovingParts = UnityEngine.Object.FindFirstObjectByType<PlatformManager>() != null || UnityEngine.Object.FindFirstObjectByType<BridgePathCutter>() != null;
             if (w.HasCores) w.Cores = player.TrueEnergyCoreBalance;
             w.LastNight = spawner.WaveCount;
             bool night = cycle.CurrentTimestate == DayNightCycle.Timestate.Night;

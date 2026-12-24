@@ -303,6 +303,8 @@ namespace PalaceMod.Economy
         public int[][] SpawnGold;
         /// <summary>A map with energy cores, the cores now, those still to come tonight and each night's from enemies.</summary>
         public bool HasCores;
+        /// <summary>The map has platforms or bridges that move between days, which can cut spots off (not modelled).</summary>
+        public bool MovingParts;
         public int Cores;
         public int TonightCores;
         public int[] WaveCores = [];

@@ -314,3 +314,4 @@ cores, core income, the cores waves drop, the Energy Craze mutator and Royal Int
 sets cores aside on a day for what isn't a building step (boosts, the ancient cannon), since those don't change income.
 
 Not covered: which spots a moving platform or a cut bridge puts out of reach on a given day, and what boosts do in a fight.
+On such maps the board says so when you add to a day.

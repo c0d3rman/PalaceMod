@@ -877,7 +877,8 @@ namespace PalaceMod
             else if (tile.Key.StartsWith("add:") || tile.Key.StartsWith("lost:"))
             {
                 bool lost = tile.Key.StartsWith("lost:");
-                text = lost ? $"Buildings lost on night {col?.Day}" : $"Add to day {col?.Day}";
+                text = lost ? $"Buildings lost on night {col?.Day}" : $"Add to day {col?.Day}" + (P.World.MovingParts
+                    ? $"  <color=#{EconomyPlannerManager.DimHex}>Platforms and bridges move here; the plan doesn't check that a spot can be reached that day.</color>" : "");
                 hint = Hints("add");
             }
             else
