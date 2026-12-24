@@ -34,6 +34,41 @@ namespace PalaceMod.Builder.Library
             return made[(at.File, at.PathId)] = m;
         }
 
+        // The game's toon shader's values for colour, light and shade; not its blending, textures, or gradient (which is
+        // placed in the map's own coordinates).
+        private static readonly string[] Colours = ["_BaseColor", "_ColorDim", "_ColorDimExtra", "_ColorDimSteps", "_ColorDimCurve", "_UnityShadowColor", "_OutlineColor", "_FlatRimColor", "_FlatSpecularColor"];
+        private static readonly string[] Shades =
+            ["_LightContribution", "_LightFalloffSize", "_UnityShadowMode", "_UnityShadowPower", "_UnityShadowSharpness", "_UnityShadowOcclusion"];
+        private static readonly string[] ShadeKeywords = ["_UNITYSHADOWMODE_NONE", "_UNITYSHADOWMODE_MULTIPLY", "_UNITYSHADOWMODE_COLOR", "_UNITYSHADOW_OCCLUSION"];
+        // How it's shaded by which way it faces, and its edges.
+        private static readonly string[] Facing =
+        [
+            "_CelPrimaryMode", "_CelExtraEnabled", "_CelNumSteps", "_SelfShadingSize", "_ShadowEdgeSize", "_Flatness", "_SelfShadingSizeExtra", "_ShadowEdgeSizeExtra", "_FlatnessExtra",
+            "_OutlineEnabled", "_OutlineWidth", "_OutlineScale", "_OutlineDepthOffset", "_CameraDistanceImpact",
+            "_OverrideLightmapDir", "_LightmapDirectionPitch", "_LightmapDirectionYaw", "_RimEnabled", "_FlatRimSize", "_FlatRimEdgeSmoothness", "_FlatRimLightAlign", "_SpecularEnabled", "_FlatSpecularSize", "_FlatSpecularEdgeSmoothness",
+        ];
+        private static readonly string[] FacingKeywords =
+        [
+            "DR_CEL_EXTRA_ON", "DR_OUTLINE_ON", "DR_RIM_ON", "DR_SPECULAR_ON", "DR_ENABLE_LIGHTMAP_DIR", "_CELPRIMARYMODE_SINGLE", "_CELPRIMARYMODE_STEPS", "_CELPRIMARYMODE_CURVE",
+        ];
+
+        /// <summary>Colours and shades a material like another, keeping its own shader, textures and blending; with
+        /// flat, also its own shading by facing.</summary>
+        public static void CopyLook(Material from, Material to, bool flat = false)
+        {
+            foreach (var p in Colours) if (from.HasProperty(p) && to.HasProperty(p)) to.SetColor(p, from.GetColor(p));
+            Copy(Shades, ShadeKeywords);
+            if (!flat) Copy(Facing, FacingKeywords);
+
+            void Copy(string[] floats, string[] keywords)
+            {
+                foreach (var p in floats) if (from.HasProperty(p) && to.HasProperty(p)) to.SetFloat(p, from.GetFloat(p));
+                foreach (var k in keywords)
+                    if (from.IsKeywordEnabled(k)) to.EnableKeyword(k);
+                    else to.DisableKeyword(k);
+            }
+        }
+
         private static Material Make(RawMaterial raw)
         {
             string key = $"{raw.ShaderFile}:{raw.ShaderId}";

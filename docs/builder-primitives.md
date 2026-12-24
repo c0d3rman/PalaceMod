@@ -133,7 +133,8 @@ As built (every field: agent-kit/level-building.md, "Slot templates"; the editor
 
 Building kinds, scenery and colour schemes are read from the installed game for every map, each entry with the DLC it
 needs (`Features/Builder/Library/`: `GameScan` reads the files, `SceneryCatalog` names what it found, `GameContent` holds
-it for the running game). Nothing is listed by hand, so a game update or a later DLC needs no new code.
+it for the running game). No content is listed by hand, so a game update or a later DLC needs no new code (the one
+table is which of Craaghelm's materials stand for what, below; an unknown map's are worked out).
 
 - **The scan** runs on a background thread when the mod starts (about a second) and is cached in
   `BepInEx/PalaceBuilder/cache/game-content.json`, keyed by the game's files and the DLC maps; an editor only waits if it's
@@ -149,6 +150,21 @@ it for the running game). Nothing is listed by hand, so a game update or a later
   and the Thunderstore read-me name it.
 - **Materials.** Base scenery is drawn with the loaded level's own materials. A material only its own map has is rebuilt
   from the player's files (`FileMaterials`: values and keywords, on the game's shader; no textures).
+- **Colour schemes of DLC maps** (`MapLook`, `MapColors`). The base maps' ground, rock, water and roads use the shared
+  materials `ColorAndLightManager` recolours, so their `Colorscheme` is their look. Craaghelm's landscape uses its own
+  materials ("\_Fungal\_Ground", "Foundry\_platform"), which the scheme never touches, and its scheme's ground and rock
+  colours are leftovers. Light, ambient, fog and post-processing are the same as on the base maps apart from the sunset,
+  night and bonfire colours, which the scheme has. So a DLC map's scheme entry also has a `look`: role (ground, low, earth, sand,
+  road, rock, tree, water) → the map's material, as file and object id. When a level wears it, the host's shared
+  materials take those materials' colours and shading, are given them again after every change the game makes
+  (`OnColorChange`), and get their own back when the scheme changes or the level is left. The scheme's own environment
+  colours are replaced too (minimap, splashes). Flat roles keep the host's shading by facing: a floor tuned for its own
+  map's sun turns dark under a lower one. On a DLC host its own landscape materials are recoloured as well. The roles
+  of the eight maps are a table of material names; for a map it doesn't know, or whose materials were renamed, the
+  widest material on the ground layer, the obstacle layer and of water or lava are taken. Base maps have no look and
+  their schemes work as before.
+- **Not covered:** the host's sun direction (its shadows fall as on the host), and base-map schemes on a DLC host, which
+  don't reach that map's own materials.
 - **Not covered:** things that exist only as objects in a map's scene and not as prefabs (geysers, spike and tar traps,
   blockades): there's nothing to load on another map. They can be copied on their own map (section 6).
 

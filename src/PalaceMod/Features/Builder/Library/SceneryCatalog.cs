@@ -58,6 +58,8 @@ namespace PalaceMod.Builder.Library
         [JsonProperty("pathId")] public long PathId = 0;
         /// <summary>The asset's own name (checked when it's read).</summary>
         [JsonProperty("name")] public string Name = null;
+        /// <summary>A DLC map's own materials for the landscape, by role (MapLook); null when the scheme is all there is.</summary>
+        [JsonProperty("look", NullValueHandling = NullValueHandling.Ignore)] public Dictionary<string, AssetRef> Look = null;
     }
 
     /// <summary>A building kind: the game's Resources prefab for "building:&lt;id&gt;".</summary>

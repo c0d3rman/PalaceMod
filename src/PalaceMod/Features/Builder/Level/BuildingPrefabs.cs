@@ -75,6 +75,17 @@ namespace PalaceMod.Builder.Level
             return look;
         }
 
+        /// <summary>Where the building's other slots stand from it (a tunnel's second door) when it faces north, and
+        /// which way they face.</summary>
+        public static List<(Vector3 Offset, float Yaw)> OtherSlots(BuildSlot slot)
+        {
+            var group = SlotCopy.Group(slot);
+            if (group == slot.transform) return [];
+            float yaw = slot.transform.eulerAngles.y;
+            return group.GetComponentsInChildren<BuildSlot>(true).Where(s => !s.transform.IsChildOf(slot.transform)).Select(s => s.transform)
+                .Select(t => (Quaternion.Euler(0f, -yaw, 0f) * (t.position - slot.transform.position), t.eulerAngles.y - yaw)).ToList();
+        }
+
         /// <summary>Every standard building the player can use that loads, with its kind id.</summary>
         public static IEnumerable<(string Id, BuildSlot Slot)> All() =>
             GameContent.Buildings.Select(k => (k.Id, Load(k.Id))).Where(k => k.Item2 != null).ToList();

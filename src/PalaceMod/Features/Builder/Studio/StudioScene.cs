@@ -33,6 +33,9 @@ namespace PalaceMod.Builder.Studio
         public bool HasLook => look != null || makeLook != null;
         private GameObject look;
         private Func<GameObject> makeLook;
+        /// <summary>Other slots a copy of it brings (a tunnel's second door), from its own pose. On the host's own map those
+        /// are slots like any other.</summary>
+        public List<(Vector3 Offset, float Yaw)> Doors = [];
         /// <summary>The units it trains, where the map has them (empty for most slots).</summary>
         public List<UnitSpot> Units = [];
     }
@@ -116,7 +119,7 @@ namespace PalaceMod.Builder.Studio
                 {
                     Name = slot.name, Type = LayoutScene.TypeName(slot), Pos = slot.transform.position, Rot = slot.transform.rotation,
                     Castle = LayoutScene.IsCastle(slot), CanBase = LayoutScene.CanBeBase(slot), CanMove = LayoutScene.CanMove(slot),
-                    AddOn = slot.ActivatorUpgradesThis,
+                    AddOn = slot.ActivatorUpgradesThis, Doors = BuildingPrefabs.OtherSlots(slot),
                     Costs = slot.OwnUpgrades.Select(u => u.cost).ToList(),
                 };
                 if (slot.ActivatorUpgradesThis) info.Costs = [];
@@ -143,6 +146,7 @@ namespace PalaceMod.Builder.Studio
                     Costs = prefab.OwnUpgrades.Select(u => u.cost).ToList(),
                     MakeLook = () => parent == null ? null : parent.Find("look " + name) is { } cached ? cached.gameObject : BuildingPrefabs.Look(prefab, parent, "look " + name),
                 };
+                natives[name].Doors = BuildingPrefabs.OtherSlots(prefab);
                 try { natives[name].Units = UnitHomes.Spots(prefab); }
                 catch (Exception e) { Log.For<BuilderManager>().Caught($"Studio: reading {name}'s units failed", e); }
             }
@@ -236,7 +240,11 @@ namespace PalaceMod.Builder.Studio
                 var baseName = add.Template != null ? Buildings.BuildingSlots.Prefix + add.Template : BaseName(add.Base);
                 if (baseName == null || !natives.TryGetValue(baseName, out var n) || !n.HasLook) continue;
                 var item = Get("add:" + add.Id, StudioItemKind.Added, add.Id);
-                if (nativeOf.TryGetValue(item.Key, out var was) && was != n && item.Proxy != null) { UnityEngine.Object.Destroy(item.Proxy); item.Proxy = null; }
+                if (nativeOf.TryGetValue(item.Key, out var was) && was != n)
+                {
+                    Unmark(item);
+                    if (item.Proxy != null) { UnityEngine.Object.Destroy(item.Proxy); item.Proxy = null; }
+                }
                 nativeOf[item.Key] = n;
                 item.Name = $"{n.Type} {add.Id.Replace("slot-", "+")}";
                 item.TypeName = n.Type;
@@ -330,7 +338,7 @@ namespace PalaceMod.Builder.Studio
             foreach (var key in items.Keys.Where(k => !seen.Contains(k)).ToList())
             {
                 if (items[key].Proxy != null) UnityEngine.Object.Destroy(items[key].Proxy);
-                markers?.Remove(key);
+                Unmark(items[key]);
                 items.Remove(key);
                 nativeOf.Remove(key);
                 lineOf.Remove(key);
@@ -437,7 +445,7 @@ namespace PalaceMod.Builder.Studio
         public static void Mark(StudioItem item, Vector3 pos, float yaw)
         {
             if (markers == null) return;
-            if (hidden.Contains(item.Key)) { markers.Remove(item.Key); return; }
+            if (hidden.Contains(item.Key)) { Unmark(item); return; }
             bool selected = StudioSelection.Contains(item.Key), hover = StudioSelection.Hover == item.Key;
             Color color = item.Removed ? LayoutMarkers.RemovedColor
                 : Studio.LabelFor(item.Key).Color ?? KindColor(item);
@@ -450,6 +458,24 @@ namespace PalaceMod.Builder.Studio
             List<Vector3> poly = item.Kind == StudioItemKind.Line ? LinePoints(lineOf[item.Key], pos, yaw)
                 : spec?.Outline != null ? spec.Outline.Select(o => pos + Quaternion.Euler(0f, yaw, 0f) * o).ToList() : null;
             markers.Set(item.Key, pos, yaw, size, color, item.Removed, poly, selected, StudioViewOptions.XRay);
+            // The other door gets a marker too, with a line from the first.
+            var doors = DoorsOf(item);
+            for (int i = 0; i < doors.Count; i++)
+            {
+                var at = pos + Quaternion.Euler(0f, yaw, 0f) * doors[i].Offset;
+                markers.Set(DoorKey(item.Key, i), at, yaw + doors[i].Yaw, size, color, item.Removed, [pos, at], selected, StudioViewOptions.XRay);
+            }
+        }
+
+        private static string DoorKey(string key, int door) => $"{key} door {door + 2}";
+
+        private static List<(Vector3 Offset, float Yaw)> DoorsOf(StudioItem item) =>
+            item.Kind == StudioItemKind.Added && nativeOf.TryGetValue(item.Key, out var n) ? n.Doors : [];
+
+        private static void Unmark(StudioItem item)
+        {
+            markers?.Remove(item.Key);
+            for (int i = 0; i < DoorsOf(item).Count; i++) markers?.Remove(DoorKey(item.Key, i));
         }
 
         /// <summary>Shows an object at a pose without committing it (while dragging). A prop keeps its tilt unless
@@ -494,6 +520,11 @@ namespace PalaceMod.Builder.Studio
                 if (item.Kind == StudioItemKind.Group || hidden.Contains(item.Key)) continue;
                 float r = RadiusOf(item);
                 float d = new Vector2(item.Pos.x - p.x, item.Pos.z - p.z).magnitude;
+                foreach (var door in DoorsOf(item))
+                {
+                    var at = item.Pos + Quaternion.Euler(0f, item.Yaw, 0f) * door.Offset;
+                    d = Mathf.Min(d, new Vector2(at.x - p.x, at.z - p.z).magnitude);
+                }
                 if (d >= r) continue;
                 if (r < bestR - 0.01f || (Mathf.Abs(r - bestR) <= 0.01f && d < bestD)) { best = item; bestR = r; bestD = d; }
             }

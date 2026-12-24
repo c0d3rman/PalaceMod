@@ -213,7 +213,12 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
   Frostsee is Frostsee-coloured). `colors: "<Map>"` on a prop keeps that map's colours (the ops' `"colors":
   "original"` picks the map the mesh comes from); `colors` on the level gives the whole level another map's scheme
   (`{"op":"level","colors":"Totend"}`). Maps: Neuland, the nine main maps
-  and, with the DLC, its maps (`Craaghelm_map01`...; a map's shown name works in the ops too).
+  and, with the DLC, its maps (`Craaghelm_map01`...; a map's shown name works in the ops too). A DLC map's scheme brings its ground, cliffs, paths
+  and water (lava on Brewerk, Grundsteg and Zentrum); trees take an accent of the map where it has none.
+- Traps and blockades that stand in a map's scene (Craaghelm's spike and tar traps, geysers, rubble blockades) can only
+  be copied on that map, not placed on another: they aren't building kinds. Make your own with a slot template instead: the
+  `slot_template` op defines it (a trap the player builds, rubble the player pays to clear), and `add_slot` with
+  `template` places it.
 
 ### Requirements (castle level, prerequisites, house chains)
 

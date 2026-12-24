@@ -443,13 +443,13 @@ namespace PalaceMod.Builder.Level
         private static void Recolour()
         {
             if (materials == null || sources == null) return;
+            Library.MapColors.WearLook();   // the sources may have to get a borrowed map's look back first
             var host = new Rgb[sources.Length];
             for (int i = 0; i < sources.Length; i++)
             {
                 var src = sources[i];
                 if (src == null || materials[i] == null) continue;
-                foreach (var p in SchemeColours)
-                    if (src.HasProperty(p)) materials[i].SetColor(p, src.GetColor(p));
+                Library.FileMaterials.CopyLook(src, materials[i]);
                 var c = src.HasProperty("_BaseColor") ? src.GetColor("_BaseColor") : Color.gray;
                 host[i] = new Rgb(c.r, c.g, c.b);
             }

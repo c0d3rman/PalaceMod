@@ -52,6 +52,7 @@
     <Compile Include="../../src/PalaceMod/Features/Builder/Library/SceneryCatalog.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Library/SceneryKinds.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Library/GameScan.cs" />
+    <Compile Include="../../src/PalaceMod/Features/Builder/Library/MapLook.cs" />
     <Compile Include="../../src/PalaceMod/Features/Economy/EconomyModel.cs" />
     <Compile Include="../../src/PalaceMod/Features/Builder/Logic/Runtime/AuraScan.cs" />
     <Compile Include="../../src/PalaceMod/Features/Economy/PlannerStore.cs" />

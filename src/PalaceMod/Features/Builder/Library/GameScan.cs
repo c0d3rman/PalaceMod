@@ -38,7 +38,7 @@ namespace PalaceMod.Builder.Library
     internal sealed class GameScan
     {
         /// <summary>Bump when a change here gives another result for the same game files.</summary>
-        public const int ScanVersion = 1;
+        public const int ScanVersion = 3;
 
         [JsonProperty("key")] public string Key;
         [JsonProperty("unity")] public string Unity;
@@ -55,6 +55,7 @@ namespace PalaceMod.Builder.Library
             BuildSettingsClass = 141, ResourceManagerClass = 147, RectTransformClass = 224;
 
         /// <summary>UI, FX, unit and helper layers (the same as LayoutScene.Props).</summary>
+        private const int WaterLayer = 4, GroundLayer = 6, ObstacleLayer = 7;
         private static readonly HashSet<int> NonPropLayers = [4, 5, 6, 10, 11, 12, 13, 18, 21, 24, 29, 31];
 
         /// <summary>What an object under one of these is part of isn't scenery. Matched as the start of the class name:
@@ -111,6 +112,7 @@ namespace PalaceMod.Builder.Library
             private readonly Dictionary<(string, long), MeshInfo> meshes = [];
             private readonly Dictionary<(string, long), string> materialNames = [];
             private readonly List<MeshInfo> order = [];
+            private readonly HashSet<(string, long)> baseMaterials = [];
             private byte[] shared;
 
             private sealed class MeshInfo
@@ -266,6 +268,7 @@ namespace PalaceMod.Builder.Library
                     }
                     if (own != null) t.Scripts = own.ToArray();
                 }
+                Look(f, map, things, nodes);
                 // File order, so the typical pose (Finish) comes out the same on every machine.
                 foreach (var o in f.Objects)
                 {
@@ -302,6 +305,61 @@ namespace PalaceMod.Builder.Library
                     info.Entry.Maps[scene] = info.Entry.Maps.TryGetValue(scene, out int n) ? n + 1 : 1;
                 }
                 return map;
+            }
+
+            /// <summary>Which materials the map's landscape is drawn with (MapLook), for a DLC's maps.</summary>
+            private void Look(AssetFileReader f, ScannedMap map, Dictionary<long, Thing> things, Dictionary<long, Node> nodes)
+            {
+                bool dlc = mapDlc.ContainsKey(map.Scene);
+                var drawn = new Dictionary<(string, long), MapLook.Drawn>();
+                foreach (var t in things.Values)
+                {
+                    if (t.Renderer == 0 || t.Filter == 0) continue;
+                    if (!Renderer(f, t.Renderer, out var materials)) continue;
+                    if (!dlc)
+                    {
+                        foreach (var m in materials) baseMaterials.Add((m.File, m.PathId));
+                        continue;
+                    }
+                    f.Open(t.Filter, MeshFilterClass, "MeshFilter");
+                    f.Move(12);
+                    string from = f.FileOf(f.I32());
+                    long meshId = f.I64();
+                    double area = 0;
+                    if (from != null && meshId != 0)
+                    {
+                        float[] size = Mesh(from, meshId).Size ?? [1f, 1f, 1f];   // the engine's own cube
+                        var (q, scale) = World(t.Transform, nodes);
+                        area = Footprint(size, q, scale);
+                    }
+                    foreach (var m in materials)
+                    {
+                        if (!drawn.TryGetValue((m.File, m.PathId), out var d))
+                        {
+                            if (MaterialName(m) is not { } name) continue;
+                            drawn[(m.File, m.PathId)] = d = new MapLook.Drawn { At = m, Name = name, Shared = baseMaterials.Contains((m.File, m.PathId)) };
+                        }
+                        double part = area / materials.Count;
+                        switch (t.Layer)
+                        {
+                            case GroundLayer: d.Ground += part; break;
+                            case ObstacleLayer: d.Obstacle += part; break;
+                            case WaterLayer: d.Water += part; break;
+                            default: d.Other += part; break;
+                        }
+                    }
+                }
+                if (dlc && map.Scheme != null) map.Scheme.Look = MapLook.Of(map.Scene, drawn.Values.ToList());
+            }
+
+            /// <summary>How much of the map a box covers seen from above.</summary>
+            private static double Footprint(float[] size, float[] q, float[] scale)
+            {
+                double x = q[0], y = q[1], z = q[2], w = q[3];
+                double a = Math.Abs(size[0] * scale[0]), b = Math.Abs(size[1] * scale[1]), c = Math.Abs(size[2] * scale[2]);
+                double wide = Math.Abs(1 - 2 * (y * y + z * z)) * a + Math.Abs(2 * (x * y - w * z)) * b + Math.Abs(2 * (x * z + w * y)) * c;
+                double deep = Math.Abs(2 * (x * z - w * y)) * a + Math.Abs(2 * (y * z + w * x)) * b + Math.Abs(1 - 2 * (x * x + y * y)) * c;
+                return wide * deep;
             }
 
             private static bool IsScenery(Thing t, Dictionary<long, Thing> things, Dictionary<long, Node> nodes)
