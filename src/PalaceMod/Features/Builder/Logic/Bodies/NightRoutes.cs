@@ -52,7 +52,8 @@ namespace PalaceMod.Builder.Logic.Bodies
 
         /// <summary>The nights asked for (1-based). Throws nothing: a failure leaves the graphs as they were.</summary>
         public static List<NightCheck> Run(Scene scene, IReadOnlyList<Thing> things, IEnumerable<int> nights, Func<int, HashSet<string>> used = null,
-            Func<EnemySpawnLine, Vector3> lineStart = null, Func<EnemySpawnLine, bool> include = null, bool withPoints = false)
+            Func<EnemySpawnLine, Vector3> lineStart = null, Func<EnemySpawnLine, bool> include = null, bool withPoints = false,
+            IReadOnlyList<(string name, bool large, Vector3 at)> added = null)
         {
             var list = new List<NightCheck>();
             var astar = AstarPath.active;
@@ -78,7 +79,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                     {
                         foreach (var t in scheduled) if (Show(t, states[t], stand)) touched = true;
                         if (touched) Flush();
-                        seen[key] = routes = PathCheck.Check(scene, lineStart, withPoints, include);
+                        seen[key] = routes = PathCheck.Check(scene, lineStart, withPoints, include, added);
                     }
                     check.Routes = routes.Where(r => !closed.Contains(r.Line)).ToList();
                     list.Add(check);

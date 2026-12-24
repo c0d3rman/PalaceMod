@@ -616,16 +616,16 @@ namespace PalaceMod.Builder.Studio
         public static void CheckPaths()
         {
             if (!Editing) return;
+            Logic.NightProbe.Clear();
             try { if (StudioServices.Terrain?.PathsStale == true) StudioServices.Terrain.UpdatePaths(); }
             catch (Exception e) { Log.For<BuilderManager>().Caught("Studio terrain path update failed", e); }
             var solid = new List<GameObject>();
             foreach (var item in StudioScene.Items.Where(i => i.Kind == StudioItemKind.Prop && i.Proxy != null))
                 if (StudioEdits.PropDef(item)?.Solid != false) { LayoutScene.SetSolid(item.Proxy, true); solid.Add(item.Proxy); }
+            Logic.NightProbe.Build();
             long ms = PathCheck.Rescan();
-            var lineItems = StudioScene.Items.Where(i => i.Kind == StudioItemKind.Line).ToDictionary(i => i.Id);
             List<PathCheck.Route> routes;
-            try { routes = PathCheck.Check(StudioScene.Scene, l => lineItems.TryGetValue(l.name, out var it) ? it.Pos : LayoutScene.LineCenter(l.transform), withPoints: true,
-                include: l => !(lineItems.TryGetValue(l.name, out var it) && it.Removed)); }
+            try { routes = Logic.NightProbe.Check(); }
             finally { foreach (var go in solid) LayoutScene.SetSolid(go, false); }
             StudioScene.ShowRoutes(routes);
             Log.For<BuilderManager>().Info($"Studio path check (rescan {ms} ms): {PathCheck.Describe(routes)}");

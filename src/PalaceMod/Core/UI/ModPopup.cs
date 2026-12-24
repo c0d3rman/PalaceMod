@@ -71,6 +71,12 @@ namespace PalaceMod
             popup.Fill(keepSelection: false);
             popup.frame.firstSelected = popup.page.Elements.FirstOrDefault();
             manager.ChangeActiveFrameKeepOldVisible(popup.frame);
+            // Its height is only laid out once it's active: opened near the bottom, it ran off the screen.
+            if (popup.root != null && popup.root.activeInHierarchy)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(popup.panel);
+                popup.Position();
+            }
             return popup;
         }
 

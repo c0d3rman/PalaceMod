@@ -51,7 +51,8 @@ namespace PalaceMod.Builder.Level
         }
 
         /// <summary>Checks each ground spawn line (at its current place) for a path to the castle.</summary>
-        public static List<Route> Check(Scene scene, Func<EnemySpawnLine, Vector3> lineStart = null, bool withPoints = false, Func<EnemySpawnLine, bool> include = null)
+        public static List<Route> Check(Scene scene, Func<EnemySpawnLine, Vector3> lineStart = null, bool withPoints = false, Func<EnemySpawnLine, bool> include = null,
+            IEnumerable<(string name, bool large, Vector3 at)> added = null)
         {
             var routes = new List<Route>();
             var astar = AstarPath.active;
@@ -65,6 +66,8 @@ namespace PalaceMod.Builder.Level
                 string graph = line.canSpawnBigGround ? "Enemy Units L" : "Enemy Units S";
                 routes.Add(FindRoute(line.name, graph, start, castle.Value, withPoints));
             }
+            // Lines the level adds, where the scene doesn't have them (the Studio).
+            foreach (var (name, large, at) in added ?? []) routes.Add(FindRoute(name, large ? "Enemy Units L" : "Enemy Units S", at, castle.Value, withPoints));
             return routes;
         }
 
