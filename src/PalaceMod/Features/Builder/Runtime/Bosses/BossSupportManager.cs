@@ -22,7 +22,16 @@ namespace PalaceMod
         public override void Awake(Plugin plugin)
         {
             base.Awake(plugin);
-            DevCommands.Register("bosses", "bosses   each Craaghelm boss in the level: phase, health, place, and the points it uses", _ => Describe());
+            DevCommands.Register("bosses", "bosses [hurt <0-1>]   each Craaghelm boss in the level: phase, health, place, and the points it uses; hurt: take that part of its full health first", args =>
+            {
+                if (args.Length > 1 && args[0] == "hurt")
+                {
+                    float part = float.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);
+                    foreach (var tag in Object.FindObjectsOfType<TaggedObject>())
+                        if (tag.Hp != null && tag.Tags.Contains(TagManager.ETag.Boss)) tag.Hp.TakeDamage(tag.Hp.maxHp * part);
+                }
+                return Describe();
+            });
         }
 
         // ---- Lava Golem -------------------------------------------------------------------------------------------------
