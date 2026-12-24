@@ -994,6 +994,13 @@ That covers armour, dodges, "immune to arrows", "misses at long range" and "vuln
 registered in `Awake` so they get Controls-screen rows). The key fires `kingAction` with that id, and the HUD shows
 the action with its cooldown.
 
+### Schedules
+
+`schedule` on a place, a template or an attached object: changes on set nights without rules (`docs/builder-primitives.md`,
+section 1). `Model/Logic/Schedule.cs` is the pure part (`ScheduleTimeline.StateAt`), `Logic/Runtime/Schedules.cs` compiles
+the entries to rules, `Logic/Bodies/AttachedSwitch.cs` opens and closes lines, slots and props, and
+`Logic/Bodies/NightRoutes.cs` asks which lines reach the castle on each night.
+
 ### Game rules
 
 `logic.game` makes the game's own rules data (GameRulesDef; LogicSchema.GameRules is the list the validators, the

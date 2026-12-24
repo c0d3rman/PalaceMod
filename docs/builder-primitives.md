@@ -28,6 +28,31 @@ Common rules:
 - The state on any given night can be computed without playing: `ScheduleTimeline.StateAt(object, night)`. The Studio's
   timeline and the per-night path check use it.
 
+As built:
+
+- An entry has exactly one of `afterNight`, `beforeNight` and `every`; `from` defaults to `every`. `destroy` is a `do`
+  too (nothing brings the object back). Between two nights the dawn entries run first, then the `beforeNight` ones, in
+  list order. A name that is both a pose and a dock means the dock.
+- Entries compile to rules (`<owner>.schedule[i]` in the trace) that run before the object's other rules. A signal to an
+  object that is off reaches nobody: its own rules sleep. Switch it on first.
+- On things the level already has, a schedule opens and closes the thing itself: a closed spawn line sends nobody (the
+  night still ends, and its markers and preview go), a closed slot can't be built or upgraded, a prop is gone and its
+  ground open. Without a schedule `enable`/`disable` on them still only stop their rules.
+- The king and units on a deck that goes are put on the nearest ground on the castle's side.
+- Savestates keep each object's state, its pose and the last night whose entries ran, so a restore in mid-night neither
+  repeats nor skips an entry.
+- **Routes per night** (`NightRoutes`): the graphs hold every deck at every pose already, so a night only switches
+  navmesh cuts, with no rescan (5 nights in about 25 ms). Asked at level start (log and a message to the player), by
+  `schedule routes`, `agent paths night <n|all>` and `palace.py paths --night <n|all>`, and in the Studio, where
+  `NightProbe` puts invisible stand-ins for the placed decks and solid bodies on the graphs. `palace.py check` and
+  `schedule` estimate the same offline.
+- **Studio**: the night timeline (View, a thing's right-click menu, or the Behaviour tab): objects as rows, nights as
+  columns. A cell opens a small menu (on, off, each pose, dock and phase, a signal, only this night, no change); a
+  night's number shows the level as it is then, with its routes; the Routes row marks nights with a line cut off, which
+  are also in Problems. The Behaviour tab's Schedule section edits the entries one by one, repeats and `if` included.
+- Limits: a condition can't be worked out in advance, so a night with an `if` is shown as if it holds (marked `?`);
+  buildings the player puts up aren't part of the check.
+
 ## 2. Level resources
 
 `logic.resources`:
