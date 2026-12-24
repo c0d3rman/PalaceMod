@@ -2086,7 +2086,39 @@ class Ops:
         ensure(owner, "vars", {})[op["name"]] = op["value"]
         return f"var {op['name']} on {where}"
 
-    ATTACH_FIELDS = ("name", "labels", "vars", "statuses", "targeting", "light", "interact", "pay")
+    def op_schedule(self, op):
+        """{"op":"schedule","on":"place:bridge"|"entity:<id>"|"slot:Tower 3"|"add:<id>"|"prop:<id>"|"line:<name>"|"castle",
+        "entries":[{"afterNight":3,"do":"sunk"},{"beforeNight":7,"do":"enable"},{"every":2,"from":4,"until":10,"do":"disable"}]}:
+        what it does by itself on set nights (replaces its schedule; "add":[...] adds to it, [] clears it). "do" is enable,
+        disable, toggle, destroy, a pose, dock or phase of the object, or a signal. "if": an expression, optional."""
+        entries, more = op.get("entries"), op.get("add")
+        if (entries is None) == (more is None) or not isinstance(entries if more is None else more, list):
+            raise Fail("give \"entries\": [...] (the whole schedule) or \"add\": [...]")
+        on = op.get("on")
+        if on == "level" or not isinstance(on, str):
+            raise Fail("\"on\" is place:<id> | entity:<id> | slot:<name> | add:<id> | prop:<id> | line:<name> | castle")
+        kind, _, oid = on.partition(":")
+        if kind in ("entity", "unit"):
+            owner = next((x for x in self.data.get("entities" if kind == "entity" else "units") or [] if x.get("id") == oid), None)
+        elif kind == "place":
+            owner = next((x for x in self.logic(op).get("places") or [] if x.get("id") == oid), None)
+        elif on == "castle" or on.startswith(self.ATTACH_PREFIXES):
+            owner = ensure(ensure(self.logic(op), "attach", {}), on, {})
+        else:
+            raise Fail(f"unknown owner {on!r}")
+        if kind == "unit":
+            raise Fail("a unit has no schedule: put it on the unit's place")
+        if owner is None:
+            raise Fail(f"no {kind} {oid!r}")
+        new = list(entries) if more is None else list(owner.get("schedule") or []) + more
+        if new:
+            owner["schedule"] = new
+        else:
+            owner.pop("schedule", None)
+        ps = schedule_module()
+        return f"schedule of {on}: " + ("; ".join(f"{ps.when(e)} {e.get('do')}" for e in new if isinstance(e, dict)) or "none")
+
+    ATTACH_FIELDS = ("name", "labels", "vars", "statuses", "targeting", "light", "interact", "pay", "schedule")
 
     def op_attach(self, op):
         """{"op":"attach","key":"slot:Tower 3"|"add:<id>"|"prop:<id>"|"line:<name>"|"castle","name":"northTower",
@@ -2705,7 +2737,9 @@ class LevelGround:
     """The level's walkable ground as a grid: the map's sampled ground, or the flat terrain; minus blocked/water cells,
     solid props. Approximate: the game's navmesh is the truth (`palace.py paths` asks the game)."""
 
-    def __init__(self, ref, level, slots):
+    def __init__(self, ref, level, slots, bodies=None):
+        """bodies: palace_schedule.footprints, the walkable decks and solid bodies that stand on the night asked about."""
+        self.bodies = bodies or []
         m = ref.map(level["host"])
         t = level.get("terrain")
         self.flat = level.get("base") == "flat"
@@ -2735,7 +2769,27 @@ class LevelGround:
             for p in level.get("props") or []:
                 if p.get("solid", True):
                     self.stamp(p["pos"][0], p["pos"][2], prop_radius(ref, level, p) * 0.8, ".")
+            self.stand_bodies()
         # Buildings aren't obstacles here: enemies break through walls and buildings in their way.
+
+    def stand_bodies(self):
+        """The coarse model (a map's own ground): cells under a solid body close, cells under a deck that meets the ground open."""
+        if not self.bodies:
+            return
+        ps = schedule_module()
+
+        def ground(x, z):
+            ij = self.index(x, z)
+            return self.height[ij[1] * self.w + ij[0]] if ij and self.kind[ij[1]][ij[0]] in "sw" else None
+        decks = ps.open_decks(self.bodies, ground, self.cell)
+        for j in range(self.h):
+            for i in range(self.w):
+                x, z = self.ox + (i + 0.5) * self.cell, self.oz + (j + 0.5) * self.cell
+                deck = next((f for f in decks if ps.inside(f, x, z, self.cell / 2)), None)
+                if deck:
+                    self.kind[j][i] = "w" if min(deck["w"], deck["d"]) >= 2 * self.large_r else "s"
+                elif self.kind[j][i] in "sw" and any(not f["walk"] and ps.inside(f, x, z) for f in self.bodies):
+                    self.kind[j][i] = "."
 
     def clearance(self, T, level, ref):
         """Flat terrain, modelled the way the game's recast graphs see it: the ground mesh's triangles (split as
@@ -2787,6 +2841,21 @@ class LevelGround:
             for qj in range(j0, j1 + 1):
                 for qi in range(i0, i1 + 1):
                     if math.hypot(T.ox + (qi + 0.5) * qs - x, T.oz + (qj + 0.5) * qs - z) <= r:
+                        blocked[qj * QW + qi] = 1
+        if self.bodies:
+            ps = schedule_module()
+
+            def ground(x, z):
+                i, j = int((x - T.ox) // T.cell), int((z - T.oz) // T.cell)
+                return T.height_at(x, z) if 0 <= i < T.w and 0 <= j < T.h and not T.water[j * T.w + i] and not T.blocked[j * T.w + i] else None
+            decks = ps.open_decks(self.bodies, ground, T.cell)
+            solids = [f for f in self.bodies if not f["walk"]]
+            for qj in range(QH):
+                for qi in range(QW):
+                    x, z = T.ox + (qi + 0.5) * qs, T.oz + (qj + 0.5) * qs
+                    if any(ps.inside(f, x, z) for f in decks):
+                        blocked[qj * QW + qi] = 0
+                    elif any(ps.inside(f, x, z) for f in solids):
                         blocked[qj * QW + qi] = 1
         # Chamfer distance transform (1, sqrt 2) in quads; outside the field counts as an obstacle (its edge is a wall).
         big = 1e9
@@ -3009,8 +3078,14 @@ def used_lines(data, level):
     return {s.get("line") for n in ws.get("nights", []) for s in n.get("spawns", [])}
 
 
-def offline_routes(ref, data, level, slots, castle):
-    ground = LevelGround(ref, level, slots)
+def offline_routes(ref, data, level, slots, castle, night=1):
+    """Each ground line's route on a night (decks, solid bodies and scheduled props as they stand then)."""
+    ps = schedule_module()
+    objs = ps.objects(data, level)
+    gone = ps.closed_on(objs, night)[1]
+    if gone:
+        level = {**level, "props": [p for p in level.get("props") or [] if p.get("id") not in gone]}
+    ground = LevelGround(ref, level, slots, ps.footprints(objs, night))
     cpos = slots[castle].pos
     used = used_lines(data, level)
     routes = []
@@ -3033,6 +3108,29 @@ def offline_routes(ref, data, level, slots, castle):
             r["largeReachable"] = False
         routes.append(r)
     return routes
+
+
+def night_routes(ref, data, level, slots, castle, nights=None):
+    """The routes on every night, given every schedule: [{night, closed: [lines], used: [lines], routes}]. Nights on which
+    the same things stand share one grid."""
+    ps = schedule_module()
+    objs = ps.objects(data, level)
+    defs = ps.night_defs(data, level)
+    seen, out_ = {}, []
+    for n in nights or range(1, max(1, len(defs) or level_nights(ref, level)) + 1):
+        closed, gone = ps.closed_on(objs, n)
+        key = json.dumps([ps.footprints(objs, n), sorted(gone)])
+        if key not in seen:
+            seen[key] = offline_routes(ref, data, level, slots, castle, n)
+        out_.append({"night": n, "closed": sorted(closed), "used": sorted(ps.lines_used(defs, n)) if defs else None,
+                     "conditional": any(o.state_at(n)["conditional"] for o in objs),
+                     "routes": [r for r in seen[key] if r["line"] not in closed]})
+    return out_
+
+
+def level_nights(ref, level):
+    h = ref.host(level["host"])
+    return len(((h or {}).get("vanillaWaves") or {}).get("nights") or [])
 
 
 def unit_info(ref, data, uref):
@@ -3518,7 +3616,19 @@ def check_pack(ref, data):
                 if off > 30:   # the maps' own flier lines sit up to ~15 m out; that only shifts where fliers appear
                     warn(f"{p}.spawnLines", f"flier line {l['name']} reaches {off:.0f} m beyond the field: fliers can only fly over "
                                             "the field, so they start at its edge; move the line over the field")
-        if castle in slots:
+        if castle in slots and any(o.entries for o in schedule_module().objects(data, lv)):
+            # Scheduled things: a line is judged on each night that sends enemies from it.
+            by_line = {}
+            for c in night_routes(ref, data, lv, slots, castle):
+                for r in c["routes"]:
+                    if c["used"] is None or r["line"] in c["used"]:
+                        by_line.setdefault(r["line"], []).append((c, r))
+            for line, rows in by_line.items():
+                for c, r in rows:
+                    if not r["reachable"]:
+                        warn(f"{p}.spawnLines", f"night {c['night']}: {line} has no route to the castle ({r['why']}; offline estimate"
+                             + (", if every schedule condition holds" if c["conditional"] else "") + ", confirm with `palace.py paths --night all`)")
+        elif castle in slots:
             for r in offline_routes(ref, data, lv, slots, castle):
                 if not r["reachable"]:
                     err(f"{p}.spawnLines", f"enemies from {r['line']} can't reach the castle ({r['why']}; offline estimate, confirm with `palace.py paths`)")
@@ -4898,8 +5008,34 @@ def cmd_render(env, args):
         out(render(ref, data, lv, o, routes=routes, labels=args.labels, px=args.pixels))
 
 
+def cmd_schedule(env, args):
+    """The timeline and every night's routes, offline."""
+    ref = Ref(env)
+    _, data = load_pack(env, args.pack)
+    lv = find_level(data, args.level)
+    ps = schedule_module()
+    slots, castle, _ = effective_slots(ref, lv)
+    objs = [o for o in ps.objects(data, lv) if o.entries]
+    nights = len(ps.night_defs(data, lv)) or level_nights(ref, lv) or 10
+    checks = night_routes(ref, data, lv, slots, castle, [args.night] if args.night else range(1, nights + 1)) if castle in slots else []
+    rows = [{"object": o.key, "entries": [f"{ps.when(e)}: {e.get('do')}" + (f" if {e['if']}" if e.get("if") is not None else "") for e in o.entries if isinstance(e, dict)],
+             "nights": {s["night"]: ps.word(s) + ("?" if s["conditional"] else "") for s in o.timeline(nights) if args.night in (None, s["night"])}} for o in objs]
+    out({"level": lv["id"], "nights": nights, "schedule": rows,
+         "routes": [{"night": c["night"], "enemiesFrom": c["used"], **({"closed": c["closed"]} if c["closed"] else {}),
+                     "lines": {r["line"]: r["length"] if r["reachable"] else f"no route ({r['why']})" for r in c["routes"]}} for c in checks],
+         "blocked": [f"night {c['night']}: {r['line']} has no route to the castle" for c in checks for r in c["routes"] if not r["reachable"]],
+         "note": "routes are an offline estimate; `palace.py paths --night all` asks the running game"})
+
+
 def cmd_paths(env, args):
     g = Game(env)
+    if args.night:
+        r = g.agent(f"paths night {args.night}", timeout=120)
+        for c in r.get("nights", []):
+            for route in c.get("routes", []) if not args.points else []:
+                route.pop("points", None)
+        out(r)
+        return
     if args.between:
         x1, z1, x2, z2 = coords(args.between, 4, "paths --between X1,Z1 X2,Z2")
         out(g.agent(f"reach {x1} {z1} {x2} {z2}", timeout=60))
@@ -5420,6 +5556,15 @@ def logic_module():
     except ImportError as e:
         raise Fail(f"palace_logic.py (next to palace.py) is missing: {e}")
     return palace_logic
+
+
+def schedule_module():
+    sys.path.insert(0, str(Path(__file__).parent))
+    try:
+        import palace_schedule
+    except ImportError as e:
+        raise Fail(f"palace_schedule.py (next to palace.py) is missing: {e}")
+    return palace_schedule
 
 
 def game_names(ref):
@@ -6021,8 +6166,14 @@ def main(argv=None):
     p.add_argument("--pixels", type=int, default=1400)
     p.add_argument("--no-routes", action="store_true")
 
+    p = sub.add_parser("schedule", help="what every scheduled object is on each night, and which lines have no route then (offline)")
+    p.add_argument("pack")
+    p.add_argument("level", nargs="?")
+    p.add_argument("--night", type=int, help="only this night")
+
     p = sub.add_parser("paths", help="the game's own path check (level loaded): each ground line's route to the castle")
     p.add_argument("--rescan", action="store_true")
+    p.add_argument("--night", metavar="N|all", help="as the level will be on night N, or on every night, given its schedules")
     p.add_argument("--points", action="store_true", help="include each route's waypoints [[x, z], ...]")
     p.add_argument("--between", nargs="+", metavar="X,Z",
                    help="instead: whether each ground graph (small/large enemies, the king's) connects two points: "

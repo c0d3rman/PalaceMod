@@ -35,6 +35,17 @@ namespace PalaceMod.Tests
             Assert.Equal("gone gone", string.Join(" ", ScheduleTimeline.Timeline(Obj("""[ { "beforeNight": 2, "do": "destroy" }, { "beforeNight": 3, "do": "enable" } ]"""), 3).Skip(1).Select(s => s.Gone ? "gone" : "there")), "destroyed for good");
         }
 
+        /// <summary>The same cases agent-kit/palace_schedule.py's tests read, so the two timelines agree.</summary>
+        public static void SharedTimelines()
+        {
+            foreach (var c in JArray.Parse(System.IO.File.ReadAllText(LogicTests.RepoFile("tests/schedule-timelines.json"))).OfType<JObject>())
+            {
+                var o = ScheduleTimeline.Objects((JObject)c["pack"], (JObject)c["level"])[0];
+                Assert.Equal((string)c["words"], Words(o, 10), c["name"].ToString());
+                Assert.Equal((string)c["when"], string.Join("; ", o.Entries.OfType<JObject>().Select(ScheduleTimeline.When)), c["name"].ToString());
+            }
+        }
+
         public static void PosesDocksPhasesAndSignals()
         {
             var ferry = Obj("""[ { "afterNight": 1, "do": "south" }, { "afterNight": 2, "do": "horn" }, { "afterNight": 3, "do": "rage" } ]""",

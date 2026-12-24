@@ -3146,7 +3146,25 @@ class _Walker:
         self.check_targeting(_list(e.get("targeting")), p + ".targeting", owner)
         self.check_movement(_dict(e.get("movement")), p + ".movement", owner)
         self.check_status_refs(e.get("statuses"), p + ".statuses")
+        self.check_schedule(e, p, owner)
         self.check_rules(owner)
+
+    def check_schedule(self, e: dict, p: str, owner: _Owner, attach_key=None):
+        """`schedule` on a place, a template or an attached object (palace_schedule.check)."""
+        if _list(e.get("schedule")) is None:
+            return
+        if str(Path(__file__).parent) not in sys.path:
+            sys.path.insert(0, str(Path(__file__).parent))
+        import palace_schedule as ps
+        template = ps.template_of(self.pack, e.get("entity")) if attach_key is None and owner.level is not None else None
+        o = ps.Scheduled(attach_key or "place:", attach_key, e, template)
+        nights = ps.night_defs(self.pack, owner.level.def_) if owner.level is not None else []
+        ps.check(e["schedule"], o, p + ".schedule", (owner.rules or []) + (_list((template or {}).get("rules")) or []), len(nights),
+                 self.schema.inputs, suggest, self.error, self.warn,
+                 lambda src, path: self.expression(src, path, self.scope(owner, None), BOOL, "a schedule's if"))
+        if attach_key is not None:
+            for message in ps.closed_lines(o, nights):
+                self.warn(p + ".schedule", message)
 
     def check_status(self, s: Optional[dict], p: str):
         if s is None:
@@ -3338,6 +3356,7 @@ class _Walker:
                 if not (key == "castle" or key.startswith(("slot:", "add:"))):
                     self.error(ap + ".pay", "item costs go on a build slot (slot:, add: or castle)")
                 self.check_pay(_list(a.get("pay")), ap + ".pay", self.scope(owner, None), slot=True)
+            self.check_schedule(a, ap, owner, key)
             self.check_rules(owner)
         self.check_rules(level_owner)
 
