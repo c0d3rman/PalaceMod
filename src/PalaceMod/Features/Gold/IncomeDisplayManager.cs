@@ -16,6 +16,8 @@ using UnityEngine;
       - makes the total match what the dawn will actually pay: buildings knocked out tonight pay nothing, and when
         previewing a later night, mines have run down and harbours have built boats (IncomeCalculator);
       - updates the coin icon's number to match.
+    On Craaghelm maps the game adds a second icon for energy cores (CurrencyMode.EnergyCore) and calls gold mithril; both
+    get the same treatment, with Energy Craze's changed pay, which the game's own numbers leave out.
     Rows come from the same data the game uses, and are inserted after the game's own buildings line, found by
     rebuilding that exact string, so no localized text is parsed.
 */
@@ -37,12 +39,17 @@ namespace PalaceMod
         /// <summary>Building income for each live display, captured when the game fills it in.</summary>
         private static readonly ConditionalWeakTable<TFUIIncomeDisplay, List<BuildingIncome>> breakdowns = new();
 
-        private const string Arrow = " <sprite name=arrow_right> <sprite name=coin><style=Body Numerals>";
+        private static bool IsCores(TFUIIncomeDisplay display) => display.currencyMode == TFUIIncomeDisplay.CurrencyMode.EnergyCore;
+
+        // Spelled exactly as TFUIIncomeDisplay.GetDescription does.
+        private static string Arrow(bool cores) => " <sprite name=arrow_right> <sprite name="
+            + (cores ? CraaghelmStaticResources.CraaghelmEnergyCoreIconName : Currency.InCraaghelm ? CraaghelmStaticResources.CraaghelmMithrilIconName : "coin")
+            + "><style=Body Numerals>";
 
         public override void Awake(Plugin plugin)
         {
             base.Awake(plugin);
-            DevCommands.Register("income", "income [build [passes]|knockout [n]|pause|select|preview <+n|-n>]   show the income breakdown; build every slot; knock out n buildings; open the pause menu; show the income tooltip; cycle the previewed night", RunCommand);
+            DevCommands.Register("income", "income [build [passes]|knockout [n]|pause|select [cores]|preview <+n|-n> [cores]]   show the income breakdown; build every slot; knock out n buildings; open the pause menu; show the income tooltip; cycle the previewed night", RunCommand);
         }
 
         protected override void OnFeatureEnabled() => RefreshOpenDisplays();
@@ -82,7 +89,8 @@ namespace PalaceMod
                 breakdowns.Remove(__instance);
                 breakdowns.Add(__instance, buildings);
 
-                fromBuildings(__instance) = buildings.Sum(b => b.Income);
+                bool cores = IsCores(__instance);
+                fromBuildings(__instance) = buildings.Sum(b => cores ? b.Cores : b.Income);
                 int total = fromBuildings(__instance) + fromGuild(__instance) + fromTreasure(__instance) + fromEnemies(__instance) + fromInterest(__instance);
                 currentIncome(__instance) = total;
                 if (__instance.displayNumber != null) __instance.displayNumber.text = total.ToString();
@@ -96,11 +104,12 @@ namespace PalaceMod
             {
                 if (!breakdowns.TryGetValue(__instance, out var buildings) || buildings.Count == 0) return;
                 // The game's own line, built exactly as TFUIIncomeDisplay.GetDescription builds it.
-                string nativeLine = LocalizationManager.GetTranslation("Menu/Income From Buildings") + Arrow + fromBuildings(__instance) + "</style>\n";
+                bool cores = IsCores(__instance);
+                string nativeLine = LocalizationManager.GetTranslation("Menu/Income From Buildings") + Arrow(cores) + fromBuildings(__instance) + "</style>\n";
                 int at = __result.IndexOf(nativeLine, StringComparison.Ordinal);
                 if (at < 0) return;
                 at += nativeLine.Length;
-                __result = __result.Substring(0, at) + Breakdown(buildings) + __result.Substring(at);
+                __result = __result.Substring(0, at) + Breakdown(buildings, cores) + __result.Substring(at);
             }
         }
 
@@ -121,26 +130,27 @@ namespace PalaceMod
             }
         }
 
-        private static List<Row> Rows(List<BuildingIncome> buildings) => buildings
-            .Where(b => b.IncomeIfStanding > 0)
-            .GroupBy(b => (name: DisplayName(b.Slot), each: b.IncomeIfStanding, b.KnockedOut))
+        private static List<Row> Rows(List<BuildingIncome> buildings, bool cores) => buildings
+            .Select(b => (b.Slot, b.KnockedOut, each: cores ? b.CoresIfStanding : b.IncomeIfStanding))
+            .Where(b => b.each > 0)
+            .GroupBy(b => (name: DisplayName(b.Slot), b.each, b.KnockedOut))
             .Select(g => new Row(g.Key.name, g.Key.each, g.Count(), g.Key.KnockedOut))
             .OrderBy(r => r.KnockedOut)
             .ThenByDescending(r => r.Total)
             .ThenBy(r => r.Name, StringComparer.CurrentCulture)
             .ToList();
 
-        private static string Breakdown(List<BuildingIncome> buildings)
+        private static string Breakdown(List<BuildingIncome> buildings, bool cores)
         {
             var text = new StringBuilder();
-            foreach (var row in Rows(buildings))
+            foreach (var row in Rows(buildings, cores))
             {
                 // Indented, slightly smaller rows under the game's total. Knocked-out buildings are struck through:
                 // they show what they'd normally pay, and pay nothing this dawn.
                 text.Append("<size=85%><indent=1em>");
                 if (row.KnockedOut) text.Append("<alpha=#80><s>");
                 if (row.Count > 1) text.Append("<style=Body Numerals>").Append(row.Count).Append("</style>× ");
-                text.Append(row.Name).Append(Arrow).Append(row.Total).Append("</style>");
+                text.Append(row.Name).Append(Arrow(cores)).Append(row.Total).Append("</style>");
                 if (row.Count > 1) text.Append(" <alpha=#80>(").Append(row.Count).Append('×').Append(row.Each).Append(")");
                 if (row.KnockedOut) text.Append("</s>");
                 text.Append("</indent></size><alpha=#FF>\n");
@@ -164,20 +174,23 @@ namespace PalaceMod
                 {
                     GameplayImpact.Mark("Dev: built every slot for free");
                     int passes = args.Length > 1 ? int.Parse(args[1]) : 1, built = 0;
+                    var failed = new List<string>();
                     for (int pass = 0; pass < passes; pass++)
                         foreach (var slot in UnityEngine.Object.FindObjectsOfType<BuildSlot>())
                         {
                             if (!slot.CanBeUpgraded || slot.ActivatorUpgradesThis) continue;
-                            slot.TryToBuildOrUpgradeAndPay(null, _presentChoice: false);
+                            int level = slot.Level;
+                            try { slot.TryToBuildOrUpgradeAndPay(null, _presentChoice: false); }
+                            catch (Exception e) { failed.Add($"{slot.buildingName} [{slot.name}] level {level}: {e.GetType().Name}"); continue; }
                             built++;
                         }
-                    return $"{built} builds/upgrades";
+                    return $"{built} builds/upgrades" + (failed.Count > 0 ? "; failed: " + string.Join(", ", failed) : "");
                 }
                 case "knockout":
                 {
                     // Flags buildings as knocked out tonight (as if destroyed), without touching their HP.
                     int count = args.Length > 1 ? int.Parse(args[1]) : 3, done = 0;
-                    foreach (var b in IncomeCalculator.All().Where(b => b.Income > 0).Take(count))
+                    foreach (var b in IncomeCalculator.All().Where(b => b.Income > 0 || b.Cores > 0).Take(count))
                     {
                         b.Slot.Interactor.OnKnockOut();
                         done++;
@@ -193,18 +206,23 @@ namespace PalaceMod
                     }
                     return "paused; `income select` shows the tooltip";
                 case "select":
-                    return SelectIncomeDisplay();
+                    return SelectIncomeDisplay(args.Contains("cores"));
                 case "preview":
                 {
                     var helper = UnityEngine.Object.FindObjectOfType<PauseUILoadoutHelper>() ?? throw new InvalidOperationException("pause menu not open");
                     try { helper.CycleNightPreview(args.Length > 1 ? int.Parse(args[1]) : 1); }
                     catch (ArgumentOutOfRangeException) { } // see SelectIncomeDisplay
-                    return SelectIncomeDisplay();
+                    return SelectIncomeDisplay(args.Contains("cores"));
                 }
                 case "":
                 {
-                    var lines = Rows(IncomeCalculator.All()).Select(r =>
-                        $"{(r.KnockedOut ? "[KO] " : "")}{r.Count}x {r.Name} = {r.Total} ({r.Count}x{r.Each})");
+                    string Line(Row r) => $"{(r.KnockedOut ? "[KO] " : "")}{r.Count}x {r.Name} = {r.Total} ({r.Count}x{r.Each})";
+                    var lines = Rows(IncomeCalculator.All(), false).Select(Line).ToList();
+                    if (Currency.InCraaghelm)
+                    {
+                        lines.Add($"energy cores: next dawn {IncomeCalculator.TotalCores()}, +1 dawn {IncomeCalculator.TotalCores(1)}; sum of EnergyCoreIncome {IncomeCalculator.All().Sum(b => b.Slot.EnergyCoreIncome)}");
+                        lines.AddRange(Rows(IncomeCalculator.All(), true).Select(Line));
+                    }
                     int nativeSum = IncomeCalculator.All().Sum(b => b.Slot.GoldIncome);
                     return $"next dawn {IncomeCalculator.Total()} (+1 dawn {IncomeCalculator.Total(1)}, +3 {IncomeCalculator.Total(3)}); " +
                         $"sum of GoldIncome {nativeSum}; night {IncomeCalculator.IsNight}\n" + string.Join("\n", lines);
@@ -214,12 +232,12 @@ namespace PalaceMod
             }
         }
 
-        private static string SelectIncomeDisplay()
+        private static string SelectIncomeDisplay(bool cores)
         {
             // The pause frame itself, not ActiveFrame: a level loaded straight from `dev.py cmd level` has no loadout,
             // and the game's PauseUILoadoutHelper.AssignNavigationTargets then throws while the frame opens.
             var frame = UnityEngine.Object.FindObjectOfType<PauseUILoadoutHelper>()?.frame ?? throw new InvalidOperationException("pause menu not open");
-            var display = UnityEngine.Object.FindObjectOfType<TFUIIncomeDisplay>() ?? throw new InvalidOperationException("income display not found");
+            var display = UnityEngine.Object.FindObjectsOfType<TFUIIncomeDisplay>().FirstOrDefault(d => IsCores(d) == cores) ?? throw new InvalidOperationException("income display not found");
             frame.Select(display);
             foreach (var tooltip in UnityEngine.Object.FindObjectsOfType<PerkSelectionTooltipHelper>()) tooltip.OnSelection();
             return display.GetTitle() + ": " + display.CurrentIncome + "\n" + display.GetDescription();

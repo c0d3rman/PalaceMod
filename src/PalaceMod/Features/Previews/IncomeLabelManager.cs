@@ -5,9 +5,9 @@ using TMPro;
 using UnityEngine;
 
 /*
-    Floats a small coin + amount label over every building that earns gold, while build previews are shown and/or
+    Floats a small coin + amount label over every building that earns gold (mithril and energy cores on Craaghelm maps), while build previews are shown and/or
     while a hold key is down. Amounts come from IncomeCalculator (what each building pays at the coming dawn). Slots
-    that upgrade together with their activator (a mill's fields) are summed into the activator's label. Labels only
+    that upgrade together with their activator, and a mill's fields or a brewery's kegs, are summed into the activator's label. Labels only
     show by day, so knock-outs (a night-only state) don't apply; Denied is kept for completeness.
 
     Labels live on one screen-space canvas, are pooled, and are sized from the camera's pixels per world unit at
@@ -18,12 +18,12 @@ namespace PalaceMod
     public class IncomeLabelManager : BaseManager
     {
         public override string FeatureSection => "Income labels";
-        public override string FeatureDescription => "Shows how much gold each building pays at dawn, above the building.";
+        public override string FeatureDescription => "Shows what each building pays at dawn, above the building.";
 
         private ConfigEntry<bool> withPreviews;
         private ConfigEntry<float> sizeSetting;
         private ConfigEntry<bool> groupFields;
-        private const string FieldName = "Building/Field";
+        private static readonly HashSet<string> fieldNames = ["Building/Field", "Building/Kegs"];
         private Keybind holdKey;
 
         private Canvas canvas;
@@ -40,14 +40,15 @@ namespace PalaceMod
             public RectTransform Root;
             public CanvasGroup Group;
             public TextMeshProUGUI Text;
-            public int Amount = int.MinValue;
+            public int Amount = int.MinValue, Cores;
+            public bool Craaghelm;
         }
 
         private sealed class Entry
         {
             public BuildSlot Slot;
             public BuildingInteractor Interactor;
-            public int Amount;
+            public int Amount, Cores;
             public bool Denied;
             public bool Focussed;
         }
@@ -60,7 +61,7 @@ namespace PalaceMod
             sizeSetting = plugin.Config.Bind(FeatureSection, "Label size", 1f, new ConfigDescription(
                 "How big the labels are.", new AcceptableValueRange<float>(0.5f, 2f), new SettingTags { Step = 0.1f, Unit = "x" }));
             groupFields = plugin.Config.Bind(FeatureSection, "Group fields", true,
-                "Add each field's gold to its mill's label instead of labelling every field.");
+                "Add what each field (or keg) pays to its mill's (or brewery's) label instead of labelling every one.");
             // Unbound by default: the game's own preview button (Alt) already shows labels via "With build previews".
             holdKey = Keybinds.Register(FeatureSection, "show", "Show income", KeyboardShortcut.Empty,
                 "Hold to show each building's income without build previews.");
@@ -125,9 +126,10 @@ namespace PalaceMod
             Collect();
             int used = 0;
             float sizeMul = sizeSetting.Value;
+            bool craaghelm = Currency.InCraaghelm;
             foreach (var e in entryList)
             {
-                if (e.Amount <= 0 || e.Focussed) continue;
+                if (e.Amount <= 0 && e.Cores <= 0 || e.Focussed) continue;
                 Vector3 anchor = Anchor(e);
                 Vector3 screen = cam.WorldToScreenPoint(anchor);
                 if (screen.z <= 0f) continue;
@@ -140,10 +142,12 @@ namespace PalaceMod
                 float scale = Mathf.Clamp(ppu / resolution / 15f, 0.75f, 1.4f) * sizeMul * resolution;
 
                 var label = GetLabel(used++);
-                if (label.Amount != e.Amount)
+                if (label.Amount != e.Amount || label.Cores != e.Cores || label.Craaghelm != craaghelm)
                 {
                     label.Amount = e.Amount;
-                    label.Text.text = $"<sprite name=coin>{e.Amount}";
+                    label.Cores = e.Cores;
+                    label.Craaghelm = craaghelm;
+                    label.Text.text = (e.Amount > 0 ? $"{Currency.Icon}{e.Amount}" : "") + (e.Amount > 0 && e.Cores > 0 ? " " : "") + (e.Cores > 0 ? $"{Currency.CoreIcon}{e.Cores}" : "");
                 }
                 label.Root.position = new Vector3(Mathf.Round(screen.x), Mathf.Round(screen.y), 0f);
                 label.Root.localScale = new Vector3(scale, scale, 1f);
@@ -169,7 +173,7 @@ namespace PalaceMod
         {
             int guard = 0;
             while (slot.ActivatorBuilding != null && guard++ < 16
-                && (slot.ActivatorUpgradesThis || (groupFields.Value && slot.LOCIDENTIFIER_NAME == FieldName)))
+                && (slot.ActivatorUpgradesThis || (groupFields.Value && fieldNames.Contains(slot.LOCIDENTIFIER_NAME))))
                 slot = slot.ActivatorBuilding;
             return slot;
         }
@@ -180,13 +184,13 @@ namespace PalaceMod
             lastBuildFrame = Time.frameCount;
             foreach (var e in entryList)
             {
-                e.Amount = 0;
+                e.Amount = e.Cores = 0;
                 e.Denied = false;
                 e.Focussed = false;
             }
             foreach (var income in IncomeCalculator.All())
             {
-                if (income.IncomeIfStanding <= 0) continue;
+                if (income.IncomeIfStanding <= 0 && income.CoresIfStanding <= 0) continue;
                 var slot = income.Slot;
                 var root = Root(slot);
                 if (!entries.TryGetValue(root, out var e))
@@ -198,6 +202,7 @@ namespace PalaceMod
                 var bi = slot.buildingInteractor;
                 if (e.Interactor == null || root == slot) e.Interactor = root.buildingInteractor != null ? root.buildingInteractor : bi;
                 e.Amount += income.IncomeIfStanding;
+                e.Cores += income.CoresIfStanding;
                 if (income.KnockedOut) e.Denied = true;
                 if (bi != null && bi.Focussed) e.Focussed = true;
             }
@@ -290,14 +295,15 @@ namespace PalaceMod
             Collect();
             var sb = new StringBuilder();
             sb.AppendLine($"shown={ShouldShow()} previews={BuildingInteractor.displayAllBuildPreviews} font={font?.name}");
-            int total = 0;
+            int total = 0, cores = 0;
             foreach (var e in entryList)
             {
-                if (e.Amount <= 0) continue;
+                if (e.Amount <= 0 && e.Cores <= 0) continue;
                 total += e.Amount;
-                sb.AppendLine($"  {e.Slot.name} ({e.Slot.LOCIDENTIFIER_NAME} lvl {e.Slot.Level}): {e.Amount}{(e.Denied ? " denied" : "")}");
+                cores += e.Cores;
+                sb.AppendLine($"  {e.Slot.name} ({e.Slot.LOCIDENTIFIER_NAME} lvl {e.Slot.Level}): {e.Amount}{(e.Cores > 0 ? $" + {e.Cores} cores" : "")}{(e.Denied ? " denied" : "")}");
             }
-            sb.Append($"total={total}");
+            sb.Append($"total={total}{(Currency.InCraaghelm ? $" cores={cores}" : "")}");
             return sb.ToString();
         }
     }
