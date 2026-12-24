@@ -54,7 +54,7 @@ namespace PalaceMod
         {
             base.Awake(plugin);
             PauseMenu.AddButton("analytics", "Run Analytics", Open, order: 20, visible: () => Rules.Available);
-            DevCommands.Register("analytics", "analytics [open|kill|build <n>|reload [disk|fresh]|dump|scenario <income> <fromNight> <faster> <spend%|avg>]   run analytics: summary, open the frame, end the night, scenario", Command);
+            DevCommands.Register("analytics", "analytics [open [score|projection]|kill|build <n>|reload [disk|fresh]|dump|scenario <income> <fromNight> <faster> <spend%|avg>]   run analytics: summary, open the planner or a tab, end the night, scenario", Command);
             // The match save only holds the history as of the last dawn; a savestate keeps it as of the moment.
             SaveStates.RegisterState("analytics",
                 () => IsEnabled && history != null && trackedScore != null && history.level == trackedScore.gameObject.scene.name ? new SavedHistory { json = history.ToJson() } : null,
@@ -343,8 +343,9 @@ namespace PalaceMod
             switch (args.FirstOrDefault()?.ToLowerInvariant())
             {
                 case "open":
-                    Open();
-                    return frame != null && frame.IsOpen ? "opened" : throw new InvalidOperationException("didn't open; see the log");
+                    if (args.Length > 1) OpenTab(char.ToUpperInvariant(args[1][0]) + args[1].Substring(1).ToLowerInvariant());
+                    else Open();
+                    return UIFrameManager.instance.ActiveFrame != null ? $"opened {UIFrameManager.instance.ActiveFrame.name}" : throw new InvalidOperationException("didn't open; see the log");
                 case "kill":
                     GameplayImpact.Mark("Dev: killed all enemies");
                     Hp.KillAllEnemyUnits();
