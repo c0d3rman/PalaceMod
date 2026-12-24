@@ -81,25 +81,27 @@ namespace PalaceMod
 
         private static string Describe(Component c)
         {
+            // Not "?.name": an unassigned serialized reference isn't null to C#, and Unity 6 throws on it.
+            static string Name(Object o) => o != null ? o.name : "none";
             static string Col(Color col) => "#" + ColorUtility.ToHtmlStringRGBA(col);
             switch (c)
             {
                 case TextMeshProUGUI tmp:
                     string s = tmp.text ?? "";
                     if (s.Length > 30) s = s.Substring(0, 30) + "...";
-                    return $"TMP(\"{s.Replace("\n", "\\n")}\" {tmp.font?.name} mat={tmp.fontSharedMaterial?.name} {tmp.fontSize:0.#}pt {Col(tmp.color)} {tmp.alignment}{(tmp.enableWordWrapping ? " wrap" : "")} m={tmp.margin.x:0},{tmp.margin.y:0},{tmp.margin.z:0},{tmp.margin.w:0} lines={tmp.textInfo?.lineCount})";
+                    return $"TMP(\"{s.Replace("\n", "\\n")}\" {Name(tmp.font)} mat={Name(tmp.fontSharedMaterial)} {tmp.fontSize:0.#}pt {Col(tmp.color)} {tmp.alignment}{(tmp.enableWordWrapping ? " wrap" : "")} m={tmp.margin.x:0},{tmp.margin.y:0},{tmp.margin.z:0},{tmp.margin.w:0} lines={tmp.textInfo?.lineCount})";
                 case MPUIKIT.MPImageBasic mp:
-                    return $"MPImageBasic({mp.sprite?.name ?? "none"} {Col(mp.color)} mat={mp.material?.name})";
+                    return $"MPImageBasic({Name(mp.sprite)} {Col(mp.color)} mat={Name(mp.material)})";
                 case MPUIKIT.MPImage mpi:
-                    return $"MPImage({mpi.sprite?.name ?? "none"} {Col(mpi.color)} {mpi.DrawShape} r={mpi.Rectangle.CornerRadius} stroke={mpi.StrokeWidth} outline={mpi.OutlineWidth} {Col(mpi.OutlineColor)} falloff={mpi.FalloffDistance})";
+                    return $"MPImage({Name(mpi.sprite)} {Col(mpi.color)} {mpi.DrawShape} r={mpi.Rectangle.CornerRadius} stroke={mpi.StrokeWidth} outline={mpi.OutlineWidth} {Col(mpi.OutlineColor)} falloff={mpi.FalloffDistance})";
                 case Image img:
-                    return $"Image({img.sprite?.name ?? "none"} {img.type} {Col(img.color)} mat={img.material?.name})";
+                    return $"Image({Name(img.sprite)} {img.type} {Col(img.color)} mat={Name(img.material)})";
                 case LayoutGroup lg:
                     return $"{lg.GetType().Name}(pad {lg.padding.left},{lg.padding.right},{lg.padding.top},{lg.padding.bottom}{(lg is HorizontalOrVerticalLayoutGroup h ? $" sp {h.spacing}" : "")})";
                 case TFUITextButton b:
-                    return $"TFUITextButton(nav u={b.topNav?.name} d={b.botNav?.name} l={b.leftNav?.name} r={b.rightNav?.name}, onApply {b.onApply.GetPersistentEventCount()})";
+                    return $"TFUITextButton(nav u={Name(b.topNav)} d={Name(b.botNav)} l={Name(b.leftNav)} r={Name(b.rightNav)}, onApply {b.onApply.GetPersistentEventCount()})";
                 case ThronefallUIElement e:
-                    return $"{e.GetType().Name}(nav u={e.topNav?.name} d={e.botNav?.name})";
+                    return $"{e.GetType().Name}(nav u={Name(e.topNav)} d={Name(e.botNav)})";
                 case Canvas cv:
                     return $"Canvas({cv.renderMode} order {cv.sortingOrder} override {cv.overrideSorting})";
                 case CanvasScaler cs:
