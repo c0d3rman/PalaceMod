@@ -8,7 +8,7 @@ using UnityEngine;
     Each remaining night k is simulated in the game's order:
       day k     spend: the first projected day spends `SpendShare` of everything on hand (bank + already spent today);
                 later days spend that share of what came in since the previous day.
-      dusk k    Interest perk pays min(max, ceil(balance / each)).
+      dusk k    the interest perks pay: the base game's min(max, ceil(balance / each)), Craaghelm's per full batch held.
       night k   enemies drop the wave's gold (WaveInfo.goldReward); the night scores base + time bonus (for the assumed
                 seconds after the last spawn) + protection bonus (for the assumed share of buildings left standing).
       dawn k    buildings pay IncomeCalculator's income for that dawn, plus the scenario's extra income.
@@ -40,6 +40,8 @@ namespace PalaceMod
     public sealed class ProjectedNight
     {
         public int Night;
+        /// <summary>False while a Craaghelm mutator hides the wave: its enemies aren't to be shown.</summary>
+        public bool EnemiesKnown;
         public int Enemies;
         public float EnemyHp;
         public int EnemyGold;
@@ -111,7 +113,7 @@ namespace PalaceMod
 
             for (int k = first; k <= last; k++)
             {
-                var pn = new ProjectedNight { Night = k, InProgress = night && k == first };
+                var pn = new ProjectedNight { Night = k, InProgress = night && k == first, EnemiesKnown = CompendiumStats.WaveKnown(k - 1) };
                 var info = EnemySpawner.GetWaveInfoByNumber(k - 1);
                 if (info != null)
                 {
@@ -218,12 +220,17 @@ namespace PalaceMod
 
         private static int Interest(int balance)
         {
+            // Craaghelm's own interest perk; like the game's CurrentAfterDayInterest, for a given balance.
+            int craaghelm = 0;
+            var cycle = PerkInterestPerCycle.instance;
+            if (cycle != null && cycle.data != null && cycle.data.requiredPerk != null && PerkManager.IsEquipped(cycle.data.requiredPerk))
+                craaghelm = Mathf.Min(cycle.data.maximumInterest, Mathf.FloorToInt((float)balance / cycle.data.batchSize) * cycle.data.interestPerBatch);
             var perk = InterestPerk.instance;
-            if (perk == null) return 0;
+            if (perk == null) return craaghelm;
             var t = Traverse.Create(perk);
             int each = Mathf.Max(1, t.Field("interestForEach").GetValue<int>());
             int max = t.Field("maximumInterest").GetValue<int>();
-            return Mathf.Min(max, Mathf.CeilToInt((float)Mathf.Max(0, balance) / each));
+            return craaghelm + Mathf.Min(max, Mathf.CeilToInt((float)Mathf.Max(0, balance) / each));
         }
     }
 }

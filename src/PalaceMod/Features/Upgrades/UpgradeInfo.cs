@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using UnityEngine;
 
 /*
@@ -31,6 +32,33 @@ namespace PalaceMod
             while (slot != null && slot.ActivatorUpgradesThis && slot.ActivatorBuilding != null && guard++ < 8)
                 slot = slot.ActivatorBuilding;
             return slot;
+        }
+
+        private static readonly AccessTools.FieldRef<BuildSlot, bool> HasBoostField = AccessTools.FieldRefAccess<BuildSlot, bool>("hasBoost");
+
+        /// <summary>Whether this building can be boosted once fully upgraded (Craaghelm; paid in energy cores).</summary>
+        internal static bool HasBoost(BuildSlot slot)
+        {
+            slot = Owner(slot);
+            return slot != null && HasBoostField(slot) && slot.BoostUpgrade != null;
+        }
+
+        internal static string BoostName(BuildSlot slot) => Translate(Owner(slot).LOCIDENTIFIER_BOOST_HEADER(), "Boost");
+
+        internal static string BoostText(BuildSlot slot) => Translate(Owner(slot).GET_LOCIDENTIFIER_BOOST_PREFIX, "");
+
+        /// <summary>How many steps of the tree this slot can use: Craaghelm's slots can stop short of the whole tree.</summary>
+        internal static int StepLimit(BuildSlot slot)
+        {
+            int count = slot.OwnUpgrades.Count;
+            return slot is BuildSlotExt ext ? Mathf.Clamp(ext.maxLevel + 1, 0, count) : count;
+        }
+
+        /// <summary>What the next step costs, in its own currency; only meaningful while <see cref="Next"/> has one.</summary>
+        internal static (int Amount, bool Cores) NextCost(BuildSlot slot)
+        {
+            int cores = slot.NextUpgradeOrBuildEnergyCoreCost;
+            return cores > 0 ? (cores, true) : (slot.NextUpgradeOrBuildCost, false);
         }
 
         internal static bool IsBuilt(BuildSlot slot) => slot != null && Owner(slot).Level >= 1;
@@ -69,7 +97,7 @@ namespace PalaceMod
             slot = Owner(slot);
             if (slot == null) return steps;
             var upgrades = slot.OwnUpgrades;
-            for (int i = slot.Level + 1; i < upgrades.Count; i++)
+            for (int i = slot.Level + 1; i < StepLimit(slot); i++)
             {
                 if (upgrades[i].disableInThisMode) break;
                 steps.Add(new Step { Level = i + 1, Upgrade = upgrades[i], BranchIndex = -1 });
@@ -81,7 +109,7 @@ namespace PalaceMod
         internal static bool HasRemaining(BuildSlot slot)
         {
             slot = Owner(slot);
-            return slot != null && slot.Level < slot.OwnUpgrades.Count && !slot.OwnUpgrades[slot.Level].disableInThisMode;
+            return slot != null && slot.Level < StepLimit(slot) && !slot.OwnUpgrades[slot.Level].disableInThisMode;
         }
 
         /// <summary>The highest level this slot can reach right now: its current level plus every tier after it up
@@ -92,7 +120,7 @@ namespace PalaceMod
             if (slot == null) return 0;
             var upgrades = slot.OwnUpgrades;
             int max = Mathf.Min(slot.Level, upgrades.Count);
-            while (max < upgrades.Count && !upgrades[max].disableInThisMode) max++;
+            while (max < StepLimit(slot) && !upgrades[max].disableInThisMode) max++;
             return max;
         }
 

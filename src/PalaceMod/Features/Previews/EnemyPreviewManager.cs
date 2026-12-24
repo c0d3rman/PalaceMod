@@ -16,7 +16,8 @@ using Object = UnityEngine.Object;
     Layout: the panel lives in its own container ("PalaceMod Spawns") parented to the pause frame's "Title " column, so it
     scales with the menu. Its left edge sits just right of the Night selector (or the native grid, if that's wider), its
     bottom just above the "Units:" row, and it grows upward beside the menu buttons. It never reaches the right third of
-    the screen, which the score panel uses.
+    the screen, which the score panel uses, nor the game's minimap. When a Craaghelm mutator hides the coming waves,
+    the panel stays away too.
 */
 namespace PalaceMod
 {
@@ -123,7 +124,7 @@ namespace PalaceMod
         private static List<SpawnGroup> Gather(int wave, bool live)
         {
             var spawner = EnemySpawner.instance;
-            if (spawner == null || wave < 0 || wave >= spawner.waves.Count) return [];
+            if (spawner == null || wave < 0 || wave >= spawner.waves.Count || CompendiumStats.WavesHidden) return [];
 
             // The game's own per-type info (stats for the hover panel, arachnophobia icon), to copy into each group.
             var native = EnemySpawner.GetWaveInfoByNumber(wave).enemies;
@@ -299,12 +300,28 @@ namespace PalaceMod
             float rightLimit = column.InverseTransformPoint(frameRect.TransformPoint(new Vector3(frameRect.rect.xMin + frameRect.rect.width * MaxRightFraction, 0f))).x - column.rect.center.x;
             if (column.Find("Tooltip Background") is RectTransform tooltip && tooltip.anchorMin == rect.anchorMin)
                 rightLimit = Mathf.Min(rightLimit, tooltip.anchoredPosition.x - tooltip.rect.width * tooltip.pivot.x);
+            if (Minimap(pause) is { } minimap)
+            {
+                var corners = new Vector3[4];
+                minimap.GetWorldCorners(corners);
+                rightLimit = Mathf.Min(rightLimit, column.InverseTransformPoint(corners[0]).x - column.rect.center.x);
+            }
             float left = rect.anchoredPosition.x, width = rect.rect.width + BadgeOverhang;
             if (left + width * scale > rightLimit && rightLimit > left) scale = (rightLimit - left) / width;
             rect.localScale = new Vector3(scale, scale, 1f);
 
             foreach (var e in container.GetComponentsInChildren<ThronefallUIElement>(true)) ownElements.Add(e);
             pause.frame.RefetchManagedElements(); // so mouse hover over our icons shows the game's stats panel
+        }
+
+        // The pause menu's minimap: the image that shows the minimap renderer's texture.
+        private static RectTransform Minimap(PauseUILoadoutHelper pause)
+        {
+            var renderer = MinimapRenderer.instance;
+            if (renderer == null || renderer.renderTexture == null) return null;
+            foreach (var image in pause.GetComponentsInChildren<RawImage>(true))
+                if (image.texture == renderer.renderTexture) return image.rectTransform;
+            return null;
         }
 
         private static float NativeGridWidth(PauseUILoadoutHelper pause)

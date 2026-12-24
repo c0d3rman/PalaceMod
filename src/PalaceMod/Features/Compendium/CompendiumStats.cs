@@ -395,14 +395,37 @@ namespace PalaceMod
             return stats;
         }
 
-        /// <summary>The distinct enemy types of a wave (or the next one), by name with their tags.</summary>
+        /// <summary>The stats of a group of units, one entry per distinct set of numbers (units of one type can differ by
+        /// upgrades, veterancy or boosts).</summary>
+        public static List<CombatantStats> UnitVariants(IEnumerable<TaggedObject> units, int previewWaveIndex = -1)
+        {
+            var variants = new List<CombatantStats>();
+            var seen = new HashSet<(float, float, float, float, float, Weapon)>();
+            foreach (var unit in units)
+            {
+                if (unit == null) continue;
+                var attack = unit.GetComponent<AutoAttack>();
+                var key = (unit.GetComponent<Hp>()?.maxHp ?? 0f, unit.GetComponent<PathfindMovementPlayerunit>()?.movementSpeed ?? 0f,
+                    attack?.DamageMultiplyer ?? 0f, attack?.cooldownDuration ?? 0f, RangeFor(attack, TagManager.ETag.EnemyOwned), attack?.weapon);
+                if (seen.Add(key)) variants.Add(Unit(unit, previewWaveIndex));
+            }
+            return variants;
+        }
+
+        /// <summary>True while a Craaghelm mutator hides what the coming waves hold (the game's pause menu leaves them out too).</summary>
+        public static bool WavesHidden => Currency.InCraaghelm && EnemySpawner.instance != null && EnemySpawner.instance.HideWavesInfo;
+
+        /// <summary>Whether a wave's enemies may be shown: always, unless they're hidden and haven't been fought yet.</summary>
+        public static bool WaveKnown(int waveIndex) => !WavesHidden || waveIndex < NextWaveIndex();
+
+        /// <summary>The distinct enemy types of a wave (or the next one), by name with their tags; none while they're hidden.</summary>
         public static List<(string Label, HashSet<TagManager.ETag> Tags)> EnemyTargets(int waveIndex)
         {
             var list = new List<(string, HashSet<TagManager.ETag>)>();
             var spawner = EnemySpawner.instance;
             if (spawner == null) return list;
             if (waveIndex < 0) waveIndex = NextWaveIndex();
-            if (waveIndex < 0 || waveIndex >= spawner.waves.Count) return list;
+            if (waveIndex < 0 || waveIndex >= spawner.waves.Count || !WaveKnown(waveIndex)) return list;
             var seen = new HashSet<string>();
             foreach (var spawn in spawner.waves[waveIndex].spawns)
             {

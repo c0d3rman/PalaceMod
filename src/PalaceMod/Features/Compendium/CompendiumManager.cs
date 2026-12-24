@@ -43,27 +43,28 @@ namespace PalaceMod
             frame.Open();
         }
 
-        private static string Coin(int amount) => $"{amount}<sprite name=\"coin\">";
-
         // ---------------------------------------------------------------- shared text
 
         /// <summary>A stats block for a tooltip: one line per stat (base → actual where they differ), then what changed them.</summary>
-        internal static string StatBlock(CombatantStats s, bool isEnemy)
+        internal static string StatBlock(CombatantStats s, bool isEnemy) => StatBlock([s], isEnemy);
+
+        internal static string StatBlock(List<CombatantStats> group, bool isEnemy)
         {
             var sb = new StringBuilder();
-            void Line(string label, float b, float a)
+            void Line(string label, System.Func<StatLine, float> value)
             {
-                if (a == 0f && b == 0f) return;
+                var text = StatDetailsManager.SpanText(group, value);
+                if (text == null) return;
                 if (sb.Length > 0) sb.Append('\n');
-                sb.Append(label).Append(": ").Append(StatDetailsManager.ValueText(b, a));
+                sb.Append(label).Append(": ").Append(text);
             }
-            Line("Health", s.Base.Hp, s.Actual.Hp);
-            Line("Damage", s.Base.Damage, s.Actual.Damage);
-            Line("Attack cooldown", s.Base.Cooldown, s.Actual.Cooldown);
-            Line("Range", s.Base.Range, s.Actual.Range);
-            Line("Speed", s.Base.Speed, s.Actual.Speed);
-            Line("Projectile speed", s.Base.ProjectileSpeed, s.Actual.ProjectileSpeed);
-            var details = StatDetailsManager.DetailLines(s, isEnemy);
+            Line("Health", l => l.Hp);
+            Line("Damage", l => l.Damage);
+            Line("Attack cooldown", l => l.Cooldown);
+            Line("Range", l => l.Range);
+            Line("Speed", l => l.Speed);
+            Line("Projectile speed", l => l.ProjectileSpeed);
+            var details = StatDetailsManager.DetailLines(group, isEnemy);
             if (details.Length > 0) sb.Append("\n\n").Append(details);
             return sb.ToString();
         }
@@ -89,20 +90,21 @@ namespace PalaceMod
                     frame.Refresh();
                 });
             }
+            if (CompendiumStats.WavesHidden) page.Text(HiddenText);
             for (int w = first; w < spawner.waves.Count; w++)
             {
+                bool known = CompendiumStats.WaveKnown(w);
                 var wave = spawner.waves[w];
                 string state = w < next ? " (done)" : w == next ? (DayNightCycle.Instance?.CurrentTimestate == DayNightCycle.Timestate.Night ? " (now)" : " (next)") : "";
                 page.Header($"{CompendiumStats.Translate("Menu/Night")} {w + 1}/{spawner.waves.Count}{state}");
-                if (wave.difficultyMulti != 1f)
+                if (known && wave.difficultyMulti != 1f)
                     page.Text($"{CompendiumStats.Translate("Menu/DifficultyBoost")}: {CompendiumStats.Percent(wave.difficultyMulti)} health, {CompendiumStats.Percent(Mathf.Lerp(1f, wave.difficultyMulti, 0.5f))} damage");
                 // A subheading per spawn location (named like the pause menu's spawn panel); under it, enemies grouped
                 // like the pause menu (same enemy and elite).
                 var places = new List<(string Name, List<(GameObject Prefab, bool Elite, int Count)> Enemies)>();
-                int gold = 0;
                 foreach (var spawn in wave.spawns)
                 {
-                    gold += spawn.goldCoins;
+                    if (!known) break;
                     if (spawn.enemyPrefab == null || spawn.enemyPrefab.GetComponent<ScreenMarkerIcon>() == null) continue;
                     string name = spawn.spawnLine != null ? SpawnLocations.Name(spawn.spawnLine) : "Elsewhere";
                     int p = places.FindIndex(x => x.Name == name);
@@ -123,9 +125,14 @@ namespace PalaceMod
                             () => StatBlock(CompendiumStats.Enemy(g.Prefab, g.Elite, waveIndex), true), icon: stats.Icon);
                     }
                 }
-                if (gold > 0) page.Row("Gold dropped", Coin(gold), "Gold this night's enemies drop when killed.");
+                // Shown for hidden nights too, as in the pause menu.
+                var drops = EnemySpawner.GetWaveInfoByNumber(w);
+                if (drops.goldReward > 0) page.Row($"{Currency.Title} dropped", Currency.Money(drops.goldReward), $"{Currency.Title} this night's enemies drop when killed.");
+                if (drops.energyCoreReward > 0) page.Row("Energy cores dropped", Currency.Cores(drops.energyCoreReward), "Energy cores this night's enemies drop when killed.");
             }
         }
+
+        private const string HiddenText = "A mutator you equipped hides the coming nights' enemies.";
 
         // A spawn location under a night's header: smaller than the header, in the game's bold body font.
         private static void Subheading(ModPage page, string text)
@@ -143,7 +150,7 @@ namespace PalaceMod
             var order = new List<GameObject>();
             var nights = new Dictionary<GameObject, List<string>>();
             var elites = new HashSet<GameObject>();
-            for (int w = 0; w < spawner.waves.Count; w++)
+            for (int w = 0; w < spawner.waves.Count && CompendiumStats.WaveKnown(w); w++)
                 foreach (var spawn in spawner.waves[w].spawns)
                 {
                     var prefab = spawn.enemyPrefab;
@@ -153,6 +160,7 @@ namespace PalaceMod
                     if (!list.Contains(n)) list.Add(n);
                     if (spawn.eliteEnemies) elites.Add(prefab);
                 }
+            if (CompendiumStats.WavesHidden) page.Text(HiddenText + " Those you've already fought are listed here.");
             page.Text($"Actual values are for night {next + 1}. * = elite.");
             foreach (var prefab in order)
             {
@@ -184,15 +192,16 @@ namespace PalaceMod
             foreach (var group in groups)
             {
                 var unit = group[0];
-                var stats = CompendiumStats.Unit(unit, wave);
-                page.Row($"{stats.Name} ×{group.Count}", $"{CompendiumStats.Format(stats.Actual.Hp)}<sprite name=\"heart\">", () =>
+                var units = group;
+                var stats = CompendiumStats.UnitVariants(units, wave);
+                page.Row($"{stats[0].Name} ×{group.Count}", $"{StatDetailsManager.SpanText(stats, l => l.Hp)}<sprite name=\"heart\">", () =>
                 {
                     if (unit == null) return "This unit is gone.";
                     var marker = unit.GetComponent<ScreenMarkerIcon>();
                     var description = marker != null ? marker.UnitDescription : "";
-                    var block = StatBlock(CompendiumStats.Unit(unit, wave), false);
+                    var block = StatBlock(CompendiumStats.UnitVariants(units, wave), false);
                     return string.IsNullOrEmpty(description) ? block : description + "\n\n" + block;
-                }, icon: stats.Icon);
+                }, icon: stats[0].Icon);
             }
         }
 
@@ -205,7 +214,7 @@ namespace PalaceMod
             foreach (var slot in Resources.FindObjectsOfTypeAll<BuildSlot>().Where(b => b.gameObject.scene.isLoaded))
             {
                 if (slot.ActivatorUpgradesThis || slot.OwnUpgrades == null || slot.OwnUpgrades.Count == 0) continue;
-                var key = slot.buildingName + "|" + string.Join(",", slot.OwnUpgrades.Select(u => u.cost));
+                var key = slot.buildingName + "|" + string.Join(",", slot.OwnUpgrades.Select(u => $"{u.cost}/{u.energyCoreCost}")) + "|" + UpgradeInfo.StepLimit(slot);
                 int i = groups.FindIndex(g => g.Key == key);
                 if (i < 0) groups.Add((key, [slot]));
                 else groups[i].Slots.Add(slot);
@@ -218,7 +227,7 @@ namespace PalaceMod
                 page.Header(CompendiumStats.Translate(slot.LOCIDENTIFIER_NAME) + (slots.Count > 1 ? $" ×{slots.Count}" : ""));
                 if (built > 0) page.Text(slots.Count > 1 ? $"Built: {built}. Levels: {string.Join(", ", slots.Select(s => s.Level))}" : $"Level {slot.Level}");
                 var upgrades = slot.OwnUpgrades;
-                for (int level = 0; level < upgrades.Count; level++)
+                for (int level = 0; level < UpgradeInfo.StepLimit(slot); level++)
                 {
                     var upgrade = upgrades[level];
                     if (upgrade.disableInThisMode) continue;
@@ -226,7 +235,7 @@ namespace PalaceMod
                     var label = level == 0 ? CompendiumStats.Translate("Tooltip/Build") : $"{CompendiumStats.Translate("Menu/Level")} {level + 1}";
                     var branches = Branches(upgrade);
                     bool choice = branches.Count > 1;
-                    page.Row(label, Coin(upgrade.cost), () => LevelText(slot, lvl, withChanges: !choice));
+                    page.Row(label, Currency.Cost(upgrade.cost, upgrade.energyCoreCost), () => LevelText(slot, lvl, withChanges: !choice));
                     // A choice gets one row per option (its icon, its own short tooltip), so no tooltip lists them all.
                     if (!choice) continue;
                     foreach (var branch in branches)
@@ -241,6 +250,8 @@ namespace PalaceMod
                         }, icon: details.icon);
                     }
                 }
+                if (UpgradeInfo.HasBoost(slot))
+                    page.Row(UpgradeInfo.BoostName(slot), Currency.Cores(slot.BoostUpgrade.energyCoreCost), () => UpgradeInfo.BoostText(slot));
             }
         }
 
@@ -260,7 +271,8 @@ namespace PalaceMod
         {
             var changes = new List<string>();
             if (branch.hpChange != 0) changes.Add($"{(branch.hpChange > 0 ? "+" : "")}{branch.hpChange}<sprite name=\"heart\">");
-            if (branch.goldIncomeChange != 0) changes.Add($"{(branch.goldIncomeChange > 0 ? "+" : "")}{branch.goldIncomeChange}<sprite name=\"coin\">/day");
+            if (branch.goldIncomeChange != 0) changes.Add($"{(branch.goldIncomeChange > 0 ? "+" : "")}{Currency.Money(branch.goldIncomeChange)}/day");
+            if (branch.energyCoreIncomeChange != 0) changes.Add($"{(branch.energyCoreIncomeChange > 0 ? "+" : "")}{Currency.Cores(branch.energyCoreIncomeChange)}/day");
             return string.Join("  ", changes);
         }
 
@@ -289,7 +301,9 @@ namespace PalaceMod
                     page.Row(CompendiumStats.Translate("Menu/Locked"), locked.Count.ToString(), () =>
                         string.Join("\n", locked.Select(e => e.GetLockedTooltip()).Distinct()));
             }
-            var all = perks.allEquippables.Where(e => e != null).ToList();
+            // Only what this realm's loadout screen offers: the base game and Craaghelm share some items and not others.
+            var pack = Equippable.CurrentContentPack;
+            var all = perks.allEquippables.Where(e => e != null && e.IsAvailableInContentPack(pack)).ToList();
             Section("Weapons", all.OfType<EquippableWeapon>());
             Section("Perks", all.OfType<EquippablePerk>());
             Section("Mutators", all.OfType<EquippableMutation>());

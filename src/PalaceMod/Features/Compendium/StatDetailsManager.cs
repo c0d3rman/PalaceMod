@@ -8,8 +8,8 @@ using UnityEngine.UI;
 
 /*
     Enriches the pause menu's native stats panel (2.13+: hover an enemy of the coming night or one of your units).
-    The game shows prefab values for enemies and leaves out most multipliers for units; this shows "base → actual"
-    in each row and lists what changed the numbers (night difficulty, elite, perks, Blacksmith upgrades) and damage
+    The game shows prefab values for enemies, and for units a span over all units of the tile that leaves out Blacksmith
+    upgrades and splash; this shows "base → actual" in each row (as spans where units differ) and lists what changed the numbers (night difficulty, elite, perks, Blacksmith upgrades) and damage
     against other targets under the description. Values come from CompendiumStats.
 
     Respects the game's own "unit stats" setting (SettingsManager.EnableUnitStats): when that's off, nothing changes.
@@ -102,7 +102,7 @@ namespace PalaceMod
                     var name = CompendiumStats.Translate(slot.LOCIDENTIFIER_NAME);
                     if (name.IndexOf(args[0], System.StringComparison.OrdinalIgnoreCase) < 0 && slot.buildingName.IndexOf(args[0], System.StringComparison.OrdinalIgnoreCase) < 0) continue;
                     slot.ActivateIgrnoringActivatorLevel();
-                    for (int i = 0; i < levels && slot.Level < slot.OwnUpgrades.Count; i++)
+                    for (int i = 0; i < levels && slot.Level < UpgradeInfo.MaxLevel(slot); i++)
                     {
                         var branches = slot.OwnUpgrades[slot.Level].upgradeBranches;
                         slot.ForceManualUpgradeWithoutFeedbackEffects(branches[Mathf.Min(branch, branches.Count - 1)]);
@@ -137,7 +137,7 @@ namespace PalaceMod
                 if (!Feature<StatDetailsManager>.On || SettingsManager.Instance == null) return;
                 bool gameShowsStats = SettingsManager.Instance.EnableUnitStats;
                 if (!gameShowsStats && !alwaysShow.Value) return;
-                CombatantStats stats = null;
+                List<CombatantStats> stats = null;
                 var enemy = CurrentEnemy(__instance);
                 var unit = CurrentUnit(__instance);
                 var pause = __instance.GetComponentInParent<PauseUILoadoutHelper>();
@@ -145,18 +145,19 @@ namespace PalaceMod
                 if (enemy != null && enemy.Data != null)
                 {
                     var prefab = CompendiumStats.FindWavePrefab(wave, enemy.Data.enemyName, enemy.Data.enemyIcon, enemy.Data.eliteEnemy);
-                    if (prefab != null) stats = CompendiumStats.Enemy(prefab, enemy.Data.eliteEnemy, wave);
+                    if (prefab != null) stats = [CompendiumStats.Enemy(prefab, enemy.Data.eliteEnemy, wave)];
                 }
                 else if (unit != null && unit.Data != null)
                 {
-                    var group = CompendiumStats.LiveUnitGroups().FirstOrDefault(g =>
+                    // The upgrades view splits a type by its building's upgrades, so its tiles know their own units.
+                    var group = UpgradesViewManager.UnitsBehind(unit.Data) ?? CompendiumStats.LiveUnitGroups().FirstOrDefault(g =>
                     {
                         var marker = g[0].GetComponent<ScreenMarkerIcon>();
                         return marker.sprite == unit.Data.unitIcon && marker.UnitName == unit.Data.unitName;
                     });
-                    if (group != null) stats = CompendiumStats.Unit(group[0], wave);
+                    if (group != null) stats = CompendiumStats.UnitVariants(group, wave);
                 }
-                if (stats == null) return;
+                if (stats == null || stats.Count == 0) return;
 
                 if (__instance.UnitStatsDisplay != null)
                 {
@@ -221,22 +222,34 @@ namespace PalaceMod
             unwrapped.Clear();
         }
 
-        private static void WriteRows(UnitStatsDisplayUI display, CombatantStats stats)
+        private static void WriteRows(UnitStatsDisplayUI display, List<CombatantStats> stats)
         {
             Widen(display);
-            var b = stats.Base;
-            var a = stats.Actual;
-            float[] baseValues = [b.Hp, b.Speed, b.Range, b.Damage, b.Cooldown, b.ProjectileSpeed];
-            float[] actualValues = [a.Hp, a.Speed, a.Range, a.Damage, a.Cooldown, a.ProjectileSpeed];
             for (int i = 0; i < RowFields.Length; i++)
             {
                 var text = Traverse.Create(display).Field(RowFields[i]).GetValue<TextMeshProUGUI>();
                 if (text == null) continue;
-                bool show = actualValues[i] != 0f || baseValues[i] != 0f;
-                text.transform.parent.gameObject.SetActive(show);
-                if (show) text.text = ValueText(baseValues[i], actualValues[i]);
+                var row = SpanText(stats, RowValues[i]);
+                text.transform.parent.gameObject.SetActive(row != null);
+                if (row != null) text.text = row;
             }
         }
+
+        private static readonly System.Func<StatLine, float>[] RowValues = [l => l.Hp, l => l.Speed, l => l.Range, l => l.Damage, l => l.Cooldown, l => l.ProjectileSpeed];
+
+        /// <summary>One stat over a group: "base → actual", each a "min - max" span where units differ; null if nobody has it.</summary>
+        internal static string SpanText(List<CombatantStats> stats, System.Func<StatLine, float> value) =>
+            SpanText(stats.Select(s => (value(s.Base), value(s.Actual))).ToList());
+
+        private static string SpanText(List<(float Base, float Actual)> values)
+        {
+            if (values.All(v => v.Base == 0f && v.Actual == 0f)) return null;
+            string b = Span(values.Min(v => v.Base), values.Max(v => v.Base)), a = Span(values.Min(v => v.Actual), values.Max(v => v.Actual));
+            return a == b ? a : $"<alpha=#99>{b}<alpha=#FF>{Arrow}{a}";
+        }
+
+        private static string Span(float min, float max) =>
+            CompendiumStats.SameShown(min, max) ? CompendiumStats.Format(max) : $"{CompendiumStats.Format(min)} - {CompendiumStats.Format(max)}";
 
         internal static string ValueText(float baseValue, float actual) =>
             CompendiumStats.SameShown(baseValue, actual)
@@ -244,32 +257,34 @@ namespace PalaceMod
                 : $"<alpha=#99>{CompendiumStats.Format(baseValue)}<alpha=#FF>{Arrow}{CompendiumStats.Format(actual)}";
 
         /// <summary>What changed the numbers, and damage against other targets where it differs.</summary>
-        internal static string DetailLines(CombatantStats stats, bool isEnemy)
+        internal static string DetailLines(List<CombatantStats> stats, bool isEnemy)
         {
             var sb = new StringBuilder();
-            foreach (var m in stats.Modifiers)
+            foreach (var same in stats.SelectMany(s => s.Modifiers).GroupBy(m => m.Label))
             {
-                var what = m.Describe();
-                if (what.Length == 0) continue;
+                var what = same.OrderBy(m => m.Damage).Select(m => m.Describe()).Where(t => t.Length > 0).Distinct().ToList();
+                if (what.Count == 0) continue;
                 if (sb.Length > 0) sb.Append('\n');
-                sb.Append(m.Label).Append(": ").Append(what);
+                sb.Append(same.Key).Append(": ").Append(what.Count == 1 ? what[0] : $"{what[0]} to {what[what.Count - 1]}");
+                if (same.Count() < stats.Count) sb.Append(" (some)");
             }
-            if (stats.SplashActual > 0f)
+            if (stats.Any(s => s.SplashActual > 0f))
             {
                 if (sb.Length > 0) sb.Append('\n');
-                sb.Append("Splash damage: ").Append(ValueText(stats.SplashBase, stats.SplashActual));
+                sb.Append("Splash damage: ").Append(SpanText(stats.Select(s => (s.SplashBase, s.SplashActual)).ToList()));
             }
             // Other targets: only those that take a different amount than the main row shows, at most four.
             int shown = 0;
-            var mainActual = stats.Actual.Damage;
+            var mainActual = stats[0].Actual.Damage;
             var seen = new HashSet<string>();
-            foreach (var vs in stats.DamageByTarget)
+            foreach (var vs in stats[0].DamageByTarget)
             {
                 if (isEnemy && vs.Target == "You") continue;
                 if (CompendiumStats.SameShown(vs.Actual, mainActual) || !seen.Add(vs.Target)) continue;
                 if (shown == 4) break;
                 if (sb.Length > 0) sb.Append('\n');
-                sb.Append("vs ").Append(vs.Target).Append(": ").Append(ValueText(vs.Base, vs.Actual));
+                sb.Append("vs ").Append(vs.Target).Append(": ").Append(SpanText(
+                    stats.SelectMany(s => s.DamageByTarget.Where(d => d.Target == vs.Target).Take(1)).Select(d => (d.Base, d.Actual)).ToList()) ?? "0");
                 shown++;
             }
             return sb.ToString();

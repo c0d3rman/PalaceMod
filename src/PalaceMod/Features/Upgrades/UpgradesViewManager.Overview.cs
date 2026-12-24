@@ -91,7 +91,7 @@ namespace PalaceMod
             foreach (var slot in UpgradeInfo.AllBuilt().OrderBy(s => s.OwnUpgrades[0].cost))
             {
                 string name = UpgradeInfo.BuildingName(slot);
-                string key = $"{name}|{slot.Level}|{UpgradeInfo.MaxLevel(slot)}|{string.Join(",", UpgradeInfo.Taken(slot).Select(t => t.BranchIndex))}";
+                string key = $"{name}|{slot.Level}|{UpgradeInfo.MaxLevel(slot)}|{slot.isBoosted}|{string.Join(",", UpgradeInfo.Taken(slot).Select(t => t.BranchIndex))}";
                 if (!keys.TryGetValue(key, out var group))
                 {
                     group = new BuildingGroup { Name = name };
@@ -105,13 +105,19 @@ namespace PalaceMod
 
         private static string Title(BuildingGroup group) => group.Slots.Count > 1 ? $"{group.Name} ×{group.Slots.Count}" : group.Name;
 
-        private static string Coin(int amount) => $"{amount}<sprite name=\"coin\">";
+        private static string NextPrice(BuildSlot slot)
+        {
+            var (amount, cores) = UpgradeInfo.NextCost(slot);
+            return cores ? Currency.Cores(amount) : Currency.Money(amount);
+        }
 
         /// <summary>One line on a card or in the details: what's next for the building.</summary>
         private static string NextStatus(BuildSlot slot)
         {
-            if (UpgradeInfo.Next(slot) != null) return $"Next {Coin(slot.NextUpgradeOrBuildCost)}";
-            return UpgradeInfo.HasRemaining(slot) ? "Needs castle" : "Max";
+            if (UpgradeInfo.Next(slot) != null) return $"Next {NextPrice(slot)}";
+            if (UpgradeInfo.HasRemaining(slot)) return "Needs castle";
+            if (slot.isBoosted) return "Boosted";
+            return slot.IsBoostAvailable ? $"Boost {Currency.Cores(slot.BoostUpgrade.energyCoreCost)}" : "Max";
         }
 
         /// <summary>Level pips: filled diamonds for levels reached, hollow-looking dim ones for the rest.</summary>
@@ -198,13 +204,18 @@ namespace PalaceMod
             var next = UpgradeInfo.Next(slot);
             if (next is { } n)
             {
-                DetailSection(box.transform, $"Next · Lv {n.Level} · {Coin(slot.NextUpgradeOrBuildCost)}");
+                DetailSection(box.transform, $"Next · Lv {n.Level} · {NextPrice(slot)}");
                 if (n.IsChoice)
                     foreach (var branch in n.Upgrade.upgradeBranches)
                         DetailChoice(box.transform, slot, branch.choiceDetails, null, dim: UpgradeInfo.IsLocked(branch.choiceDetails), textWidth);
                 else AddText(box.transform, Shorten(UpgradeInfo.StepText(slot, n)), ModStyle.BodyFont, 22f, ModStyle.Gold, wrapWidth: width - 56f);
             }
             else DetailSection(box.transform, UpgradeInfo.HasRemaining(slot) ? "Next upgrade needs a higher castle level" : "Fully upgraded");
+            if (UpgradeInfo.HasBoost(slot))
+            {
+                DetailSection(box.transform, $"{UpgradeInfo.BoostName(slot)} · {(slot.isBoosted ? "active" : Currency.Cores(slot.BoostUpgrade.energyCoreCost))}");
+                AddText(box.transform, UpgradeInfo.BoostText(slot), ModStyle.BodyFont, 22f, slot.isBoosted || slot.IsBoostAvailable ? ModStyle.Gold : ModStyle.Dim, wrapWidth: width - 56f).characterSpacing = 0f;
+            }
 
             // Shrink to fit the area rather than run off the screen.
             LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
