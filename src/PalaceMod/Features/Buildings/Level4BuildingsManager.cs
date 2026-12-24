@@ -18,6 +18,9 @@ using UnityEngine.SceneManagement;
     is the slot's sole disabled tier, so a map that caps a building lower on purpose keeps that cap. The usual
     castle-level requirement still applies (a level-4 tower needs a level-4 castle).
 
+    Craaghelm buildings with a boost only offer it at their effective top level. A building waiting for the castle to
+    allow its unlocked tier still counts as being there, so the feature never takes a boost away.
+
     Applied when a level loads (SceneManager.sceneLoaded fires after Awake/OnEnable and before Start, so the
     interactors see the unlocked tiers from their first update). Toggling the setting mid-level also applies or
     re-locks tiers that haven't been bought. Buying an unlocked tier, or loading a save that has one, marks the
@@ -79,6 +82,7 @@ namespace PalaceMod
             var upgrades = slot.OwnUpgrades;
             int last = upgrades.Count - 1;
             if (last < 1 || !upgrades[last].disableInThisMode) return -1;
+            if (slot is BuildSlotExt ext && last > ext.maxLevel) return -1;   // Craaghelm: a cap of the building's own
             for (int i = 0; i < last; i++)
                 if (upgrades[i].disableInThisMode) return -1;   // the map caps this building lower on purpose
             var branches = upgrades[last].upgradeBranches;
@@ -168,6 +172,15 @@ namespace PalaceMod
             private static void Postfix(BuildSlot __instance, BuildSlot.UpgradeBranch upgBranch)
             {
                 if (upgBranch != null) AfterLevelGained(__instance);
+            }
+        }
+
+        [HarmonyPatch(typeof(BuildSlot), nameof(BuildSlot.IsAtEffectiveMaxLevel), MethodType.Getter)]
+        private class BuildSlot_IsAtEffectiveMaxLevel_Patch
+        {
+            private static void Postfix(BuildSlot __instance, ref bool __result)
+            {
+                if (!__result && unlocked.Count > 0 && IsUnlockedTier(__instance, __instance.Level) && !__instance.CanBeUpgraded) __result = true;
             }
         }
 
@@ -269,9 +282,9 @@ namespace PalaceMod
                 for (int i = 0; i < slot.OwnUpgrades.Count; i++)
                 {
                     var u = slot.OwnUpgrades[i];
-                    sb.Append($" | {i}: c{u.cost}{(u.disableInThisMode ? " DIS" : "")} ");
+                    sb.Append($" | {i}: c{u.cost}{(u.energyCoreCost > 0 ? $"/{u.energyCoreCost}cores" : "")}{(u.disableInThisMode ? " DIS" : "")} ");
                     sb.Append(string.Join("/", u.upgradeBranches.Select(b =>
-                        $"{(b.choiceDetails != null ? b.choiceDetails.name : "-")}(m={(b.replacementMesh ? b.replacementMesh.name : "-")},g{b.goldIncomeChange},hp{b.hpChange})")));
+                        $"{(b.choiceDetails != null ? b.choiceDetails.name : "-")}(m={(b.replacementMesh ? b.replacementMesh.name : "-")},g{b.goldIncomeChange}{(b.energyCoreIncomeChange != 0 ? $"/{b.energyCoreIncomeChange}cores" : "")},hp{b.hpChange})")));
                 }
                 sb.AppendLine();
             }
