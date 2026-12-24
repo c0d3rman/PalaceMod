@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using Pathfinding;
+using PalaceMod.Builder.Logic.Bodies;
 using PalaceMod.Builder.Model;
 using PalaceMod.Builder.Model.Logic;
 using UnityEngine;
@@ -181,6 +182,7 @@ namespace PalaceMod.Builder.Level.Templates
                         goldIncomeChange = second ? 0 : SlotTemplates.Income(l, c).TryGetValue("gold", out int g) ? g : 0,
                         hpChange = Mathf.RoundToInt((l.Hp ?? 0f) + (pick?.Hp ?? 0f)),
                     };
+                    if (!second) SlotResources.SetBranchIncome(branch, SlotTemplates.Income(l, c).Where(kv => kv.Key != "gold").ToDictionary(kv => kv.Key, kv => kv.Value));
                     foreach (var name in (l.Show ?? []).Concat(pick?.Show ?? []).Distinct())
                         if (state.Ghost(name, notes) is { } ghost) branch.objectsToActivate.Add(ghost);
                     up.upgradeBranches.Add(branch);

@@ -366,6 +366,13 @@ namespace PalaceMod
             return null;
         }
 
+        /// <summary>A status stops the building's income (level resources read it too).</summary>
+        internal static bool NoIncome(BuildSlot slot) => SlotSheet(slot) is { } s && s.E.Flags.Contains("noIncome");
+
+        /// <summary>A bought boost: the status until dawn, or for <paramref name="seconds"/>.</summary>
+        internal static void Boost(LogicEntity e, string status, double? seconds) =>
+            Stats.Apply(null, e, status, seconds, seconds == null ? "night" : null, 1, null);
+
         private static int Income(Sheet s, int raw)
         {
             double v = Stats.Get(s.E, "income");

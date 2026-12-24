@@ -49,6 +49,8 @@ namespace PalaceMod.Builder.Model
         [JsonProperty("interact")] public InteractDef Interact { get; set; }
         /// <summary>Entities spawned and linked to it when it appears (weak points, riders, ladders).</summary>
         [JsonProperty("parts")] public List<PartDef> Parts { get; set; }
+        /// <summary>Level resources it leaves behind when it dies (levels that don't declare them ignore it).</summary>
+        [JsonProperty("drops")] public List<DropDef> Drops { get; set; }
         /// <summary>The template `convert` turns it into (default: the other side's unit with the same role).</summary>
         [JsonProperty("counterpart")] public string Counterpart { get; set; }
         /// <summary>A light that follows the unit (docs/builder-engine.md, "Light").</summary>

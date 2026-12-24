@@ -130,7 +130,7 @@ namespace PalaceMod.Builder.Model.Logic
                         foreach (var kv in o.Properties())
                         {
                             if (kv.Value.Type is not (JTokenType.Integer or JTokenType.Float)) Error($"{p}.income.{kv.Name}", "must be a number");
-                            if (kv.Name != "gold") CheckResourceName(kv.Name, $"{p}.income.{kv.Name}");
+                            if (kv.Name != "gold") CheckIncomeName(kv.Name.TrimStart('$'), $"{p}.income.{kv.Name}");
                         }
                         break;
                     default: Error(p + ".income", "must be a number of gold, or { \"gold\": 1, \"<resource>\": 1 }"); break;
@@ -167,6 +167,12 @@ namespace PalaceMod.Builder.Model.Logic
                 name = name.TrimStart('$');
                 if (!VarName.IsMatch(name)) { Error(p, "a resource is a level variable: letters, digits and '_'"); return; }
                 if (pack.Levels?.Any(l => l != null) == true && !allLevelVars.Contains(name)) Error(p, $"no level variable \"{name}\" (declare it in logic.vars)");
+            }
+
+            /// <summary>Income is paid in declared resources only (a plain variable has no payout).</summary>
+            private void CheckIncomeName(string name, string p)
+            {
+                if (pack.Levels?.Any(l => l != null) == true && !pack.Levels.SelectMany(ResourceValidator.Ids).Contains(name)) Error(p, $"no resource \"{name}\" (declare it in logic.resources)");
             }
 
             private void CheckLook(List<VisualsDef> look, string p)

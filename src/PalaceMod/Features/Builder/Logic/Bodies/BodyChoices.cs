@@ -57,6 +57,32 @@ namespace PalaceMod.Builder.Logic.Bodies
             return true;
         }
 
+        /// <summary>The same popup for a plain list (a building's boosts): up to 4 of (id, label, description).
+        /// <paramref name="picked"/> gets the picked id; not called on Esc.</summary>
+        public static bool Pick(BuildSlot origin, List<(string id, string label, string description)> items, System.Action<string> picked)
+        {
+            var manager = ChoiceManager.instance;
+            if (manager == null || origin == null || manager.ChoiceCoroutineRunning || items.Count == 0) return false;
+            ours.Clear();
+            var list = new List<Choice>();
+            foreach (var (id, label, description) in items.Take(4))
+            {
+                var choice = new Choice(id, description, null);
+                string key = UnitFactory.LocaPrefix + "choice/" + (++serial);
+                ours[choice] = key;
+                UnitFactory.Texts[key] = label;
+                UnitFactory.Texts[key + " Description"] = description;
+                list.Add(choice);
+            }
+            shown = items.Take(4).Select(i => i.id).ToList();
+            manager.PresentChoices(list, origin, choice =>
+            {
+                if (choice != null) picked(choice.name);
+                ours.Clear();
+            });
+            return true;
+        }
+
         /// <summary>The choices on offer right now, in order: `offer`'s ids (unknown ids skipped) or every choice, minus
         /// those whose `if` is false.</summary>
         public static List<JObject> Offered(BuilderInteractor owner, JArray defs)

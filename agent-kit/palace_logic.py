@@ -2301,8 +2301,8 @@ class _Walker:
             for k, v in inc.items():
                 if not _is_num(v):
                     self.error(f"{p}.income.{k}", "must be a number")
-                if k != "gold":
-                    self.check_resource(k, f"{p}.income.{k}")
+                if k != "gold" and self.lst("levels") and k.lstrip("$") not in {r for l in self.lst("levels") if isinstance(l, dict) for r in resource_ids(l)}:
+                    self.error(f"{p}.income.{k}", f'no resource "{k.lstrip("$")}" (declare it in logic.resources)')
         elif inc is not None:
             self.error(p + ".income", 'must be a number of gold, or { "gold": 1, "<resource>": 1 }')
         scope = self.scope(owner, self.schema.events["signal"])
@@ -2346,6 +2346,8 @@ class _Walker:
             if v.get("meshOffset") is not None and not (isinstance(v["meshOffset"], list) and len(v["meshOffset"]) == 3):
                 self.error(vp + ".meshOffset", "must be [x, y, z]")
             self.between(v.get("meshScale"), 0.001, 1000, vp + ".meshScale")
+            if v.get("tint") is not None and not parse_color(v["tint"]):
+                self.error(vp + ".tint", f"must be a colour: {COLOR_HELP}")
 
     # ---- Declarations
 
@@ -2406,6 +2408,7 @@ class _Walker:
             logic = l["logic"]
             ctx = _LevelCtx(f"levels[{i}].logic", l)
             ctx.vars |= _keys(logic.get("vars"))
+            ctx.vars |= _OSet(resource_ids(l))
             self.all_level_vars |= ctx.vars
             for place in _list(logic.get("places")) or []:
                 if not isinstance(place, dict):
@@ -3074,7 +3077,7 @@ class _Walker:
                 self.error(pp + ".var", 'needs a level variable: "$name"')
                 continue
             if scope.level_vars is not None and v[1:] not in scope.level_vars:
-                self.error(pp + ".var", f'no level variable "{v[1:]}" (declare it in logic.vars)')
+                self.error(pp + ".var", f'no level variable "{v[1:]}" (declare it in logic.vars or logic.resources)')
             self.num(_lnum(x.get("amount")), pp + ".amount", scope, 0, 100000)
             lvl = x.get("level")
             if lvl is not None and not slot:
@@ -3574,6 +3577,8 @@ def validate_logic(pack_json: dict, issues: list, library_presets=None, schema: 
     Checks that need the game (vanilla units and weapons, other installed packs, host slot names) are skipped;
     names {"effects": [...], "sounds": [...]} (the ref cache's lists) turns on the effect and sound name checks."""
     sc = _schema(schema)
+    if isinstance(pack_json, dict):
+        validate_resources(pack_json, issues, sc.data.get("resourceIcons") or [])
     if not isinstance(pack_json, dict) or not has_logic(pack_json):
         return issues
     expanded = expand_presets(pack_json, issues, library_presets, sc)
@@ -3582,6 +3587,134 @@ def validate_logic(pack_json: dict, issues: list, library_presets=None, schema: 
     _Walker(pack_json, expanded, issues, sc, names).run()
     unknown_fields(pack_json, "pack", "", issues, sc)
     return issues
+
+
+def _dicts(x):
+    """(index, item) of a list's objects."""
+    return [(i, y) for i, y in enumerate(x) if isinstance(y, dict)] if isinstance(x, list) else []
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def resource_ids(level):
+    logic = level.get("logic") if isinstance(level, dict) else None
+    return [r["id"] for _, r in _dicts((logic or {}).get("resources")) if isinstance(r.get("id"), str)]
+
+
+def validate_resources(pack: dict, issues: list, icons):
+    """ResourceValidator.Check: level resources, drops, `income` and `pay` maps, boosts."""
+    def error(p, m):
+        issues.append(("error", p, m))
+
+    def whole(v, lo, hi, p):
+        if v is not None and (not _number(v) or v != int(v) or v < lo or v > hi):
+            error(p, f"must be a whole number between {lo} and {hi}")
+            return False
+        return True
+
+    levels = _dicts(pack.get("levels"))
+    declared = {r for _, l in levels for r in resource_ids(l)}
+
+    def drops(lst, p):
+        for i, d in enumerate(lst if isinstance(lst, list) else []):
+            dp = f"{p}[{i}]"
+            if not isinstance(d, dict) or not d.get("resource"):
+                error(dp + ".resource", "needs a resource's id")
+                continue
+            if levels and d["resource"] not in declared:
+                issues.append(("warning", dp + ".resource",
+                               f'no level in this pack declares the resource "{d["resource"]}" (logic.resources), so nothing drops'))
+            whole(d.get("amount"), 1, 100, dp + ".amount")
+            c = d.get("chance")
+            if c is not None and not (_number(c) and 0 < c <= 1):
+                error(dp + ".chance", "must be above 0 and at most 1")
+
+    for i, u in _dicts(pack.get("units")):
+        drops(u.get("drops"), f"units[{i}].drops")
+    for i, ws in _dicts(pack.get("waveSets")):
+        for n, night in _dicts(ws.get("nights")):
+            for s, sp in _dicts(night.get("spawns")):
+                drops(sp.get("drops"), f"waveSets[{i}].nights[{n}].spawns[{s}].drops")
+
+    statuses = {s.get("id") for _, s in _dicts(pack.get("statuses"))}
+    assets = pack.get("assets") if isinstance(pack.get("assets"), dict) else {}
+    for i, l in levels:
+        p, logic, ids = f"levels[{i}]", l.get("logic") if isinstance(l.get("logic"), dict) else {}, set()
+        for r, res in enumerate(logic.get("resources") or []):
+            rp = f"{p}.logic.resources[{r}]"
+            if not isinstance(res, dict):
+                error(rp, "is empty")
+                continue
+            rid = res.get("id")
+            if not isinstance(rid, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", rid):
+                error(rp + ".id", "must be letters, digits and '_', starting with a letter (it is the level variable $id)")
+            elif rid == "gold":
+                error(rp + ".id", "gold is the game's own; pick another id")
+            elif rid in ids:
+                error(rp + ".id", f'"{rid}" is used twice')
+            else:
+                ids.add(rid)
+                if rid in (logic.get("vars") or {}):
+                    error(rp + ".id", f'"{rid}" is also in logic.vars; a resource is its own variable (its start value is `start`)')
+            icon = res.get("icon")
+            if isinstance(icon, str) and icon.startswith("asset:"):
+                a = assets.get(icon[6:])
+                if a is None:
+                    error(rp + ".icon", f'no asset "{icon[6:]}" in this pack\'s "assets"')
+                elif isinstance(a, dict) and a.get("path") and not str(a["path"]).lower().endswith(".png"):
+                    error(rp + ".icon", f'asset "{icon[6:]}" ({a["path"]}) must be a .png file')
+            elif icon is not None and icons and icon not in icons:
+                error(rp + ".icon", f'no icon "{icon}" (built in: {", ".join(icons)}; or "asset:<key>")')
+            if res.get("color") is not None and not parse_color(res["color"]):
+                error(rp + ".color", f'"{res["color"]}" isn\'t a colour (use {COLOR_HELP})')
+            whole(res.get("cap"), 1, 1000000, rp + ".cap")
+            if whole(res.get("start"), 0, 1000000, rp + ".start") and _number(res.get("cap")) and (res.get("start") or 0) > res["cap"]:
+                error(rp + ".start", f"is above the cap ({res['cap']})")
+
+        def amounts(m, mp, least, gold):
+            for k, v in (m.items() if isinstance(m, dict) else []):
+                if k == "gold":
+                    error(mp + ".gold", gold)
+                elif k not in ids:
+                    error(f"{mp}.{k}", f'no resource "{k}" in this level (logic.resources)')
+                else:
+                    whole(v if v is not None else "", least, 10000, f"{mp}.{k}")
+
+        for part in ("edit", "add"):
+            for j, s in _dicts((l.get("buildSlots") or {}).get(part)):
+                for u, up in _dicts(s.get("upgrades")):
+                    q = f"{p}.buildSlots.{part}[{j}].upgrades[{u}]"
+                    amounts(up.get("pay"), q + ".pay", 1, "gold goes in `cost`")
+                    amounts(up.get("income"), q + ".income", -10000, "a building's gold income is the game's own; list resources here")
+
+        for key, a in (logic.get("attach") or {}).items():
+            boosts = a.get("boosts") if isinstance(a, dict) else None
+            if boosts is None:
+                continue
+            bp = f'{p}.logic.attach["{key}"].boosts'
+            if not (key == "castle" or key.startswith(("slot:", "add:"))):
+                error(bp, "boosts go on a building (slot:, add: or castle)")
+            if len(boosts) > 4:
+                error(bp, "at most 4 boosts (the game's choice popup shows 4)")
+            seen = set()
+            for b, x in enumerate(boosts):
+                xp = f"{bp}[{b}]"
+                if not isinstance(x, dict) or not x.get("id") or x["id"] in seen:
+                    error(xp + ".id", "each boost needs its own id")
+                    if not isinstance(x, dict):
+                        continue
+                seen.add(x.get("id"))
+                if not x.get("status"):
+                    error(xp + ".status", "needs the status it gives the building")
+                elif x["status"] not in statuses:
+                    error(xp + ".status", f'no status "{x["status"]}" in this pack')
+                whole(x.get("cost"), 0, 10000, xp + ".cost")
+                amounts(x.get("pay"), xp + ".pay", 1, "gold goes in `cost`")
+                f = x.get("for")
+                if f is not None and f != "night" and not (_number(f) and 1 <= f <= 3600):
+                    error(xp + ".for", 'must be "night" or 1 to 3600 seconds')
 
 
 def unknown_fields(node, comp: str, path: str, issues: list, schema: Optional[Schema] = None):

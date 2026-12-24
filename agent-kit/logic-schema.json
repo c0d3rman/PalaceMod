@@ -4245,14 +4245,16 @@
         "levels",
         "entities",
         "statuses",
-        "presets"
+        "presets",
+        "slotTemplates"
       ],
       "children": {
         "units[]": "unit",
         "entities[]": "entity",
         "statuses[]": "status",
         "presets[]": "preset",
-        "levels[]": "level"
+        "levels[]": "level",
+        "slotTemplates[]": "slotTemplate"
       }
     },
     "unit": {
@@ -4274,6 +4276,7 @@
         "statuses",
         "interact",
         "parts",
+        "drops",
         "counterpart",
         "light",
         "rules",
@@ -4284,8 +4287,17 @@
         "attacks[]": "attack",
         "interact": "interact",
         "parts[]": "part",
-        "light": "light"
+        "light": "light",
+        "drops[]": "drop"
       }
+    },
+    "drop": {
+      "fields": [
+        "resource",
+        "amount",
+        "chance"
+      ],
+      "children": {}
     },
     "level": {
       "fields": [
@@ -4600,6 +4612,95 @@
       ],
       "children": {}
     },
+    "slotTemplate": {
+      "fields": [
+        "id",
+        "name",
+        "description",
+        "visual",
+        "empty",
+        "body",
+        "hp",
+        "levels",
+        "parts",
+        "pair",
+        "vars",
+        "labels",
+        "rules"
+      ],
+      "children": {
+        "empty": "slotEmpty",
+        "body": "slotBody",
+        "levels[]": "slotLevel",
+        "parts[]": "part",
+        "pair": "slotPair"
+      }
+    },
+    "slotEmpty": {
+      "fields": [
+        "visual",
+        "solid"
+      ],
+      "children": {}
+    },
+    "slotBody": {
+      "fields": [
+        "box",
+        "height",
+        "solid",
+        "hittable",
+        "tags"
+      ],
+      "children": {}
+    },
+    "slotLevel": {
+      "fields": [
+        "name",
+        "cost",
+        "pay",
+        "days",
+        "repeat",
+        "choices",
+        "description",
+        "income",
+        "hp",
+        "visual",
+        "show",
+        "hide",
+        "do",
+        "undo",
+        "gone"
+      ],
+      "children": {
+        "choices[]": "slotChoice"
+      }
+    },
+    "slotChoice": {
+      "fields": [
+        "id",
+        "label",
+        "icon",
+        "description",
+        "income",
+        "hp",
+        "visual",
+        "show",
+        "hide",
+        "do",
+        "undo",
+        "gone"
+      ],
+      "children": {}
+    },
+    "slotPair": {
+      "fields": [
+        "offset",
+        "rotY",
+        "travel",
+        "radius"
+      ],
+      "children": {}
+    },
     "part": {
       "fields": [
         "entity",
@@ -4778,6 +4879,7 @@
       "fields": [
         "seed",
         "vars",
+        "resources",
         "rules",
         "places",
         "attach",
@@ -4792,8 +4894,33 @@
         "hud[]": "hud",
         "kingActions[]": "kingAction",
         "caps": "caps",
-        "game": "game"
+        "game": "game",
+        "resources[]": "resource"
       }
+    },
+    "resource": {
+      "fields": [
+        "id",
+        "name",
+        "plural",
+        "icon",
+        "color",
+        "start",
+        "cap"
+      ],
+      "children": {}
+    },
+    "boost": {
+      "fields": [
+        "id",
+        "label",
+        "description",
+        "cost",
+        "pay",
+        "for",
+        "status"
+      ],
+      "children": {}
     },
     "attach": {
       "fields": [
@@ -4805,12 +4932,14 @@
         "rules",
         "light",
         "interact",
-        "pay"
+        "pay",
+        "boosts"
       ],
       "children": {
         "light": "light",
         "interact": "interact",
-        "pay[]": "pay"
+        "pay[]": "pay",
+        "boosts[]": "boost"
       }
     },
     "hud": {
@@ -4977,6 +5106,26 @@
       ],
       "description": "Player units the logic spawned (without spawn `for`) that die. revive: they come back at dawn like the game's own troops (vanilla). remove: they stay dead and are removed at dawn."
     }
+  ],
+  "resourceIcons": [
+    "wood",
+    "ore",
+    "mana",
+    "flask",
+    "oil",
+    "frost",
+    "bolt",
+    "food",
+    "scroll",
+    "feather",
+    "chest",
+    "skull",
+    "star",
+    "crown",
+    "medal",
+    "anchor",
+    "energyCore",
+    "mithril"
   ],
   "presets": [
     {

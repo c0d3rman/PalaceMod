@@ -187,6 +187,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (l?.Logic == null) continue;
                     var ctx = new LevelCtx { Path = $"levels[{i}].logic", Def = l };
                     foreach (var k in l.Logic.Vars?.Keys ?? Enumerable.Empty<string>()) ctx.Vars.Add(k);
+                    ctx.Vars.UnionWith(ResourceValidator.Ids(l));
                     allLevelVars.UnionWith(ctx.Vars);
                     foreach (var place in l.Logic.Places ?? [])
                     {
@@ -991,7 +992,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (x?.Var == null || !x.Var.StartsWith("$") || !VarName.IsMatch(x.Var.Substring(1))) { Error(pp + ".var", "needs a level variable: \"$name\""); continue; }
                     string name = x.Var.Substring(1);
                     if (scope.LevelVars != null && !scope.LevelVars.Contains(name))
-                        Error(pp + ".var", $"no level variable \"{name}\" (declare it in logic.vars)");
+                        Error(pp + ".var", $"no level variable \"{name}\" (declare it in logic.vars or logic.resources)");
                     Num(x.Amount, pp + ".amount", scope, 0, 100000);
                     if (x.Level != null && !slot) Error(pp + ".level", "level is for a build slot's pay (attach pay); an interact pays every time");
                     else if (x.Level is < 1 or > 10) Error(pp + ".level", "1 (the build) to 10");

@@ -1,0 +1,443 @@
+{
+ "example": 54,
+ "title": "A trap the player builds, with a choice",
+ "doc": "Parts that appear with a level, and an upgrade choice in the game's popup that swaps them",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex54",
+  "name": "Example 54: A trap the player builds, with a choice",
+  "levels": [
+   {
+    "id": "ex54",
+    "name": "Example 54: A trap the player builds, with a choice",
+    "host": "Nordfels",
+    "base": "flat",
+    "terrain": {
+     "origin": [
+      -60.0,
+      -40.0
+     ],
+     "cell": 2.0,
+     "size": [
+      60,
+      60
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dKxCQAwDANBj5X9K22VzGCMIcVdL75RFQAAAPCvc7uLtPcZN5Wn5bg6AACseQ==",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AYkeDD///yP/7bP/j//3/j///M/6DcoegVAA=="
+     }
+    },
+    "spawnLines": {
+     "add": [
+      {
+       "id": "north",
+       "pos": [
+        -4.0,
+        0.0,
+        66.0
+       ],
+       "rotY": 0.0,
+       "width": 12.0,
+       "ground": true,
+       "large": true,
+       "flying": true
+      }
+     ]
+    },
+    "waveSet": "ex54-nights",
+    "buildSlots": {
+     "add": [
+      {
+       "id": "trap",
+       "template": "ex54-trap",
+       "pos": [
+        8,
+        0,
+        14
+       ],
+       "rotY": 0,
+       "requires": {
+        "slot": "castle",
+        "level": 0
+       }
+      }
+     ]
+    },
+    "logic": {
+     "vars": {
+      "kind": 0
+     }
+    }
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "ex54-nights",
+    "name": "nights",
+    "host": "Nordfels",
+    "startingGold": 60,
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "statuses": [
+   {
+    "id": "ex54-chilled",
+    "name": "Chilled",
+    "duration": 2,
+    "stacking": "refresh",
+    "stats": {
+     "moveSpeed": {
+      "mul": 0.6
+     }
+    },
+    "visual": {
+     "tint": "#9fd4f0"
+    }
+   }
+  ],
+  "entities": [
+   {
+    "id": "ex54-blades",
+    "kind": "area",
+    "name": "ex54-blades",
+    "visual": {
+     "mesh": "mesh:Stepping Stone",
+     "meshScale": 1.2,
+     "tint": "#8a8a92"
+    },
+    "area": {
+     "shape": {
+      "circle": {
+       "radius": 3
+      }
+     },
+     "watch": "enemy"
+    },
+    "rules": [
+     {
+      "when": {
+       "on": "every",
+       "seconds": 1
+      },
+      "if": "count('enemy and in:self') > 0",
+      "do": [
+       {
+        "do": "damage",
+        "target": "all('enemy and in:self')",
+        "amount": 20
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "ex54-fire",
+    "kind": "area",
+    "name": "ex54-fire",
+    "visual": {
+     "mesh": "mesh:Stepping Stone",
+     "meshScale": 1.2,
+     "tint": "#e0602a"
+    },
+    "area": {
+     "shape": {
+      "circle": {
+       "radius": 3
+      }
+     },
+     "watch": "enemy"
+    },
+    "rules": [
+     {
+      "when": {
+       "on": "every",
+       "seconds": 1
+      },
+      "if": "count('enemy and in:self') > 0",
+      "do": [
+       {
+        "do": "damage",
+        "target": "all('enemy and in:self')",
+        "amount": 45
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "ex54-frost",
+    "kind": "area",
+    "name": "ex54-frost",
+    "visual": {
+     "mesh": "mesh:Stepping Stone",
+     "meshScale": 1.2,
+     "tint": "#7fc4e8"
+    },
+    "area": {
+     "shape": {
+      "circle": {
+       "radius": 3
+      }
+     },
+     "watch": "enemy"
+    },
+    "rules": [
+     {
+      "when": {
+       "on": "every",
+       "seconds": 1
+      },
+      "if": "count('enemy and in:self') > 0",
+      "do": [
+       {
+        "do": "damage",
+        "target": "all('enemy and in:self')",
+        "amount": 10
+       },
+       {
+        "do": "applyStatus",
+        "target": "all('enemy and in:self')",
+        "status": "ex54-chilled"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "slotTemplates": [
+   {
+    "id": "ex54-trap",
+    "name": "Blade trap",
+    "description": "Hurts enemies that walk over it.",
+    "body": {
+     "box": [
+      6,
+      6
+     ],
+     "height": 1,
+     "solid": false
+    },
+    "hp": 10,
+    "visual": [
+     {
+      "mesh": "mesh:Icicle Sharp",
+      "meshScale": 0.16,
+      "meshOffset": [
+       -1.5,
+       0,
+       -1.5
+      ]
+     },
+     {
+      "mesh": "mesh:Icicle Sharp",
+      "meshScale": 0.16,
+      "meshOffset": [
+       1.5,
+       0,
+       -1.5
+      ]
+     },
+     {
+      "mesh": "mesh:Icicle Sharp",
+      "meshScale": 0.16,
+      "meshOffset": [
+       -1.5,
+       0,
+       1.5
+      ]
+     },
+     {
+      "mesh": "mesh:Icicle Sharp",
+      "meshScale": 0.16,
+      "meshOffset": [
+       1.5,
+       0,
+       1.5
+      ]
+     }
+    ],
+    "parts": [
+     {
+      "name": "blades",
+      "entity": "ex54-blades",
+      "offset": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "name": "fire",
+      "entity": "ex54-fire",
+      "offset": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "name": "frost",
+      "entity": "ex54-frost",
+      "offset": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "levels": [
+     {
+      "cost": 2,
+      "show": [
+       "blades"
+      ]
+     },
+     {
+      "cost": 4,
+      "description": "Fire or frost.",
+      "hide": [
+       "blades"
+      ],
+      "choices": [
+       {
+        "id": "fire",
+        "label": "Fire pit",
+        "description": "More damage.",
+        "show": [
+         "fire"
+        ],
+        "do": [
+         {
+          "do": "setVar",
+          "name": "$kind",
+          "value": 1
+         }
+        ],
+        "undo": [
+         {
+          "do": "setVar",
+          "name": "$kind",
+          "value": 0
+         }
+        ]
+       },
+       {
+        "id": "frost",
+        "label": "Frost plate",
+        "description": "Slows them down.",
+        "show": [
+         "frost"
+        ],
+        "do": [
+         {
+          "do": "setVar",
+          "name": "$kind",
+          "value": 2
+         }
+        ],
+        "undo": [
+         {
+          "do": "setVar",
+          "name": "$kind",
+          "value": 0
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "buy ex54-trap 0"
+   },
+   {
+    "expect": "count('#blades') == 1 and count('#fire') == 0",
+    "within": 3
+   },
+   {
+    "cmd": "buy ex54-trap 1"
+   },
+   {
+    "expect": "count('#frost') == 1 and count('#blades') == 0 and $kind == 2",
+    "within": 4
+   },
+   {
+    "cmd": "undo"
+   },
+   {
+    "expect": "count('#blades') == 1 and count('#frost') == 0 and $kind == 0",
+    "within": 4
+   },
+   {
+    "cmd": "buy ex54-trap 0"
+   },
+   {
+    "expect": "count('#fire') == 1 and $kind == 1",
+    "within": 4
+   },
+   {
+    "cmd": "slot-template"
+   }
+  ]
+ }
+}

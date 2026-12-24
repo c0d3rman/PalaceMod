@@ -111,9 +111,18 @@ namespace PalaceMod.Builder.Logic
             if (logic["vars"] is JObject vars)
                 foreach (var p in vars.Properties())
                     Level.Vars[p.Name] = StartValue(p.Value, ctx, $"{levelPath}.logic.vars.{p.Name}");
+            foreach (var r in (logic["resources"] as JArray ?? []).OfType<JObject>())
+                if (r.ToObject<Model.Logic.ResourceDef>() is { Id: { Length: > 0 } } res)
+                {
+                    Resources[res.Id] = res;
+                    Level.Vars[res.Id] = Value.Number(Model.Logic.ResourceMath.Clamp(res, res.Start ?? 0));
+                }
 
             AttachRules(Level, logic["rules"] as JArray, $"{levelPath}.logic.rules");
         }
+
+        /// <summary>The level's resources by id, in the order declared (each is the level variable of that name).</summary>
+        public readonly Dictionary<string, Model.Logic.ResourceDef> Resources = new(StringComparer.Ordinal);
 
         /// <summary>The level's `logic` block as loaded (after preset expansion): hud, kingActions, ... for L2/L3.</summary>
         public JObject LevelLogic { get; private set; } = new();
@@ -855,6 +864,8 @@ namespace PalaceMod.Builder.Logic
         {
             e ??= Level;
             if (name.StartsWith("$")) name = name.Substring(1);
+            // A resource stays between 0 and its cap, whatever changes it (a rule, a drop, income).
+            if (e == Level && v.Kind == ValueKind.Number && Resources.TryGetValue(name, out var res)) v = Value.Number(Model.Logic.ResourceMath.Clamp(res, v.Num));
             bool changed = !e.Vars.TryGetValue(name, out var old) || !old.Equals(v);
             e.Vars[name] = v;
             if (changed) Raise("varChanged", e, null, v.Kind is ValueKind.Number or ValueKind.Bool ? v.Num : 0, null, name, depth);

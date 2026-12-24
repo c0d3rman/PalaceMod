@@ -324,6 +324,7 @@ namespace PalaceMod.Builder.Model
                 CheckLevelRequirements(l, p);
             }
             LogicValidator.Validate(pack, game, issues);
+            ResourceValidator.Check(pack, Error, Warn, (r, path) => CheckAsset(r, path, ImageExtensions));
             return issues;
 
             // spawnLines.remove: host lines only, and no night of the level may spawn from one.

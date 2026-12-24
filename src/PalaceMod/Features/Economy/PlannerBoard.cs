@@ -893,7 +893,7 @@ namespace PalaceMod
                 hint = Hints("tool");
             }
             info.text = text;
-            hints.text = hint;
+            hints.text = hint.Length > 0 ? hint : EconomyPlannerManager.ResourceNote ?? "";
         }
 
         private bool HoveredByMouse(ModTile tile)

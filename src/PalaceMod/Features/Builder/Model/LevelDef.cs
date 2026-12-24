@@ -95,6 +95,11 @@ namespace PalaceMod.Builder.Model
     public sealed class UpgradeEdit
     {
         [JsonProperty("cost")] public int? Cost { get; set; }
+        /// <summary>Resources paid with the gold for this level: resource id → amount.</summary>
+        [JsonProperty("pay")] public Dictionary<string, int> Pay { get; set; }
+        /// <summary>What this level adds to the resources the building pays each dawn (a change, like the game's gold
+        /// income per level): resource id → amount.</summary>
+        [JsonProperty("income")] public Dictionary<string, int> Income { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 

@@ -197,6 +197,8 @@ namespace PalaceMod.Builder.Logic
             {
                 e.Vars.Clear();
                 foreach (var v in vars.Properties()) e.Vars[v.Name] = Values.FromJson(v.Value, Find);
+                // A resource the level got after the state was saved starts as in a new run.
+                if (e == Level) foreach (var r in Resources.Values) if (!e.Vars.ContainsKey(r.Id)) e.Vars[r.Id] = Value.Number(Model.Logic.ResourceMath.Clamp(r, r.Start ?? 0));
             }
             if (s["labels"] is JArray labels) { e.Labels.Clear(); foreach (var l in labels) e.Labels.Add((string)l); }
             e.Enabled = (bool?)s["enabled"] ?? true;
