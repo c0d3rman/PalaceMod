@@ -586,7 +586,7 @@ def template_slot(t, a, second):
 
     def step(l):
         picks = [c for c in l.get("choices") or [] if isinstance(c, dict)] or [{}]
-        return {"cost": int(l.get("cost") or 0), **({"days": l["days"]} if l.get("days") else {}),
+        return {"cost": 0 if second else int(l.get("cost") or 0), **({"days": l["days"]} if l.get("days") else {}),
                 "branches": [{"name": c.get("label") or c.get("id") or "", "income": gold(l) + gold(c)} for c in picks]}
     return {"kind": t.get("name") or t["id"], "upgrades": [step(l) for l in template_purchases(t)], "units": []}
 
@@ -874,7 +874,7 @@ def effective_slots(ref, level):
             src = template_slot(t, a, a.get("pair") is not None)
             s = Slot(key="add:" + a["id"], name="PalaceBuilder " + a["id"], kind=src["kind"], pos=a.get("pos") or [0, 0, 0], rot=a.get("rotY", 0), castle=False,
                      upgrades=src["upgrades"], req=("castle", 0), cap=None, follows=False, added=True, base=None, units=[], mod=None)
-            apply_common(s, {**a, "upgrades": placed_costs(t, a.get("upgrades"))})
+            apply_common(s, {**a, "upgrades": None if a.get("pair") else placed_costs(t, a.get("upgrades"))})
             slots[s.key] = s
             continue
         if raw.startswith("building:"):
@@ -1164,6 +1164,7 @@ class Ops:
         raise Fail("give \"at\": [x, z] (height from the ground) or \"pos\": [x, y, z]")
 
     def run(self, ops):
+        CURRENT_PACK["data"] = self.data
         for i, op in enumerate(ops):
             name = op.get("op")
             fn = getattr(self, "op_" + str(name), None)

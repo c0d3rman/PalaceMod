@@ -209,11 +209,15 @@ namespace PalaceMod.Builder.Assets
             public Matrix4x4 Matrix;
         }
 
+        /// <summary>The map a level is being applied to, while it is: it isn't the active scene yet, so its own scenery
+        /// (at its own size) would be missed and the library's copy taken.</summary>
+        internal static UnityEngine.SceneManagement.Scene? BuildingScene;
+
         /// <summary>A scenery mesh ("mesh:&lt;name&gt;[@Map]") from the loaded map or the cross-map library, with the
         /// level's own materials, stood upright as the maps place it.</summary>
         internal static List<SourcePart> SceneryParts(string reference, out string why)
         {
-            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            var scene = BuildingScene ?? UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             var b = Library.SceneryLibrary.Resolve(scene, reference, out why);
             if (b?.Mesh == null) { why ??= "not on this map or in the library"; return null; }
             return [new SourcePart { Mesh = b.Mesh, Materials = b.Materials, Matrix = Matrix4x4.TRS(Vector3.zero, b.Upright, b.Scale) }];

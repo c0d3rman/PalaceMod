@@ -70,6 +70,11 @@
     "logic": {
      "vars": {
       "kind": 0
+     },
+     "attach": {
+      "add:trap": {
+       "name": "trap"
+      }
      }
     }
    }
@@ -436,6 +441,39 @@
    {
     "expect": "count('#fire') == 1 and $kind == 1",
     "within": 4
+   },
+   {
+    "cmd": "agent night 1"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "do": [
+     {
+      "do": "damage",
+      "target": "@trap",
+      "amount": 99
+     }
+    ]
+   },
+   {
+    "expect": "not @trap.alive and count('#fire') == 0",
+    "within": 4
+   },
+   {
+    "cmd": "slot-template"
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "isDay",
+    "within": 60
+   },
+   {
+    "expect": "@trap.alive and count('#fire') == 1 and $kind == 1",
+    "within": 8
    },
    {
     "cmd": "slot-template"

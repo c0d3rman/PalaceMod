@@ -243,7 +243,7 @@ namespace PalaceMod.Builder.Studio
                 item.HostSlot = n.Name;
                 item.Pos = LayoutScene.ToVector(add.Pos);
                 item.Yaw = add.RotY;
-                item.BaseCosts = n.Costs;
+                item.BaseCosts = add.Template != null && add.Pair != null ? [] : n.Costs; // a pair is paid for at its first half
                 EnsureProxy(item, () => UnityEngine.Object.Instantiate(n.Look, Root));
                 Pose(item, n.Rot);
                 seen.Add(item.Key);

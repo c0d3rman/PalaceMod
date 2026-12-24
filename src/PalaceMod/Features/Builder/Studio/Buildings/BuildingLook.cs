@@ -37,6 +37,22 @@ namespace PalaceMod.Builder.Studio.Buildings
             return root;
         }
 
+        /// <summary>The scale that makes a model <paramref name="size"/> metres at its longest, as it's drawn; null (its own
+        /// scale) when it's no longer than <paramref name="above"/>, or can't be drawn.</summary>
+        public static float? FitScale(string mesh, DesignPack pack, float size, float above)
+        {
+            var root = new GameObject("PalaceBuilder measure");
+            root.transform.position = new Vector3(0f, -5000f, 0f);
+            try
+            {
+                if (Model(root, new VisualsDef { Mesh = mesh }, pack != null ? BuilderServices.Packs?.Find(pack.Id) : null, Vector3.zero, 0f) != null) return null;
+                var b = BodyVisual.Bounds(root).size;
+                float big = Mathf.Max(b.x, b.y, b.z);
+                return big <= 0.01f || big <= above ? null : Mathf.Round(size / big * 1000f) / 1000f;
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         private static string Model(GameObject root, VisualsDef v, PackEntry entry, Vector3 at, float yaw)
         {
             var one = new GameObject("model");

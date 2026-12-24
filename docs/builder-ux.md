@@ -1312,6 +1312,24 @@ view restored on Back) or on its own arena, one undo history with the draft, the
   to Pup), and from a Level Studio (ex01): open tree-missile, Scale 0.5, launch, Back to the level with "Set model
   scale" as the level draft's undo step.
 
+## Building editor
+
+The editor for slot templates (`slotTemplates[]`; docs/builder-primitives.md, section 6). Code:
+`Features/Builder/Studio/Buildings/`. It is a mode of the Entity Studio, as that is of the Enemy Studio, so Back, undo,
+save, the top bar and the camera are the same. `EntityStudio.Active` is true and `EntityStudio.Entity` null while
+`BuildingStudio.On`.
+
+- **Entry points:** the Level Studio's Slots palette, section "Your buildings" (+ New building, Edit), "Edit this
+  building" in a placed one's inspector, the Buildings tab of the enemy and thing palette, and My Things > New building.
+- **+ New** starts from one of five: a building, something to clear, a trap, a tunnel, a workshop. Each is complete and
+  playable as made.
+- **Inspector tabs:** Look (name, the stage it shows, models with scale, offset, turn and tint, the ground it takes),
+  Levels (costs, days, income, hp, choices, parts shown and hidden, "When it's done" and "When it's undone"), Parts,
+  Rules. "Shows" picks which stage the turntable has: not built yet, built, or after a level or choice.
+- **Placing:** a building's row arms it with a ghost; one that comes in two halves places both. Copying, duplicating or
+  deleting one half takes the other along and links the copies to each other.
+- Dev: `builder-building` (`open`, `press`, `type`, `state`, `json`, `arm <id>`, `place <id> x z rotY`, `save`, `back`).
+
 ## Data-model changes (summary)
 
 All are additive except one, `DesignPack.CurrentVersion` 1 → 2: `Migrations.Steps[1]` moves `add.activator` and
@@ -1326,6 +1344,7 @@ All are additive except one, `DesignPack.CurrentVersion` 1 → 2: `Migrations.St
 | `terrain {…}` | `LevelDef` (see "Terrain") | W4 |
 | `props[].base`: `"mesh:<name>[@<Map>]"` also resolves from the scenery library | `PropDef.Base` | W5 |
 | `buildSlots.add[].base`: `"building:<kind>"` (the game's standard building, any map) | `BuildSlotAdd.Base` | R2-D |
+| `slotTemplates[]`; `buildSlots.add[].template`, `.pair` | `DesignPack`, `BuildSlotAdd` | prim-slots |
 | `units [[x, z], …]` (see "Unit positions") | `BuildSlotEdit`, `BuildSlotAdd` | R2-B |
 
 The validator covers each, with paths so the Problems popup can select the object.

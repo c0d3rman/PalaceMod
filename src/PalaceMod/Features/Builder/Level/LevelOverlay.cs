@@ -80,7 +80,7 @@ namespace PalaceMod.Builder.Level
                 if (add?.Id == null) continue;
                 if (add.Template != null)
                 {
-                    if (TemplateClone(pack, level, add, holder.transform, issues) is { } made)
+                    if (TemplateClone(scene, pack, level, add, holder.transform, issues) is { } made)
                         clones.Add((add, made, all.FirstOrDefault(LayoutScene.IsCastle)?.transform.parent));
                     continue;
                 }
@@ -204,19 +204,22 @@ namespace PalaceMod.Builder.Level
         }
 
         /// <summary>A slot built from the pack's template (Level/Templates), posed, named and priced like a copied one.</summary>
-        private static SlotCopy.Result TemplateClone(DesignPack pack, LevelDef level, BuildSlotAdd add, Transform holder, List<ValidationIssue> issues)
+        private static SlotCopy.Result TemplateClone(Scene scene, DesignPack pack, LevelDef level, BuildSlotAdd add, Transform holder, List<ValidationIssue> issues)
         {
             var t = pack.FindSlotTemplate(add.Template);
             if (t == null || Model.Logic.SlotTemplates.Purchases(t).Count == 0) { issues.Add(Warn($"slot \"{add.Id}\": no slot template \"{add.Template}\" with levels in this pack")); return null; }
             var notes = new List<string>();
-            var made = Templates.SlotChassis.Build(pack, t, add, holder, notes);
+            SlotCopy.Result made;
+            Assets.AssetVisuals.BuildingScene = scene;
+            try { made = Templates.SlotChassis.Build(pack, t, add, holder, notes); }
+            finally { Assets.AssetVisuals.BuildingScene = null; }
             foreach (var note in notes.Distinct()) issues.Add(Warn($"slot \"{add.Id}\" ({add.Template}): {note}"));
             if (made == null) return null;
             made.Slot.name = LayoutScene.AddedPrefix + add.Id;
             made.Root.name = LayoutScene.AddedPrefix + add.Id + " group";
             made.Place(LayoutScene.ToVector(add.Pos), Quaternion.Euler(0f, add.RotY, 0f));
             LayoutScene.SetGuid(made.Slot.gameObject, LayoutScene.Guid(pack.Id, level.Id, add.Id));
-            ApplyCosts(made.Slot, Model.Logic.SlotTemplates.PlacedCosts(t, add.Upgrades));
+            if (add.Pair == null) ApplyCosts(made.Slot, Model.Logic.SlotTemplates.PlacedCosts(t, add.Upgrades)); // the other half is free
             Templates.TemplateSlot.All.Add(made.Slot.GetComponent<Templates.TemplateSlot>());
             return made;
         }

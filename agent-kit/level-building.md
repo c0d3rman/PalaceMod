@@ -129,6 +129,7 @@ so you edit the composed view below.
   "name": "Shown name", "author": "...", "description": "...",
   "assets": {},                                       // files (icons, meshes, sounds) the pack ships; optional
   "units": [ UnitDef ],                               // custom enemies/troops; optional
+  "slotTemplates": [ SlotTemplateDef ],               // buildings of your own ("Slot templates" below); optional
   "waveSets": [ WaveSetDef ],                         // the nights
   "levels": [ LevelDef ]                              // the maps
 }
@@ -161,7 +162,10 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
               "base": "scene:House Variant",        // the host slot it copies: kind, tree, costs, look
               "pos": [x,y,z], "rotY": 0,
               "requires": { "slot": "add:h0", "level": 0 },
-              "upgradeCap": null, "upgrades": [ ... ] }]
+              "upgradeCap": null, "upgrades": [ ... ] },
+            { "id": "r1", "template": "rubble",      // or a building of your own instead of "base" (Slot templates)
+              "pos": [x,y,z], "rotY": 0, "requires": { ... },
+              "pair": "r0" }]                        // only for the free second half of a pair (a tunnel's other end)
   },
   "spawnLines": {
     "edit": [{ "ref": "Main Bridge", "pos": [x,y,z], "rotY": 30 }],   // move a host line (pos = its middle)
@@ -233,6 +237,61 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
   unbuilt, 1 = built). Only the raw pack JSON counts from 0 (`"level": 0` = built).
 - `chain` decides the links itself (tree mode joins each slot to its nearest chained neighbour, not always the castle);
   `apply` prints every link (`h3 <- h6`), and a plan must buy a slot's prerequisite first.
+
+### Slot templates (buildings of your own)
+
+A slot template is a building defined from scratch: its looks, what each level costs, does and earns, how many days
+the work takes, choices, and objects that belong to it. It's a real build slot in play: the game's build prompt,
+coins, upgrade popup, tooltip, repair at dawn, preview, undo and saves all work on it. It's a library item, shared by
+every level, placed with `add_slot` `"template"`.
+
+```jsonc
+{
+  "id": "rubble", "name": "Rubble", "description": "Blocks the pass.",
+  "visual": { "mesh": "mesh:Rock A", "meshScale": 0.2 },   // the built look: one model or a list (meshOffset puts them together)
+  "empty": { "visual": {...}, "solid": true },             // what stands there before it's built; absent = the game's marker
+  "body": { "box": [6, 4], "height": 3,                    // the ground it takes; absent = as big as it looks
+            "solid": true,                                 // false: everyone walks over it (a trap)
+            "hittable": true,                              // enemies attack it; default = solid
+            "tags": ["InfrastructureEconomy"] },           // game tags on top of a building's own
+  "hp": 20,
+  "levels": [ { "name": "Clear it", "description": "...", "cost": 3,
+                "pay": { "wood": 2 },                      // level resources or variables, taken with the gold
+                "income": 1,                               // or { "gold": 1, "wood": 2 } (declared resources), each dawn
+                "hp": 10,                                  // added
+                "days": 2,                                 // the work ends at the 2nd dawn after paying; 0 = at once
+                "visual": {...},                           // the look from here on
+                "show": ["blades"], "hide": ["fire"],      // parts that appear or go when it's done
+                "do": [actions], "undo": [actions],        // run when it's done / when the player undoes it
+                "gone": true,                              // nothing is left standing (a cleared rock)
+                "repeat": 5,                               // last level only: buy it up to 5 times
+                "choices": [ { "id": "fire", "label": "Fire pit", "icon": "oil", "description": "...",
+                               ...the same fields except cost, pay, days and repeat } ] } ],   // 2 to 4
+  "parts": [ { "name": "blades", "entity": "blades", "offset": [0, 0, 0], "rotY": 0 } ],
+  "pair": { "offset": [10, 0, 0], "rotY": 180, "travel": true, "radius": 2 },   // comes in two linked halves
+  "vars": {...}, "labels": [...], "rules": [...]           // as on any building
+}
+```
+
+- **Its front is +Z** at `rotY` 0. `offset`s are in its own frame.
+- **Work that takes days** shows a progress bar; look, income, `show` and `do` wait for the last dawn. A building
+  knocked out that night loses that day of work. The build tooltip says "Takes 2 days".
+- **`do` must be undoable.** The player can undo a purchase the same day, and `undo` has to take back what `do` did
+  (`addVar 1` / `addVar -1`). Without `undo`, whatever `do` changed stays changed after the refund. Work with `days`
+  finishes at a dawn, after which nothing can be undone.
+- **Parts** without any `show` naming them stand from the build on. They're placed, turned, copied, removed and saved
+  with the building, go while it's knocked out and come back at dawn.
+- **Choices** cost the same, because the game takes the coins before the popup opens.
+- **A pair** is two `add` entries: the first is bought, the second names it in `"pair"`, is free, earns nothing and is
+  built, upgraded, undone and removed with it. With `travel` the king who walks into one end comes out of the other.
+- `upgrades` on the placed slot overrides the costs per purchase; the last one applies to every repeat.
+- **Models can be huge at scale 1**, and a mesh keeps the size its map uses: "Rock A" is ~30 m on Nordfels and ~10 m
+  on maps without it. Set `meshScale`, then look (`shot`); for a template used on several maps name the map
+  (`mesh:Rock A@<Map>`).
+- Rubble that opens a lane: a solid `empty` look and a last level with `gone`. Enemies route through once it's gone.
+
+Ops: `slot_template` (the whole template), `add_slot` with `template` (and `pair`), `rename_slot_template`,
+`remove_slot_template`. Tested examples: `tests/logic-examples/53` to `57` in the mod's source.
 
 ### WaveSetDef (the nights)
 
@@ -369,7 +428,7 @@ library's Enemies tab, or from a level in the Studio), so keep them in the libra
 | Op | Fields |
 |---|---|
 | `level` | `name`, `description`, `base` (`cleared`/`flat`/null), `waveSet`, `host`, `colors` |
-| `add_slot` | `id`, `kind` (e.g. `"House"`, `"Defense Tower"`, `"Barracks"`; copies the host's slot of that kind, or places the game's standard one, base `building:<kind>`, when the host has none; with a DLC also its buildings, e.g. `"dwarf-brewery"`, on any host) or `from` (a host slot name), `at` [x,z] or `pos`, `rotY`, `requires` (shorthand), `upgradeCap`, `costs` [per level, null keeps], `pay` and `income` [per level: maps of level resources] (12.9, "Level resources"); `pay` also takes a list of variables (below "Item costs on a build slot") |
+| `add_slot` | `id`, `kind` (e.g. `"House"`, `"Defense Tower"`, `"Barracks"`; copies the host's slot of that kind, or places the game's standard one, base `building:<kind>`, when the host has none; with a DLC also its buildings, e.g. `"dwarf-brewery"`, on any host), `from` (a host slot name) or `template` (a building of your own; `pair` = the add id of its first half), `at` [x,z] or `pos`, `rotY`, `requires` (shorthand), `upgradeCap`, `costs` [per level, null keeps], `pay` and `income` [per level: maps of level resources] (12.9, "Level resources"); `pay` also takes a list of variables (below "Item costs on a build slot") |
 | `move_slot` | `slot` (added id, host name, `castle` can't move), `at`/`pos`, `rotY` |
 | `set_slot` | `slot` (or `castle`), `requires` (null = back to the map's), `upgradeCap`, `costs`, `pay` / `income` [per level: `{"cores": 2}` or null]; each list given replaces that field on every level |
 | `set_units` | `slot`, `units` [[x,z] in the slot's frame, null keeps that one] or `at` [[x,z] world points]; `units: null` = back to the map's |
@@ -386,6 +445,7 @@ library's Enemies tab, or from a level in the Studio), so keep them in the libra
 | `night` | `night` (1-based; = count+1 appends), plus night fields |
 | `copy_waves` | `from` (map), `lines` {old name: new name} |
 | `unit` | a whole UnitDef (adds or replaces) |
+| `slot_template` | a whole SlotTemplateDef (adds or replaces; "Slot templates" above) |
 | `terrain_init` | `origin` [x,z], `cell` (2), `size` [W,H] cells (≤400), `y` (default castle height), `flat` (true: sets base flat; false: sculpt the map's own ground) |
 | `terrain` | `mode` `set`\|`raise`\|`lower`\|`smooth`, `height` (m, relative to terrain y), shape, `falloff` (m); any base |
 | `ramp` | `from` [x,z], `to` [x,z], `width`, `fromHeight`, `toHeight`, `falloff` |
@@ -1252,8 +1312,8 @@ number). Errors in a preset's rules are reported at the place that uses it.
 | `status` / `preset` | a whole StatusDef / PresetDef |
 | `place` | `id`, `entity` \| `preset` + `with` \| inline `kind` + fields, `at` [x, z] (or `pos`), `rotY`, `scale`, `name`, `active`, `vars`, `rules`; a path takes `points` |
 | `remove_place` | `id` |
-| `remove_unit` / `remove_entity` / `remove_status` / `remove_preset` | `id`; refuses while a level or another item names it (the error lists them) unless `"force": true`; the file goes to `library/trash/` |
-| `rename_unit` / `rename_entity` / `rename_status` / `rename_preset` | `from`, `to`: a new id, rewriting every reference in every level and shared item (spawns, nights, `entity`, `status`, `preset`, `is:`/`@@`/`has:` and quoted ids in expressions); refuses, changing nothing, if another kind has the same id or a reference it can't rewrite remains (it lists them). The display `name` stays |
+| `remove_unit` / `remove_entity` / `remove_status` / `remove_preset` / `remove_slot_template` | `id`; refuses while a level or another item names it (the error lists them) unless `"force": true`; the file goes to `library/trash/` |
+| `rename_unit` / `rename_entity` / `rename_status` / `rename_preset` / `rename_slot_template` | `from`, `to`: a new id, rewriting every reference in every level and shared item (spawns, nights, `entity`, `status`, `preset`, `is:`/`@@`/`has:` and quoted ids in expressions); refuses, changing nothing, if another kind has the same id or a reference it can't rewrite remains (it lists them). The display `name` stays |
 | `rule` | `on`: `level` \| `unit:<id>` \| `entity:<id>` \| `status:<id>` \| `place:<id>` \| `slot:<name>` \| `add:<id>` \| `prop:<id>` \| `line:<name>` \| `castle`; `rule` (or `rules`): one with an existing `id` replaces it |
 | `remove_rule` | `on`, `id` |
 | `docks` | `place`, `docks` {name: {`at` [x, z] \| `pos` \| `offset`, `rotY`} or null to remove}, `start`, `speed`, `turnSpeed`, `riders` carry\|ashore, `barriers`: docks for a placed deck (12.7, "Docks") |

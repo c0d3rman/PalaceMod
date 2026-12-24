@@ -71,6 +71,7 @@ namespace PalaceMod.Builder.Studio
             var slots = items.Where(i => (i.Kind is StudioItemKind.Slot or StudioItemKind.Added) && i.BaseCosts.Count > 0).ToList();
             if (slots.Count > 0)
             {
+                string whose = slots.All(i => StudioScene.NativeFor(i)?.Template != null) ? "the building's" : "the map's";
                 int levels = StudioMath.Common(slots.Select(s => s.BaseCosts.Count), out bool levelsDiffer);
                 if (!levelsDiffer)
                 {
@@ -81,8 +82,8 @@ namespace PalaceMod.Builder.Studio
                         page.Number(label, () => StudioMath.Common(slots.Select(s => StudioEdits.Cost(s, level)), out _),
                             v => StudioEdits.SetCost(slots, level, v), 0, 999,
                             format: v => StudioMath.Common(slots.Select(s => StudioEdits.Cost(s, level)), out bool m) is var _ && m ? Dim(Mixed)
-                                : slots.All(s => StudioEdits.CostOverride(s, level) == null) ? $"{v}  {Dim("map's")}" : $"{v}",
-                            tooltip: () => level == 0 ? "Gold to build it. Empty goes back to the map's." : $"Gold for upgrade {level}. Empty goes back to the map's.",
+                                : slots.All(s => StudioEdits.CostOverride(s, level) == null) ? $"{v}  {Dim(whose == "the map's" ? "map's" : "own")}" : $"{v}",
+                            tooltip: () => level == 0 ? $"Gold to build it. Empty goes back to {whose}." : $"Gold for upgrade {level}. Empty goes back to {whose}.",
                             onClear: () => StudioEdits.SetCost(slots, level, null));
                         Logic.ResourcePanels.SlotLevel(page, slots, level);
                     }

@@ -254,6 +254,30 @@ def shared_library():
     }
 
 
+class SlotTemplates(unittest.TestCase):
+    def test_make_place_rename_and_remove(self):
+        lv, ops = level()
+        data = ops.data
+        ops.run([{"op": "slot_template", "id": "gate", "name": "Gate", "levels": [{"cost": 2}], "pair": {"offset": [6, 0, 0]}},
+                 {"op": "add_slot", "id": "a", "template": "gate", "at": [0, 0], "costs": [5]},
+                 {"op": "add_slot", "id": "b", "template": "gate", "at": [6, 0], "pair": "a"},
+                 {"op": "rename_slot_template", "from": "gate", "to": "portal"}])
+        adds = lv["buildSlots"]["add"]
+        self.assertEqual([a["template"] for a in adds], ["portal", "portal"])
+        self.assertEqual([a.get("pair") for a in adds], [None, "a"])
+        self.assertEqual(adds[0]["upgrades"], [{"cost": 5}])
+        self.assertEqual(adds[0]["requires"], {"slot": "castle", "level": 0})
+        with self.assertRaisesRegex(palace.Fail, "is used by level"):
+            ops.run([{"op": "remove_slot_template", "id": "portal"}])
+        ops.run([{"op": "remove_slot_template", "id": "portal", "force": True}])
+        self.assertEqual(data["slotTemplates"], [])
+
+    def test_unknown_template(self):
+        lv, ops = level()
+        with self.assertRaisesRegex(palace.Fail, "no slot template 'nope'"):
+            ops.run([{"op": "add_slot", "id": "a", "template": "nope", "at": [0, 0]}])
+
+
 class SharedItems(unittest.TestCase):
     def test_level_uses_is_transitive(self):
         data = shared_library()
