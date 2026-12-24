@@ -202,7 +202,7 @@ namespace PalaceMod.Builder.Level.Templates
             Texts[key] = string.IsNullOrWhiteSpace(t.Name) ? t.Id : t.Name;
             for (int i = 0; i < purchases.Count; i++)
             {
-                Texts[slot.GET_LOCIDENTIFIER_UPGRADE(i)] = purchases[i].Description ?? (i == 0 ? t.Description : null) ?? purchases[i].Name ?? "";
+                Texts[slot.GET_LOCIDENTIFIER_UPGRADE(i)] = purchases[i].Description ?? (i == 0 ? t.Description : null) ?? ""; // its name heads the prompt
                 for (int c = 0; c < slot.upgrades[i].upgradeBranches.Count; c++)
                 {
                     var pick = SlotTemplates.Pick(purchases[i], c);

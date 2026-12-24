@@ -31,7 +31,7 @@ namespace PalaceMod.Builder.Studio.Buildings
     {
         internal const string Usage =
             "builder-building open [id] | library [id] | new <building|clearing|trap|tunnel|workshop> | select <id> | show <empty|built|levels[n]...> | step <levels[n]...> | tab <palette> [panel] | " +
-            "press <text> | type <text> | rows | json | state | place <id> <x> <z> [yaw] | undo | redo | save | back   the building editor (slot templates)";
+            "press <text> | type <text> | rows | json | state | arm <id> | place <id> <x> <z> [yaw] | undo | redo | save | back   the building editor (slot templates)";
 
         private static void Require()
         {
@@ -58,6 +58,7 @@ namespace PalaceMod.Builder.Studio.Buildings
                 case "step": Require(); BuildingStudio.SelectStep(rest); return BuildingStudio.Describe();
                 case "json": Require(); return JsonConvert.SerializeObject(BuildingStudio.Building, Formatting.None, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
                 case "state": return EnemyStudio.Describe();
+                case "arm": if (!StudioShell.Editing) throw new InvalidOperationException("no Level Studio is open"); BuildingSlots.Arm(rest); return StudioShell.Describe();
                 case "place":
                     if (!StudioShell.Editing) throw new InvalidOperationException("no Level Studio is open");
                     float F(int i, float or) => args.Length > i ? float.Parse(args[i], System.Globalization.CultureInfo.InvariantCulture) : or;

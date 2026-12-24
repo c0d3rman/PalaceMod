@@ -123,7 +123,7 @@ namespace PalaceMod.Builder.Studio.Buildings
         // ---- Palette and inspector ------------------------------------------------------------------------------------------
 
         private static Sprite Icon(string id, string type) =>
-            Entities.EntityStudio.PortraitFor(Pack?.Id, Entities.EntityStudio.BuildingKey(id)) ?? PlannerIcons.Kind(type);
+            Entities.EntityStudio.PortraitFor(Pack?.Id, Entities.EntityStudio.BuildingKey(id)) ?? PlannerIcons.Kind(type) ?? ModStyle.AssetSprite("studio_place.png");
 
         public static void Palette(ModPage page)
         {
@@ -156,6 +156,15 @@ namespace PalaceMod.Builder.Studio.Buildings
             var lv = Studio.Level;
             if (SlotTemplates.Partner(lv, lv?.BuildSlots?.Add?.Find(a => a?.Id == items[0].Id)) is { } other)
                 page.Row("Other half", ModFields.TMPEscape(StudioScene.Find("add:" + other.Id)?.Name ?? other.Id), "Selects it. The two are bought and undone as one; deleting or copying one takes both.", () => StudioSelection.Select(["add:" + other.Id], SelectOp.Replace));
+        }
+
+        /// <summary>The gold each level of a placed building of one's own adds (its first choice's where it has one; the
+        /// other half of a pair adds none), or null for any other slot.</summary>
+        public static IReadOnlyList<int> Income(StudioItem item)
+        {
+            if (StudioScene.NativeFor(item)?.Template is not { } id || Pack?.FindSlotTemplate(id) is not { } t) return null;
+            if (Studio.Level?.BuildSlots?.Add?.Find(a => a?.Id == item.Id)?.Pair != null) return [];
+            return SlotTemplates.Purchases(t).Select(l => SlotTemplates.Income(l, 0).TryGetValue("gold", out int g) ? g : 0).ToList();
         }
 
         public static IEnumerable<(string label, Action run)> ContextItems(IReadOnlyList<string> keys)

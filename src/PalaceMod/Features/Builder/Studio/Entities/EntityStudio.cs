@@ -213,7 +213,7 @@ namespace PalaceMod.Builder.Studio.Entities
         }
 
         /// <summary>The size a thing of a kind is fitted to (metres, its largest side).</summary>
-        public static float FitSize(string kind) => kind switch { "building" => 5f, "prop" => 2f, "pickup" => 0.8f, _ => 1.2f };
+        public static float FitSize(string kind) => kind switch { "prop" => 2f, "pickup" => 0.8f, _ => 1.2f };
 
         /// <summary>A scale that fits a scenery mesh to its kind's size when it's bigger than <paramref name="above"/>
         /// metres (0: always), else null (as the map draws it).</summary>

@@ -148,9 +148,9 @@ namespace PalaceMod.Builder.Studio.Buildings
                     () => "The king, troops and enemies go round it until the first level is done.");
 
             StudioDock.SmallHeader(page, "Ground");
-            page.Number("Width", () => T?.Body?.Box is { Length: 2 } b ? b[0] : 0f, x => Box(0, x), 0f, 40f, 0.5f, x => x <= 0f ? Dim("as big as it looks") : $"{x:0.#} m",
+            page.Number("Width", () => T?.Body?.Box is { Length: 2 } b ? b[0] : 0f, x => Box(0, x), 0f, 40f, 0.5f, x => x <= 0f ? Dim("to fit") : $"{x:0.#} m",
                 () => "The ground it takes, side to side (the outline on the stage). Empty: as big as its look.", () => BuildingStudio.Edit("Fit the ground", x => { if (x.Body != null) x.Body.Box = null; }));
-            page.Number("Depth", () => T?.Body?.Box is { Length: 2 } b ? b[1] : 0f, x => Box(1, x), 0f, 40f, 0.5f, x => x <= 0f ? Dim("as big as it looks") : $"{x:0.#} m",
+            page.Number("Depth", () => T?.Body?.Box is { Length: 2 } b ? b[1] : 0f, x => Box(1, x), 0f, 40f, 0.5f, x => x <= 0f ? Dim("to fit") : $"{x:0.#} m",
                 () => "Front to back. The arrow on the stage marks the front.", () => BuildingStudio.Edit("Fit the ground", x => { if (x.Body != null) x.Body.Box = null; }));
             page.Toggle("Units go round it", () => T?.Body?.Solid != false, v => BuildingStudio.Edit("Set solid", x => (x.Body ??= new SlotBodyDef()).Solid = v ? null : false, structural: true), () => "No: everyone walks over it once it's built (a trap).");
             page.Toggle("Enemies attack it", () => T is { } x && (x.Body?.Hittable ?? x.Body?.Solid != false), v => BuildingStudio.Edit("Set attackable", x => (x.Body ??= new SlotBodyDef()).Hittable = v == (x.Body?.Solid != false) ? null : v, structural: true),

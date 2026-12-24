@@ -118,6 +118,7 @@ namespace PalaceMod.Builder.Studio.Buildings
             Model = 0;
             if (SlotEditing.Indexes(path) != null) step = path;
             EntityStudio.RebuildModel(true);
+            EnemyStage.FrameModel();
             EnemyDock.RefreshAll();
         }
 
@@ -129,6 +130,7 @@ namespace PalaceMod.Builder.Studio.Buildings
             spot = SlotEditing.Spots(Building).Any(s => s.Path == path) ? path : SlotEditing.Built;
             Model = 0;
             EntityStudio.RebuildModel(true);
+            EnemyStage.FrameModel();
             EnemyDock.RefreshAll();
         }
 
@@ -149,7 +151,7 @@ namespace PalaceMod.Builder.Studio.Buildings
                 return;
             }
             bool add = PickedModel == null;
-            float? scale = EntityStudio.FitScale(mesh, "building", 9f);
+            float? scale = BuildingLook.FitScale(mesh, Draft?.Pack, 5f, 9f);
             Edit($"Model: {name}", t =>
             {
                 var l = SlotEditing.Look(t, at)?.ToList() ?? [];
@@ -158,6 +160,8 @@ namespace PalaceMod.Builder.Studio.Buildings
                 SlotEditing.SetLook(t, at, l);
             }, structural: true);
             if (add) Model = (OwnLook?.Count ?? 1) - 1;
+            EntityStudio.RebuildModel();
+            EnemyStage.FrameModel();
             EnemyDock.RefreshInspector();
         }
 
@@ -197,11 +201,7 @@ namespace PalaceMod.Builder.Studio.Buildings
             {
                 var available = SceneryLibrary.Available.ToList();
                 var entry = kind.Meshes.Select(h => available.Find(x => x.Name.StartsWith(h, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(x => x != null);
-                if (entry != null && SceneryLibrary.MeshOf(entry) is { } mesh)
-                {
-                    float big = Mathf.Max(mesh.bounds.size.x, mesh.bounds.size.y, mesh.bounds.size.z);
-                    look = new VisualsDef { Mesh = entry.Ref, MeshScale = big > 0.01f ? Mathf.Round(kind.Size / big * 1000f) / 1000f : null };
-                }
+                if (entry != null) look = new VisualsDef { Mesh = entry.Ref, MeshScale = BuildingLook.FitScale(entry.Ref, d.Pack, kind.Size, 0f) };
             }
             catch (Exception e) { Log.For<BuilderManager>().Debug($"Building editor: first look: {e.Message}"); }
             var made = SlotEditing.Make(kind.Id, newId, name, look);

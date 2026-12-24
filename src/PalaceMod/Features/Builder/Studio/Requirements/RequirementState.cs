@@ -120,6 +120,7 @@ namespace PalaceMod.Builder.Studio.Requirements
         public static IReadOnlyList<int> Income(string key)
         {
             var item = Studio.Find(key);
+            if (Buildings.BuildingSlots.Income(item) is { } own) return own;
             string name = item?.HostSlot ?? Ref(key);
             _ = Host;
             return name != null && income.TryGetValue(name, out var list) ? list : [];

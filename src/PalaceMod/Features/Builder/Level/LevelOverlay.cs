@@ -215,7 +215,7 @@ namespace PalaceMod.Builder.Level
             made.Root.name = LayoutScene.AddedPrefix + add.Id + " group";
             made.Place(LayoutScene.ToVector(add.Pos), Quaternion.Euler(0f, add.RotY, 0f));
             LayoutScene.SetGuid(made.Slot.gameObject, LayoutScene.Guid(pack.Id, level.Id, add.Id));
-            ApplyCosts(made.Slot, Model.Logic.SlotTemplates.PlacedCosts(t, add.Upgrades));
+            if (add.Pair == null) ApplyCosts(made.Slot, Model.Logic.SlotTemplates.PlacedCosts(t, add.Upgrades)); // the other half is free
             Templates.TemplateSlot.All.Add(made.Slot.GetComponent<Templates.TemplateSlot>());
             return made;
         }

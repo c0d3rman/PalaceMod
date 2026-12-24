@@ -81,6 +81,19 @@ targeted. It carries a unit (or the king) over walls and returns it to its path 
 - Built with the game's own build prompt, scaffolding, upgrade popup and save.
 - `buildSlots.add[].base: "scene:..."` also copies what the host slot needs beside it (a geyser trap's geysers).
 
+As built (every field: agent-kit/level-building.md, "Slot templates"; the editor: docs/builder-ux.md, "Building editor"):
+
+- A template slot is a real `BuildSlot`, copied from the game's house and given upgrades made at runtime
+  (`Level/Templates/SlotChassis.cs`), so the game's prompt, popup, save and undo act on it. `TemplateSlot` adds what the
+  game has no notion of: work in days, looks per level, parts, `do`/`undo`. Its state is saved with savestates and in
+  the match save, which retry day reads.
+- More fields than the sketch: `empty`, `body`, `hp`, `gone`, `repeat` (last level), `undo`, `vars`, `labels`, `rules`.
+  `cost`, `pay`, `days` and `repeat` belong to the level, never to a choice: the game takes the coins before its popup.
+- A pair is two `add` entries; the one with `pair` is the free second half.
+- Copying a host slot (`Level/SlotCopy.cs`) brings the objects beside it that it refers to. Moving or removing a host
+  slot in place (`edit.pos`, `remove`) still acts on the slot alone.
+- The level-4 feature leaves template slots alone. The economy planner reads their costs, income and days.
+
 ## 7. Catalogues from the game's data
 
 Building kinds, scenery and colour schemes are read from the installed game for every map, each entry with the DLC it
