@@ -56,6 +56,8 @@ namespace PalaceMod.Builder.Agent
             {
                 var o = Slot(b.Slot);
                 o["name"] = Model.BuildingRefs.Ref(b.Id);
+                o["kind"] = BuildingPrefabs.TypeName(b.Id, b.Slot);
+                if (Library.GameContent.Catalog.Building(b.Id)?.Dlc is string dlc) o["dlc"] = dlc;
                 o.Remove("pos");
                 o.Remove("rotY");
                 return o;

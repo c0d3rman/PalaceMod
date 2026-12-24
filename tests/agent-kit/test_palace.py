@@ -318,5 +318,40 @@ class SharedItems(unittest.TestCase):
         self.assertIn("same id", str(e.exception))
 
 
+class ContentTests(unittest.TestCase):
+    """Scenery and colours come from the list the game writes; a DLC's carry their map."""
+
+    def setUp(self):
+        self.lv, self.ops = level()
+        self.ops.ref.scenery = {
+            "maps": [{"scene": "Totend", "name": "Totend", "colors": "Totend"},
+                     {"scene": "Craaghelm_map01", "name": "Widerhall", "colors": "Craaghelm_map01", "dlc": "Craaghelm"}],
+            "meshes": [{"name": "Rock A", "ref": "mesh:Rock A", "dlc": None, "home": "Totend", "maps": {"Totend": 2}},
+                       {"name": "Pillar", "ref": "mesh:Pillar@Craaghelm_map01", "dlc": "Craaghelm", "home": "Craaghelm_map01", "maps": {"Craaghelm_map01": 1}},
+                       {"name": "Lamp", "ref": "mesh:Lamp@Craaghelm_map01", "dlc": "Craaghelm", "home": "Craaghelm_map01", "maps": {"Craaghelm_map01": 1}},
+                       {"name": "Lamp", "ref": "mesh:Lamp@Craaghelm_map01#12ab34cd", "dlc": "Craaghelm", "home": "Craaghelm_map01", "maps": {"Craaghelm_map01": 1}}]}
+
+    def test_base_mesh_keeps_its_plain_name(self):
+        self.assertEqual(self.ops.prop_base(self.lv, "Rock A"), "mesh:Rock A")
+        self.assertEqual(self.ops.prop_base(self.lv, "mesh:Rock A@Totend"), "mesh:Rock A@Totend")
+
+    def test_dlc_mesh_is_saved_with_its_map(self):
+        self.assertEqual(self.ops.prop_base(self.lv, "Pillar"), "mesh:Pillar@Craaghelm_map01")
+        self.assertEqual(self.ops.prop_base(self.lv, "Pillar@Widerhall"), "mesh:Pillar@Craaghelm_map01")
+        with self.assertRaises(palace.Fail):
+            self.ops.prop_base(self.lv, "Lamp")
+
+    def test_a_fingerprint_must_match(self):
+        self.assertIsNone(palace.find_mesh(self.ops.ref.scenery, "mesh:Lamp@Craaghelm_map01#00000000"))
+        self.assertIsNotNone(palace.find_mesh(self.ops.ref.scenery, "mesh:Lamp@Craaghelm_map01#12ab34cd"))
+
+    def test_colours(self):
+        self.assertEqual(self.ops.prop_colors(self.lv, "mesh:Rock A", "Widerhall"), "Craaghelm_map01")
+        self.assertEqual(self.ops.prop_colors(self.lv, "mesh:Pillar@Craaghelm_map01", "original"), "Craaghelm_map01")
+        with self.assertRaises(palace.Fail):
+            self.ops.prop_colors(self.lv, "mesh:Rock A", "Craaghelm_map02")
+        self.assertEqual(palace.colors_value({}, "Neuland(Tutorial)"), "Neuland")
+
+
 if __name__ == "__main__":
     unittest.main()

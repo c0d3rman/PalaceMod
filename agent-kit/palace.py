@@ -342,7 +342,7 @@ class Game:
 # =====================================================================================================================
 
 MAIN_MAPS = ["Nordfels", "Durststein", "Frostsee", "Uferwind", "Sturmklamm", "Wildbach", "Moorweg", "Freifort", "Totend"]
-# Maps whose colour scheme a level or prop can take ("colors").
+# Maps whose colour scheme a level or prop can take ("colors"), until the game has written its own list (scenery.json).
 COLOR_MAPS = ["Neuland"] + MAIN_MAPS
 
 
@@ -384,6 +384,12 @@ class Ref:
             self._scenery = json.loads(f.read_text()) if f.exists() else {"meshes": []}
         return self._scenery
 
+    def color_maps(self):
+        return scenery_colors(self.scenery)
+
+    def mesh(self, base):
+        return find_mesh(self.scenery, base)
+
     def unit(self, uid):
         for u in self.catalog.get("units", []):
             if u["id"] == uid:
@@ -399,6 +405,37 @@ class Ref:
             if h["scene"] == scene:
                 return h
         return None
+
+
+# reference/scenery.json is written by the game when it starts with the Agent bridge on: what this player's game has to
+# build with, a DLC's scenery and maps only when they have the DLC.
+
+def scenery_colors(scenery):
+    """{what "colors" says: the names it can be given by} of every map with a colour scheme."""
+    maps = {m["colors"]: {m["colors"], m["scene"], m["name"]} for m in scenery.get("maps") or [] if m.get("colors")}
+    return maps or {m: {m} for m in COLOR_MAPS}
+
+
+def colors_value(scenery, name):
+    """What "colors" says for a map given by scene or shown name, or None."""
+    short = str(name).split("(")[0].strip()
+    return next((v for v, names in scenery_colors(scenery).items() if name in names or short in names), None)
+
+
+def find_mesh(scenery, base):
+    """The library entry a "mesh:<name>[@<Map>[#<fingerprint>]]" names, as the game finds it (SceneryCatalog.Find): by its
+    ref, else by name (a base map's before a DLC's) and a map that uses it."""
+    meshes = scenery.get("meshes") or []
+    exact = next((m for m in meshes if m.get("ref") == base), None)
+    if exact:
+        return exact
+    name, _, at = base[5:].rpartition("@") if "@" in base else (base[5:], "", "")
+    at, _, mark = at.partition("#")
+    if mark:
+        return None
+    if at:
+        at = next((m["scene"] for m in scenery.get("maps") or [] if at.split("(")[0] in (m["scene"].split("(")[0], m["name"])), at)
+    return next((m for m in meshes if m["name"] == name and (not at or any(k == at or k.split("(")[0] == at for k in m.get("maps") or {}))), None)
 
 
 class Grid:
@@ -1179,6 +1216,8 @@ class Ops:
         for k in ("name", "description", "waveSet", "host", "colors"):
             if k in op:
                 lv[k] = op[k]
+        if lv.get("colors") and "(" not in str(lv["colors"]):
+            lv["colors"] = colors_value(self.ref.scenery, lv["colors"]) or lv["colors"]   # a map's shown name to what designs hold
         if "base" in op:
             if op["base"] in (None, "map", "none"):
                 lv.pop("base", None)
@@ -1425,9 +1464,18 @@ class Ops:
     # ---- props -------------------------------------------------------------------------------------------------------
 
     def prop_base(self, lv, mesh):
-        if mesh.startswith("mesh:"):
-            return mesh
-        return "mesh:" + mesh
+        """A prop's base from a mesh's name or ref. A mesh only a DLC's maps have is saved with its map ("@Map"), so the
+        level says what it needs; a name several of those share has to be given with one."""
+        base = mesh if mesh.startswith("mesh:") else "mesh:" + mesh
+        if any(s["base"] == base for s in self.ref.map(lv["host"]).get("scenery", [])):
+            return base
+        meshes = self.ref.scenery.get("meshes") or []
+        if "@" not in base:
+            same = [m for m in meshes if m["name"] == base[5:]]
+            if len(same) > 1 and all(m.get("dlc") for m in same):
+                raise Fail(f"{len(same)} meshes are called {base[5:]!r}: use one of {', '.join(m['ref'] for m in same)}")
+        entry = find_mesh(self.ref.scenery, base)
+        return entry["ref"] if entry and entry.get("dlc") else base
 
     def prop_colors(self, lv, base, colors):
         """A prop's "colors": None (the level's), a map name, or "original" (the map the mesh comes from: the library
@@ -1435,15 +1483,17 @@ class Ops:
         if colors is None:
             return None
         if colors != "original":
-            if colors.split("(")[0] not in COLOR_MAPS:
-                raise Fail(f"colors {colors!r}: use \"original\" or one of {', '.join(COLOR_MAPS)}")
-            return colors
+            value = colors_value(self.ref.scenery, colors)
+            if value is None:
+                raise Fail(f"colors {colors!r}: use \"original\" or one of {', '.join(scenery_colors(self.ref.scenery))}")
+            return colors if "(" in colors else value
         name, _, at = base[5:].partition("@")
+        at = at.partition("#")[0]
         if any(s["base"] == "mesh:" + name for s in self.ref.map(lv["host"]).get("scenery", [])) and at in ("", lv["host"]):
             return None
         if at:
             return at.split("(")[0]
-        entry = next((m for m in self.ref.scenery.get("meshes", []) if m["name"] == name), None)
+        entry = find_mesh(self.ref.scenery, base)
         return (entry["home"] if entry else lv["host"]).split("(")[0]
 
     @staticmethod
@@ -2685,9 +2735,9 @@ def prop_radius(ref, level, p):
         if s["base"] == "mesh:" + name and s.get("size"):
             size = s["size"]   # already stood upright: x, height, z
     if size is None:
-        for m_ in ref.scenery.get("meshes", []):
-            if m_["name"] == name and m_.get("size"):
-                size, upright = m_["size"], m_.get("upright") or [-0.70711, 0, 0, 0.70711]   # mesh space, z up
+        m_ = find_mesh(ref.scenery, p["base"])
+        if m_ and m_.get("size"):
+            size, upright = m_["size"], m_.get("upright") or [-0.70711, 0, 0, 0.70711]   # mesh space, z up
     scale = float(p.get("scale", 1))
     tx, tz = float(p.get("rotX", 0) or 0), float(p.get("rotZ", 0) or 0)
     if size is None:
@@ -3244,7 +3294,7 @@ def check_unit(ref, u):
         kind, _, mid = str(mesh).partition(":")
         if kind == "mesh":
             name = mid.split("@")[0]
-            if ref.scenery.get("meshes") and not any(x["name"] == name for x in ref.scenery["meshes"]):
+            if ref.scenery.get("meshes") and not find_mesh(ref.scenery, mesh):
                 errs.append((".visuals.mesh", f"no scenery mesh {name!r} in the library (`palace.py ref scenery`; a map's own mesh works on that map only)"))
         elif kind == "vanilla":
             if ref.catalog.get("units") and not ref.unit(mid):
@@ -3473,16 +3523,17 @@ def check_pack(ref, data):
                 d = math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2])
                 if d < 4.5:
                     warn(f"{p}.buildSlots", f"{a.label} and {b.label} are {d:.1f} m apart: buildings will overlap (keep >= 5 m; 7+ for big ones)")
-        if lv.get("colors") is not None and str(lv["colors"]).split("(")[0] not in COLOR_MAPS:
-            err(f"{p}.colors", f"must be a main map ({', '.join(COLOR_MAPS)}) or left out for the host's colours")
+        color_maps = scenery_colors(ref.scenery)
+        if lv.get("colors") is not None and colors_value(ref.scenery, lv["colors"]) is None:
+            err(f"{p}.colors", f"must be a map whose colours this game has ({', '.join(color_maps)}) or left out for the host's colours")
         for pi_, pr in enumerate(lv.get("props") or []):
             name = pr.get("base", "")[5:].split("@")[0]
             on_map = any(s["base"] == "mesh:" + name for s in m.get("scenery", []))
-            in_lib = any(x["name"] == name for x in ref.scenery.get("meshes", []))
+            in_lib = find_mesh(ref.scenery, pr.get("base", "")) is not None
             if not (on_map or in_lib):
-                err(f"{p}.props[{pi_}].base", f"no scenery mesh {name!r} (`palace.py ref scenery`)")
-            if pr.get("colors") is not None and str(pr["colors"]).split("(")[0] not in COLOR_MAPS:
-                err(f"{p}.props[{pi_}].colors", f"must be a main map ({', '.join(COLOR_MAPS)}) or left out")
+                err(f"{p}.props[{pi_}].base", f"no scenery mesh {pr.get('base', '')[5:]!r} (`palace.py ref scenery`; a DLC's are there only with the DLC)")
+            if pr.get("colors") is not None and colors_value(ref.scenery, pr["colors"]) is None:
+                err(f"{p}.props[{pi_}].colors", f"must be a map whose colours this game has ({', '.join(color_maps)}) or left out")
             for s in slots.values():
                 if pr.get("solid", True) and math.hypot(pr["pos"][0] - s.pos[0], pr["pos"][2] - s.pos[2]) < prop_radius(ref, lv, pr) * 0.8 + 2.0:
                     warn(f"{p}.props[{pi_}]", f"solid prop {pr.get('id')} sits on slot {s.label}")
@@ -4306,7 +4357,8 @@ def cmd_ref(env, args):
         for s in ref.scenery.get("meshes", []):
             if args.kind and s.get("category", "").lower() != args.kind.lower():
                 continue
-            rows.setdefault(s.get("category", "?"), []).append({"mesh": s["name"], "size": s.get("size"), "maps": sorted(s.get("maps", {}))})
+            rows.setdefault(s.get("category", "?"), []).append({"mesh": s.get("ref", s["name"])[5:] if s.get("dlc") else s["name"], "size": s.get("size"), "maps": sorted(s.get("maps", {})),
+                                                              **({"dlc": s["dlc"]} if s.get("dlc") else {})})
         if args.name:
             m = ref.map(args.name)
             rows[f"on {args.name} (map's own)"] = [{"mesh": x["base"][5:], "count": x["count"], "size": x.get("size")} for x in m.get("scenery", [])]
@@ -4469,7 +4521,8 @@ def reference_markdown(ref):
         sim = economy_sim(sl, c, h["startingGold"], wg, len(h["vanillaWaves"]["nights"]))
         L.append(f"**{name}**: " + ", ".join(f"d{r['day']} {r['incomePerDawn']}" for r in sim))
         L.append("")
-    sc = ref.scenery.get("meshes", [])
+    # The file ships to every player, so only what everyone has.
+    sc = [m for m in ref.scenery.get("meshes", []) if not m.get("dlc")]
     if sc:
         L.append("## Scenery library (prop meshes usable on any map)\n")
         by = {}

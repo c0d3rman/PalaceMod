@@ -995,26 +995,22 @@ A separate effort is designing a cross-map asset library. The Studio leaves it o
 
 ### The cross-map scenery library (W5, `Features/Builder/Library/`)
 
-Every scenery mesh of the ten main maps (45 today: trees, rocks, walls, towers, graveyard pieces) can be
-placed on any map.
+Every scenery mesh of every map can be placed on any map: 46 of the base game today (trees, rocks, walls, towers,
+graveyard pieces), and 479 of the Craaghelm DLC's for players who have it.
 
-- **No game assets are shipped or copied.** The repo holds only a metadata catalog,
-  `src/PalaceMod/Assets/scenery.json`: for each mesh, its name, home map, the maps that use it (with counts), the
-  asset file and object id it lives in, its kind, material names, the maps' typical yaw-free rotation and scale, the
-  vertex count and the bounds. `python3 scripts/dev.py scenery-catalog` regenerates it from the installed game with
-  UnityPy (`scripts/scenery_catalog.py`; the same filter as `LayoutScene.Props`, plus a hand-kept exclusion list and
-  kind table). Rerun it after a game update.
-- **Runtime:** on first use, `SceneryLibrary` reads the meshes from the player's own install (`AssetFileReader`: a
-  minimal reader for serialized format 22 and the Unity 6000.3 Mesh layout; about 400 KB, 85-225 ms once per game
-  session), copies the vertex and index buffers into new readable Meshes and keeps them. Every read is checked: the
-  file header's Unity version must be the catalog's, the object must be a Mesh with the catalog's name and vertex
-  count, and blend shapes, compressed or streamed meshes are refused. An entry that fails is hidden from the browser
-  and logged once (Warn); a level that uses it gets the usual "no scenery" warning, and the rest still loads.
+- **No game assets are shipped or copied.** What there is comes from a scan of the installed game
+  (builder-primitives.md, section 7): for each mesh its name, home map, the maps that use it (with counts), the asset
+  file and object id it lives in, a fingerprint, its kind, materials, the maps' typical yaw-free rotation and scale, the
+  vertex count and the bounds.
+- **Runtime:** `SceneryLibrary` reads a mesh from the player's own install the first time it's needed (`AssetFileReader`:
+  a minimal reader for serialized format 22 and the Unity 6000.3 Mesh layout), copies it into a new readable Mesh and
+  keeps it for the session. Its name and fingerprint must be the scan's; blend shapes and compressed meshes are refused.
+  An entry that fails is hidden from the browser and logged once (Warn); a level that uses it gets the usual "no scenery"
+  warning, and the rest still loads.
 - **Colours:** a library mesh is drawn with the loaded level's material of the same name (the FlatKit materials
   `ColorAndLightManager` recolours per level: Trees, Mountain, Buildings, Enemy, Ground Patches), so it takes the host
-  map's colours by default. **Original colours** (`Library/MapColors.cs`): the catalog also records where each main
-  map's `Colorscheme` asset is (`colorschemes`: all ten live in `sharedassets1.assets`, found through each level's
-  `ColorAndLightManager.colorscheme` reference by the generator). `AssetFileReader.ReadColorscheme` reads one from
+  map's colours by default. **Original colours** (`Library/MapColors.cs`): the scan also records where each
+  map's `Colorscheme` asset is, through its `ColorAndLightManager.colorscheme` reference. `AssetFileReader.ReadColorscheme` reads one from
   the install (fixed layout: the MonoBehaviour header, then the colour fields in declaration order with
   `dayLightColor` skipped as readonly and the particles prefab reference in between; checked by name and exact
   size) into a new `Colorscheme`, cached for the session. A prop's `colors: "<Map>"` swaps each material
@@ -1025,8 +1021,8 @@ placed on any map.
   "Colours") gives the whole level another map's scheme through the game's own `EasySwitchEntireColorSchemeTo` (set
   before `ColorAndLightManager.Start` in play), keeping the host's weather particles.
 - **Refs:** placed library items are ordinary `props` entries with `base: "mesh:<name>"`, optionally
-  `"mesh:<name>@<Map>"` should two maps ever ship a mesh by the same name (the catalog generator refuses that case
-  today). `SceneryLibrary.Resolve(scene, base)` looks in the host's own scenery first (so existing levels look the
+  `"mesh:<name>@<Map>"` for one map's mesh; a DLC's
+  always have their map. `SceneryLibrary.Resolve(scene, base)` looks in the host's own scenery first (so existing levels look the
   same; also where a host-only mesh not in the library is found), then the library. `LevelOverlay` (play) and the
   Studio (`StudioServices.PropResolver`) both use it. `.tfpack` and share codes are unchanged: they carry the string.
 - **Solid props block with their real shape.** Library meshes are readable, so `LayoutScene.SetSolid` gives them a
@@ -1036,8 +1032,8 @@ placed on any map.
   wrapping a `HostSceneryBrowser`). The palette's chips are narrow (three to a row), so each is one short word: the
   palette's own "All" (every map: the host browser's items, then every library mesh), "Here" (the host browser's items
   plus the library meshes this map uses, which the live scene mostly no longer shows as separate objects because the
-  game merges scenery into combined meshes at load), then one per kind: Trees, Rocks, Walls, Towers, Graves, Other.
-  Library tiles are ordered by home map, then kind; the badge is the home map's first three letters, and the tooltip
+  game merges scenery into combined meshes at load), then one per kind: those of `SceneryKinds`, then one per DLC the player
+  has. Library tiles are ordered by home map, then kind; the badge is the home map's first three letters, and the tooltip
   lists the kind and the maps that use it with counts. The text filter matches name, kind and map names ("Moorweg"
   lists Moorweg's). A mesh the host also has is listed once. New props start at most about 6 m across, like host
   scenery.
@@ -1047,7 +1043,7 @@ placed on any map.
   browser raises `Changed` once the queue drains.
 - Dev: `dev.py cmd "builder-library status | query [here|kind:<Kind>|-] [text] | place <mesh> [x z] | gallery
   [spacing] | walkable <x> <z> | clear | thumb <mesh> | thumbs [reset]"`. Unit tests (`SceneryLibraryTests`) cover
-  the reader on a synthetic file, ref parsing, the catalog, and, where the game is installed, read every catalog mesh.
+  the reader on a synthetic file, ref parsing, the catalog, and, where the game is installed, run the scan and read every mesh it found.
 
 ## Enemy Studio
 
