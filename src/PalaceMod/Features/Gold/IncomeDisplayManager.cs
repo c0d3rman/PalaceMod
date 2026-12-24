@@ -174,14 +174,17 @@ namespace PalaceMod
                 {
                     GameplayImpact.Mark("Dev: built every slot for free");
                     int passes = args.Length > 1 ? int.Parse(args[1]) : 1, built = 0;
+                    var failed = new List<string>();
                     for (int pass = 0; pass < passes; pass++)
                         foreach (var slot in UnityEngine.Object.FindObjectsOfType<BuildSlot>())
                         {
                             if (!slot.CanBeUpgraded || slot.ActivatorUpgradesThis) continue;
-                            slot.TryToBuildOrUpgradeAndPay(null, _presentChoice: false);
+                            int level = slot.Level;
+                            try { slot.TryToBuildOrUpgradeAndPay(null, _presentChoice: false); }
+                            catch (Exception e) { failed.Add($"{slot.buildingName} [{slot.name}] level {level}: {e.GetType().Name}"); continue; }
                             built++;
                         }
-                    return $"{built} builds/upgrades";
+                    return $"{built} builds/upgrades" + (failed.Count > 0 ? "; failed: " + string.Join(", ", failed) : "");
                 }
                 case "knockout":
                 {
