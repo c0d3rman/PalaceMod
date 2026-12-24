@@ -198,7 +198,7 @@ namespace PalaceMod.Builder.Studio
             foreach (var k in args.Skip(from))
             {
                 if (StudioScene.Find(k) != null) yield return k;
-                else if (StudioScene.Items.FirstOrDefault(i => i.Id == k || i.Name == k.Replace('_', ' ')) is { } item) yield return item.Key;
+                else if (StudioScene.Items.FirstOrDefault(i => i.Id == k || i.Name == k.Replace('_', ' ') || i.Id == k.Replace('_', ' ')) is { } item) yield return item.Key;
                 else throw new ArgumentException($"no item \"{k}\" (keys look like slot:<name>, add:<id>, prop:<id>, line:<name>, group:<id>)");
             }
         }

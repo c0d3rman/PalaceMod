@@ -186,6 +186,9 @@ namespace PalaceMod.Builder.Logic
                         if (MakeAttach(world, prop.Name, a)) attaches++;
                     }
 
+            foreach (var unit in UnityEngine.Object.FindObjectsOfType<BuilderEntity>())
+                if (unit.Entity == null && !UnitFactory.IsTemplateObject(unit.gameObject)) unit.RegisterUnit();
+
             HookGame(world);
             LogicWorld.RaiseStarted(world);
 

@@ -40,6 +40,8 @@ namespace PalaceMod.Builder.Logic.Bodies
         private static GameObject template;
         private static bool defaultsLoaded, lastShow;
 
+        /// <summary>Test play has its sandbox panel in this corner.</summary>
+        private const float SandboxPanelWidth = 352f;
         private const float Gutter = 24f, Gap = 8f, PadX = 18f, PadY = 8f, IconSize = 26f, FontSize = 24f, MaxWidth = 420f;
 
         public static void Register()
@@ -170,7 +172,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             foreach (var l in lines)
             {
                 if (l.Panel == null || !l.Panel.gameObject.activeSelf) continue;
-                l.Panel.anchoredPosition = new Vector2(-Gutter, -y);
+                l.Panel.anchoredPosition = new Vector2(-Gutter - (Studio.Play.StudioPlay.InPlay ? SandboxPanelWidth : 0f), -y);
                 y += l.Panel.sizeDelta.y + Gap;
             }
         }

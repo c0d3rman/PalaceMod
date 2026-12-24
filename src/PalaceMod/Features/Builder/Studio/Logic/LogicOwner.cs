@@ -139,6 +139,7 @@ namespace PalaceMod.Builder.Studio.Logic
             var logic = LevelLogic();
             var scope = new ExprScope { Event = ev, IsLevelScript = Kind == OwnerKind.Level, HasSpawned = spawned };
             foreach (var p in (logic?["vars"] as JObject)?.Properties() ?? []) scope.LevelVars.Add(p.Name);
+            foreach (var r in logic?["resources"] as JArray ?? []) if ((string)r["id"] is string id) scope.LevelVars.Add(id);
             foreach (var p in (node?["vars"] as JObject)?.Properties() ?? []) scope.SelfVars.Add(p.Name);
             if (Kind == OwnerKind.Level) foreach (var v in scope.LevelVars) scope.SelfVars.Add(v);
             if (logic != null) foreach (var n in LogicDoc.Names(logic)) scope.Names.Add(n);

@@ -276,7 +276,7 @@ namespace PalaceMod.Builder.Studio
                     clips.Add(new Clip
                     {
                         Base = n.Name, Offset = i.Pos - center, Yaw = i.Yaw,
-                        Upgrades = ups?.Select(u => u == null ? null : new UpgradeEdit { Cost = u.Cost }).ToList(),
+                        Upgrades = ups?.Select(u => u == null ? null : new UpgradeEdit { Cost = u.Cost, Pay = u.Pay == null ? null : new(u.Pay), Income = u.Income == null ? null : new(u.Income) }).ToList(),
                         Requires = (edit?.Requires ?? add?.Requires)?.Copy(),
                         UpgradeCap = edit?.UpgradeCap ?? add?.UpgradeCap,
                         Units = (edit?.Units ?? add?.Units)?.Select(u => (float[])u?.Clone()).ToList(),
@@ -388,11 +388,44 @@ namespace PalaceMod.Builder.Studio
                     }
                     while (list.Count <= level) list.Add(null);
                     int? c = cost != null && cost == item.BaseCosts[level] ? null : cost;
-                    if (c == null) { if (list[level] != null) list[level].Cost = null; if (list[level] != null && (list[level].Extra?.Count ?? 0) == 0) list[level] = null; }
+                    if (c == null) { if (list[level] != null) list[level].Cost = null; if (list[level] is { IsEmpty: true }) list[level] = null; }
                     else (list[level] ??= new UpgradeEdit()).Cost = c;
                     while (list.Count > 0 && list[list.Count - 1] == null) list.RemoveAt(list.Count - 1);
                 }
             }, coalesce: $"cost:{level}:{string.Join(",", slots.Select(s => s.Key))}");
+        }
+
+        private static List<UpgradeEdit> Upgrades(LevelDef lv, StudioItem item) => item.Kind == StudioItemKind.Slot
+            ? lv?.BuildSlots?.Edit?.FirstOrDefault(e => e?.Ref == item.Id)?.Upgrades : lv?.BuildSlots?.Add?.FirstOrDefault(a => a?.Id == item.Id)?.Upgrades;
+
+        /// <summary>What a slot's level costs (or adds per dawn) in one of the level's resources.</summary>
+        public static int Resource(StudioItem item, int level, bool income, string id)
+        {
+            var u = Upgrades(Studio.Level, item) is { } list && level < list.Count ? list[level] : null;
+            return (income ? u?.Income : u?.Pay) is { } map && map.TryGetValue(id, out int n) ? n : 0;
+        }
+
+        /// <summary>Sets that on several slots (0 removes it).</summary>
+        public static void SetResource(IReadOnlyList<StudioItem> items, int level, bool income, string id, int amount)
+        {
+            string label = income ? "Set resource income" : "Set resource price";
+            Studio.Edit(items.Count == 1 ? label : $"{label} on {items.Count} slots", lv =>
+            {
+                foreach (var item in items)
+                {
+                    var added = item.Kind == StudioItemKind.Added ? lv.BuildSlots?.Add?.FirstOrDefault(x => x?.Id == item.Id) : null;
+                    if (item.Kind == StudioItemKind.Added && added == null) continue;
+                    var list = added != null ? added.Upgrades ??= [] : SlotEdit(lv, item.Id).Upgrades ??= [];
+                    while (list.Count <= level) list.Add(null);
+                    var u = list[level] ??= new UpgradeEdit();
+                    var map = (income ? u.Income : u.Pay) ?? new Dictionary<string, int>();
+                    if (amount == 0) map.Remove(id); else map[id] = amount;
+                    if (map.Count == 0) map = null;
+                    if (income) u.Income = map; else u.Pay = map;
+                    if (u.IsEmpty) list[level] = null;
+                    while (list.Count > 0 && list[list.Count - 1] == null) list.RemoveAt(list.Count - 1);
+                }
+            }, coalesce: $"resource:{income}:{id}:{level}:{string.Join(",", items.Select(s => s.Key))}");
         }
 
         public static PropDef PropDef(StudioItem item) => Studio.Level?.Props?.FirstOrDefault(p => p?.Id == item.Id);

@@ -50,7 +50,7 @@ namespace PalaceMod.Builder.Studio
         /// members that are gone and is dropped below 2 members.</summary>
         public static void Prune(LevelDef lv)
         {
-            static bool EmptyUpgrade(UpgradeEdit u) => u == null || (u.Cost == null && (u.Extra?.Count ?? 0) == 0);
+            static bool EmptyUpgrade(UpgradeEdit u) => u == null || u.IsEmpty;
             if (lv.BuildSlots != null)
             {
                 lv.BuildSlots.Edit?.RemoveAll(e => e == null || (e.Pos == null && e.RotY == null && e.Requires == null && e.UpgradeCap == null && e.Units == null

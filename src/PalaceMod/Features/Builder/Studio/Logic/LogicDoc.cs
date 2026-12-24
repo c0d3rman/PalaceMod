@@ -29,7 +29,7 @@ namespace PalaceMod.Builder.Studio.Logic
     internal static class LogicDoc
     {
         /// <summary>The fields a unit's behaviour uses (UnitDef, docs "Templates").</summary>
-        public static readonly string[] UnitFields = ["labels", "vars", "rules", "targeting", "movement", "attacks", "statuses"];
+        public static readonly string[] UnitFields = ["labels", "vars", "rules", "targeting", "movement", "attacks", "statuses", "interact", "parts", "drops"];
 
         // ---- Def field access (typed property by JSON name, else Extra) -------------------------------------------
 

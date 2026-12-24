@@ -1,0 +1,216 @@
+{
+ "example": 43,
+ "title": "A tower boosted for one night",
+ "doc": "boosts on a building: paid by day once nothing more can be built there, gone at dawn and on offer again; undo gives the price back",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex43",
+  "name": "Example 43: A tower boosted for one night",
+  "statuses": [
+   {
+    "id": "volley",
+    "name": "Volley",
+    "mods": {
+     "attackCooldown": {
+      "mult": 0.5
+     }
+    }
+   }
+  ],
+  "units": [
+   {
+    "id": "courier",
+    "name": "Courier",
+    "base": "vanilla:E Racer"
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "waves43",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 2,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     },
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 2,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     },
+     {
+      "difficulty": 1,
+      "spawns": [
+       {
+        "unit": "courier",
+        "count": 2,
+        "interval": 0.5,
+        "delay": 0,
+        "line": "Main Bridge",
+        "gold": 0
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex43",
+    "name": "Example 43: A tower boosted for one night",
+    "host": "Nordfels",
+    "waveSet": "waves43",
+    "buildSlots": {
+     "edit": [
+      {
+       "ref": "Defense Tower Variant",
+       "upgradeCap": 0
+      }
+     ]
+    },
+    "logic": {
+     "resources": [
+      {
+       "id": "cores",
+       "name": "Energy core",
+       "plural": "Energy cores",
+       "icon": "bolt",
+       "color": "#7fd6ff",
+       "start": 2,
+       "cap": 20
+      }
+     ],
+     "attach": {
+      "slot:Defense Tower Variant": {
+       "name": "tower",
+       "boosts": [
+        {
+         "id": "volley",
+         "label": "Volley",
+         "description": "Shoots twice as fast.",
+         "pay": {
+          "cores": 1
+         },
+         "for": "night",
+         "status": "volley"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "expect": "@tower.level == 0",
+    "within": 5
+   },
+   {
+    "do": [
+     {
+      "do": "building",
+      "slot": "@tower",
+      "op": "build"
+     }
+    ]
+   },
+   {
+    "expect": "@tower.level == 1",
+    "within": 5
+   },
+   {
+    "cmd": "agent teleport -18 -20"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "cmd": "hold Defense Tower"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "expect": "$cores == 1 and @tower.stacks('volley') == 1",
+    "within": 5
+   },
+   {
+    "cmd": "undo"
+   },
+   {
+    "expect": "$cores == 2 and @tower.stacks('volley') == 0",
+    "within": 5
+   },
+   {
+    "cmd": "agent teleport -18 -20"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "cmd": "hold Defense Tower"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "expect": "$cores == 1 and @tower.stacks('volley') == 1",
+    "within": 5
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "isNight and @tower.stacks('volley') == 1",
+    "within": 10
+   },
+   {
+    "expect": "isDay",
+    "within": 150
+   },
+   {
+    "expect": "@tower.stacks('volley') == 0",
+    "within": 10
+   },
+   {
+    "cmd": "agent teleport -18 -20"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "cmd": "hold Defense Tower"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "expect": "$cores == 0 and @tower.stacks('volley') == 1",
+    "within": 5
+   }
+  ]
+ }
+}

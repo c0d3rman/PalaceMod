@@ -127,7 +127,7 @@ namespace PalaceMod.Builder.Model
         private static void PruneEdit(LevelDef l, BuildSlotEdit e)
         {
             if (e.Pos != null || e.RotY != null || e.Requires != null || e.UpgradeCap != null || (e.Extra?.Count ?? 0) > 0) return;
-            if (e.Upgrades != null && e.Upgrades.Any(u => u != null && (u.Cost != null || (u.Extra?.Count ?? 0) > 0))) return;
+            if (e.Upgrades != null && e.Upgrades.Any(u => u is { IsEmpty: false })) return;
             l.BuildSlots.Edit.Remove(e);
         }
 
