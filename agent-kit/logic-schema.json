@@ -4274,6 +4274,7 @@
         "statuses",
         "interact",
         "parts",
+        "drops",
         "counterpart",
         "light",
         "rules",
@@ -4284,8 +4285,17 @@
         "attacks[]": "attack",
         "interact": "interact",
         "parts[]": "part",
-        "light": "light"
+        "light": "light",
+        "drops[]": "drop"
       }
+    },
+    "drop": {
+      "fields": [
+        "resource",
+        "amount",
+        "chance"
+      ],
+      "children": {}
     },
     "level": {
       "fields": [
@@ -4778,6 +4788,7 @@
       "fields": [
         "seed",
         "vars",
+        "resources",
         "rules",
         "places",
         "attach",
@@ -4792,8 +4803,33 @@
         "hud[]": "hud",
         "kingActions[]": "kingAction",
         "caps": "caps",
-        "game": "game"
+        "game": "game",
+        "resources[]": "resource"
       }
+    },
+    "resource": {
+      "fields": [
+        "id",
+        "name",
+        "plural",
+        "icon",
+        "color",
+        "start",
+        "cap"
+      ],
+      "children": {}
+    },
+    "boost": {
+      "fields": [
+        "id",
+        "label",
+        "description",
+        "cost",
+        "pay",
+        "for",
+        "status"
+      ],
+      "children": {}
     },
     "attach": {
       "fields": [
@@ -4805,12 +4841,14 @@
         "rules",
         "light",
         "interact",
-        "pay"
+        "pay",
+        "boosts"
       ],
       "children": {
         "light": "light",
         "interact": "interact",
-        "pay[]": "pay"
+        "pay[]": "pay",
+        "boosts[]": "boost"
       }
     },
     "hud": {
@@ -4977,6 +5015,26 @@
       ],
       "description": "Player units the logic spawned (without spawn `for`) that die. revive: they come back at dawn like the game's own troops (vanilla). remove: they stay dead and are removed at dawn."
     }
+  ],
+  "resourceIcons": [
+    "wood",
+    "ore",
+    "mana",
+    "flask",
+    "oil",
+    "frost",
+    "bolt",
+    "food",
+    "scroll",
+    "feather",
+    "chest",
+    "skull",
+    "star",
+    "crown",
+    "medal",
+    "anchor",
+    "energyCore",
+    "mithril"
   ],
   "presets": [
     {

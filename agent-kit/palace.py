@@ -1211,7 +1211,9 @@ class Ops:
 
     def op_add_slot(self, op):
         """{"op":"add_slot","id":"h1","kind":"House"|"from":"<host slot>","at":[x,z],"rotY":0,"requires":"castle","costs":[..],"upgradeCap":0,
-        "pay":[{"var":"$wood","amount":2,"label":"wood","level":1}]}: pay = item costs on its build prompt (logic.attach["add:<id>"].pay)"""
+        "pay":[{"cores":1},null,{"cores":2}],"income":[{"cores":1}]}: per level (first = the build), what it costs besides gold and
+        what it adds to the building's dawn income, in the level's resources (the `resource` op). pay also takes a list of
+        level variables, [{"var":"$wood","amount":2,"label":"wood","level":1}] (logic.attach["add:<id>"].pay)"""
         lv = self.level(op)
         sid = op["id"]
         if not ID_RE.match(sid):
@@ -1236,10 +1238,10 @@ class Ops:
             entry["requires"] = parse_req(req, lv, None)
         if op.get("upgradeCap") is not None:
             entry["upgradeCap"] = int(op["upgradeCap"])
-        if op.get("costs"):
-            entry["upgrades"] = [{"cost": int(c)} if c is not None else None for c in op["costs"]]
+        var_pay = is_var_pay(op.get("pay"))
+        set_upgrades(entry, {k: v for k, v in op.items() if not (k == "pay" and var_pay)})
         adds.append(entry)
-        if op.get("pay") is not None:
+        if var_pay:
             ensure(ensure(self.logic(op), "attach", {}), "add:" + sid, {})["pay"] = op["pay"]
         return f"added {sid} ({base['kind']}, " + ("the game's standard one: this map has none)" if standard else f"from {base['name']})")
 
@@ -1273,7 +1275,10 @@ class Ops:
         return f"moved {op['slot']}"
 
     def op_set_slot(self, op):
-        """{"op":"set_slot","slot":"h1","requires":"castle:2","upgradeCap":0,"costs":[3,null,10]}"""
+        """{"op":"set_slot","slot":"h1","requires":"castle:2","upgradeCap":0,"costs":[3,null,10],
+        "pay":[null,{"cores":2}],"income":[{"cores":1}]}: costs, pay and income are per level, first = the build; each
+        one given replaces that field on every level (null: the map's price, nothing extra). pay and income are in the
+        level's resources; income is what the level ADDS per dawn"""
         lv = self.level(op)
         kind, e = self.find_slot_entry(lv, op["slot"])
         if "requires" in op:
@@ -1286,8 +1291,9 @@ class Ops:
                 e.pop("upgradeCap", None)
             else:
                 e["upgradeCap"] = int(op["upgradeCap"])
-        if "costs" in op:
-            e["upgrades"] = [{"cost": int(c)} if c is not None else None for c in op["costs"]]
+        if is_var_pay(op.get("pay")):
+            raise Fail('pay on set_slot is per level: [null, {"cores": 2}]; a list of variables goes on `attach`')
+        set_upgrades(e, op)
         return f"set {op['slot']}"
 
     def op_set_units(self, op):
@@ -1720,6 +1726,8 @@ class Ops:
                   "line": s["line"], "gold": int(s.get("gold", 0))}
             if s.get("elite"):
                 sp["elite"] = True
+            if s.get("drops"):
+                sp["drops"] = s["drops"]
             out_["spawns"].append(sp)
         return out_
 
@@ -2086,13 +2094,15 @@ class Ops:
         ensure(owner, "vars", {})[op["name"]] = op["value"]
         return f"var {op['name']} on {where}"
 
-    ATTACH_FIELDS = ("name", "labels", "vars", "statuses", "targeting", "light", "interact", "pay")
+    ATTACH_FIELDS = ("name", "labels", "vars", "statuses", "targeting", "light", "interact", "pay", "boosts")
 
     def op_attach(self, op):
         """{"op":"attach","key":"slot:Tower 3"|"add:<id>"|"prop:<id>"|"line:<name>"|"castle","name":"northTower",
         "labels":["lit"],"vars":{},"statuses":[],"light":{"range":8},"interact":{...},
         "pay":[{"var":"$wood","amount":2,"label":"wood","level":1}]}: names, labels, vars, a light, an interact block and
-        (on a build slot) item costs on its own build prompt, on an object the level already has. Rules: the `rule` op."""
+        (on a build slot) item costs on its own build prompt, on an object the level already has. "boosts" (a building):
+        [{"id":"volley","label":"Volley","pay":{"cores":1},"for":"night","status":"hasted"}], bought there by day once
+        nothing more can be built. Rules: the `rule` op."""
         key = op["key"]
         if not (key == "castle" or key.startswith(self.ATTACH_PREFIXES)):
             raise Fail("key is slot:<host slot name> | add:<added slot id> | prop:<prop id> | line:<spawn line> | castle")
@@ -2102,6 +2112,8 @@ class Ops:
                        + (" (rules: the `rule` op with \"on\": the key)" if "rules" in unknown else ""))
         if op.get("pay") is not None and not (key == "castle" or key.startswith(("slot:", "add:"))):
             raise Fail("pay (item costs) goes on a build slot: slot:<name>, add:<id> or castle")
+        if op.get("boosts") is not None and not (key == "castle" or key.startswith(("slot:", "add:"))):
+            raise Fail("boosts go on a building: slot:<name>, add:<id> or castle")
         a = ensure(ensure(self.logic(op), "attach", {}), key, {})
         for f in self.ATTACH_FIELDS:
             if op.get(f) is not None:
@@ -2117,6 +2129,17 @@ class Ops:
         if len(lst) > 3:
             raise Fail("at most 3 king actions")
         return f"king action {d['id']} {r}"
+
+    def op_resource(self, op):
+        """{"op":"resource","id":"cores","name":"Energy core","plural":"Energy cores","icon":"bolt","color":"#7fd6ff",
+        "start":0,"cap":20}: a level resource: the level variable $cores with a HUD counter, a name and icon in prompts
+        and an optional cap. {"op":"resource","id":"cores","remove":true} takes it away. Where it comes from: "drops" on a
+        unit or a wave group, "income" on a slot's levels; where it goes: "pay" on a slot's levels, interacts, "boosts"."""
+        lst = ensure(self.logic(op), "resources", [])
+        if op.get("remove"):
+            lst[:] = [r for r in lst if r.get("id") != op["id"]]
+            return f"resource {op['id']} removed"
+        return f"resource {op['id']} " + self._upsert(lst, {k: v for k, v in op.items() if k not in ("op", "level")})
 
     def op_hud(self, op):
         """{"op":"hud","id":"souls","text":"Souls {$souls}/10","icon":null,"visible":"$souls > 0"}: a level HUD line."""
@@ -3127,6 +3150,34 @@ def wave_summary(ref, data, ws):
         rows.append({"night": i + 1, "difficulty": diff, "enemies": count, "effectiveHp": round(hp), "gold": gold, "flying": fly, "large": large,
                      "bosses": boss, "elite": elite, "spawnSeconds": round(dur, 1), "lines": per_line, "units": kinds})
     return rows
+
+
+def is_var_pay(pay):
+    """add_slot's older `pay` form: a list of level variables instead of one map per level."""
+    return bool(pay) and any(isinstance(x, dict) and "var" in x for x in pay)
+
+
+def set_upgrades(entry, op):
+    """Writes a slot's per-level `costs`, `pay` and `income` lists into its `upgrades`, leaving what isn't given."""
+    given = {f: op[k] or [] for k, f in (("costs", "cost"), ("pay", "pay"), ("income", "income")) if k in op}
+    if not given:
+        return
+    ups = [dict(u) if u else {} for u in entry.get("upgrades") or []]
+    for field, values in given.items():
+        while len(ups) < len(values):
+            ups.append({})
+        for i, u in enumerate(ups):
+            v = values[i] if i < len(values) else None
+            if v is None or v == {}:
+                u.pop(field, None)
+            else:
+                u[field] = int(v) if field == "cost" else {k: int(n) for k, n in v.items()}
+    while ups and not ups[-1]:
+        ups.pop()
+    if ups:
+        entry["upgrades"] = [u or None for u in ups]
+    else:
+        entry.pop("upgrades", None)
 
 
 def economy_sim(slots, castle, start_gold, wave_gold, nights):
@@ -4813,7 +4864,9 @@ def cmd_economy(env, args):
     sim = economy_sim(slots, castle, start, wg, nights)
     full = sum(Earner(s).peak() for s in slots.values())
     cost = sum(sum(u["cost"] for u in s.upgrades) for s in slots.values())
-    result = {"level": lv["id"], "startingGold": start, "nights": nights, "enemyGoldPerNight": wg, "maxIncomeAllBuilt": full, "costToBuildEverything": cost,
+    names = [r.get("plural") or r.get("name") or r.get("id") for r in (lv.get("logic") or {}).get("resources") or []]
+    result = {**({"notModelled": f"this level also uses {', '.join(names)}: the figures below are gold only"} if names else {}),
+              "level": lv["id"], "startingGold": start, "nights": nights, "enemyGoldPerNight": wg, "maxIncomeAllBuilt": full, "costToBuildEverything": cost,
               "greedyEconomyPlayer": sim}
     if args.compare:
         hostlv = {"id": lv["host"], "host": lv["host"]}
