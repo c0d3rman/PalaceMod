@@ -48,6 +48,8 @@ namespace PalaceMod
             display = copy.GetComponent<CostDisplay>();
             // The copy brings the source's slot objects along, outside its own (fresh) pool.
             foreach (var slot in copy.GetComponentsInChildren<Coinslot>(true)) Object.DestroyImmediate(slot.gameObject);
+            // On Craaghelm maps the source may be set up for energy cores (a boost, a core-priced step).
+            (display.coinPrefab, display.coinslotPrefab) = MoneyPrefabs(template);
             // Start computes the row layout; run it now so the first layout is final (no re-layout next frame).
             AccessTools.Method(typeof(CostDisplay), "Start").Invoke(display, null);
             display.UpdateDisplay(cost, dirty: false);
@@ -57,7 +59,7 @@ namespace PalaceMod
         }
 
         /// <summary>The game's Coin pickup, to send gold back to the king; null if the level has no cost display.</summary>
-        public static Coin CoinPrefab => Template()?.costDisplay.coinPrefab;
+        public static Coin CoinPrefab => Template() is { } template ? MoneyPrefabs(template).coin : null;
 
         /// <summary>Fills the slots up to <paramref name="progress"/> (0..1) of the hold. False while the king can't pay.</summary>
         public bool Advance(float progress, PlayerInteraction player)
@@ -166,8 +168,18 @@ namespace PalaceMod
             var tags = TagManager.instance;
             if (tags == null) return null;
             foreach (var interactor in tags.playerBuildingInteractors)
-                if (interactor != null && interactor.costDisplay != null && interactor.costDisplay.coinslotPrefab != null) return interactor;
+                if (interactor != null && interactor.costDisplay != null && interactor.costDisplay.coinslotPrefab != null &&
+                    MoneyPrefabs(interactor).coin is not EnergyCore) return interactor;
             return null;
         }
+
+        private static readonly AccessTools.FieldRef<BuildSlotExt, CurrencyReferencesData> currencies =
+            AccessTools.FieldRefAccess<BuildSlotExt, CurrencyReferencesData>("currencyData");
+
+        // A Craaghelm building's display switches between money and energy cores; its slot knows both.
+        private static (Coin coin, Coinslot slot) MoneyPrefabs(BuildingInteractor interactor) =>
+            interactor.targetBuilding is BuildSlotExt ext && currencies(ext) is { } data && data != null
+                ? (data.coinDefault, data.coinslotDefault)
+                : (interactor.costDisplay.coinPrefab, interactor.costDisplay.coinslotPrefab);
     }
 }
