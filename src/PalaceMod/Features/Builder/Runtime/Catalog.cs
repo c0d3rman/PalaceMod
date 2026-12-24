@@ -14,11 +14,13 @@ using UnityEngine;
       plus any other loaded root prefab with PathfindMovementPlayerunit + Hp;
     - weapons: the Weapon assets of all of the above;
     - hosts: LevelInfos with an enemy spawner, with spawn lines read from the spawner prefab.
+    The game ships its DLC's maps and enemies to everyone. They're listed only for a player who owns the DLC; otherwise
+    their names are kept aside (DlcOf), so a design that needs them says so instead of "unknown".
     Ids are prefab / asset names ("E Racer"), matched exactly, then case-insensitively.
 */
 namespace PalaceMod.Builder
 {
-    public sealed class Catalog : ICatalog, ITroopValidationContext, IHostWavesContext, Model.Logic.ILogicNamesContext
+    public sealed class Catalog : ICatalog, ITroopValidationContext, IHostWavesContext, IDlcContext, Model.Logic.ILogicNamesContext
     {
         /// <summary>Effect names for the validator: only inside a level, where the game's effect prefabs are loaded
         /// (from the menu the list would be short, and a real name would read as unknown).</summary>
@@ -28,6 +30,9 @@ namespace PalaceMod.Builder
         private List<CatalogUnit> units;
         private List<CatalogWeapon> weapons;
         private List<CatalogHost> hosts;
+        private readonly HashSet<string> withheld = new(StringComparer.OrdinalIgnoreCase);
+        private bool builtWithDlc;
+        private float dlcChecked;
         /// <summary>Set by BuilderManager so validation can see other installed packs.</summary>
         public Func<string, string, bool> PackUnitExists;
 
@@ -41,6 +46,15 @@ namespace PalaceMod.Builder
         public bool IsBuilt => units != null;
 
         public void Invalidate() => units = null;
+
+        private static bool OwnsCraaghelm => DlcConfiguration.IsDlcAvailable(IDlcProvider.DlcId.CRAAGHELM);
+
+        /// <summary>The DLC a map, unit or weapon belongs to when the player doesn't own it, else null.</summary>
+        public string DlcOf(string id)
+        {
+            Build();
+            return id != null && withheld.Contains(id) ? "Craaghelm" : null;
+        }
 
         public CatalogUnit FindUnit(string id) => Find(Units, u => u.Id, id);
         public CatalogWeapon FindWeapon(string id) => Find(Weapons, w => w.Id, id);
@@ -75,9 +89,18 @@ namespace PalaceMod.Builder
 
         private void Build()
         {
-            if (units != null) return;
+            if (units != null)
+            {
+                // Ownership can be known late (the store's service starts after the menu) or change (bought meanwhile).
+                if (Time.unscaledTime - dlcChecked < 1f) return;
+                dlcChecked = Time.unscaledTime;
+                if (OwnsCraaghelm == builtWithDlc) return;
+            }
             if (!GameReady) throw new InvalidOperationException("the game hasn't loaded its level data yet");
             var started = DateTime.UtcNow;
+            builtWithDlc = OwnsCraaghelm;
+            dlcChecked = Time.unscaledTime;
+            withheld.Clear();
             var unitList = new List<CatalogUnit>();
             var weaponMap = new Dictionary<Weapon, CatalogWeapon>();
             var seenPrefabs = new HashSet<GameObject>();
@@ -91,23 +114,44 @@ namespace PalaceMod.Builder
             void Enqueue(GameObject go) { if (go != null && !go.scene.IsValid() && go.transform.parent == null && seenPrefabs.Add(go)) queue.Enqueue(go); }
 
             var levelInfos = LevelProgressManager.instance.levelInfos.Where(l => l != null).ToList();
-            foreach (var info in levelInfos)
-                foreach (var wave in info.enemySpawner?.waves ?? [])
-                    foreach (var spawn in wave.spawns ?? [])
-                        Enqueue(spawn.enemyPrefab);
+            static bool IsDlc(LevelInfo l) => DlcConfiguration.IsDlcMap(l.sceneName);
+            void EnqueueWaves(IEnumerable<LevelInfo> infos)
+            {
+                foreach (var info in infos)
+                    foreach (var wave in info.enemySpawner?.waves ?? [])
+                        foreach (var spawn in wave.spawns ?? [])
+                            Enqueue(spawn.enemyPrefab);
+            }
+            void Drain(List<CatalogUnit> into, Dictionary<Weapon, CatalogWeapon> weaponsInto)
+            {
+                while (queue.Count > 0)
+                {
+                    var prefab = queue.Dequeue();
+                    var unit = Describe(prefab, weaponsInto);
+                    if (unit == null) continue;
+                    difficulty.TryGetValue(prefab, out unit.Difficulty);
+                    into.Add(unit);
+                    Enqueue(prefab.GetComponentInChildren<Hp>(true)?.enemyToSpawnOnDeath);
+                }
+            }
+            EnqueueWaves(levelInfos.Where(l => !IsDlc(l)));
             foreach (var prefab in difficulty.Keys) Enqueue(prefab);
             Enqueue(PerkManager.instance?.godOfAfterlifeEnemy);
             foreach (var mover in Resources.FindObjectsOfTypeAll<PathfindMovementPlayerunit>())
                 if (mover.transform.parent == null && mover.GetComponent<Hp>() != null) Enqueue(mover.gameObject);
 
-            while (queue.Count > 0)
+            Drain(unitList, weaponMap);
+            // What only the DLC's maps use, after the base game's so a shared prefab name keeps meaning the base unit.
+            EnqueueWaves(levelInfos.Where(IsDlc));
+            if (builtWithDlc) Drain(unitList, weaponMap);
+            else
             {
-                var prefab = queue.Dequeue();
-                var unit = Describe(prefab, weaponMap);
-                if (unit == null) continue;
-                difficulty.TryGetValue(prefab, out unit.Difficulty);
-                unitList.Add(unit);
-                Enqueue(prefab.GetComponentInChildren<Hp>(true)?.enemyToSpawnOnDeath);
+                var dlcUnits = new List<CatalogUnit>();
+                var dlcWeapons = new Dictionary<Weapon, CatalogWeapon>();
+                Drain(dlcUnits, dlcWeapons);
+                withheld.UnionWith(dlcUnits.Select(u => u.Id).Except(unitList.Select(u => u.Id)));
+                withheld.UnionWith(dlcWeapons.Values.Select(w => w.Id).Except(weaponMap.Values.Select(w => w.Id)));
+                withheld.UnionWith(levelInfos.Where(IsDlc).Select(l => l.sceneName));
             }
 
             // Troops are children of building prefabs, named after their troop type.
@@ -156,7 +200,7 @@ namespace PalaceMod.Builder
             units = unitList.OrderBy(u => u.Side).ThenBy(u => u.Id, StringComparer.OrdinalIgnoreCase).ToList();
             weapons = weaponMap.Values.GroupBy(w => w.Id).Select(g => g.First()).OrderBy(w => w.Id, StringComparer.OrdinalIgnoreCase).ToList();
             hosts = levelInfos
-                .Where(l => l.enemySpawner != null && !string.IsNullOrEmpty(l.sceneName) && !l.sceneName.Contains("Tutorial") && LevelProgressManager.SceneExists(l.sceneName))
+                .Where(l => l.enemySpawner != null && !string.IsNullOrEmpty(l.sceneName) && !l.sceneName.Contains("Tutorial") && (builtWithDlc || !IsDlc(l)) && LevelProgressManager.SceneExists(l.sceneName))
                 .GroupBy(l => l.sceneName).Select(g => DescribeHost(g.First()))
                 .ToList();
             Log.For<BuilderManager>().Debug($"Catalog built: {units.Count} units, {weapons.Count} weapons, {hosts.Count} host maps " +

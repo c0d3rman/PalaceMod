@@ -656,7 +656,7 @@ namespace PalaceMod.Builder.Model.Logic
                 switch (r.Kind)
                 {
                     case RefKind.Vanilla:
-                        if (game != null && !game.HasVanillaUnit(r.Id, null)) Error(p, $"no vanilla unit \"{r.Id}\" (`builder dump` lists them)");
+                        if (game != null && !game.HasVanillaUnit(r.Id, null)) Error(p, Validator.Unavailable(game, r.Id, $"no vanilla unit \"{r.Id}\" (`builder dump` lists them)"));
                         break;
                     case RefKind.LocalUnit:
                         if (!templates.Contains(r.Id)) Error(p, $"no template \"{r.Id}\" in this pack" + ExprChecker.Suggest(r.Id, templates) + " (a unit or entity id, or \"vanilla:<id>\")");
@@ -815,7 +815,7 @@ namespace PalaceMod.Builder.Model.Logic
                     {
                         var w = ContentRef.Parse(a.Weapon);
                         if (w.Kind != RefKind.Vanilla) Error(ap + ".weapon", "must be \"inherit\" or \"vanilla:<weapon>\"");
-                        else if (game != null && !game.HasVanillaWeapon(w.Id)) Error(ap + ".weapon", $"no vanilla weapon \"{w.Id}\"");
+                        else if (game != null && !game.HasVanillaWeapon(w.Id)) Error(ap + ".weapon", Validator.Unavailable(game, w.Id, $"no vanilla weapon \"{w.Id}\""));
                     }
                     if (a.Do != null)
                     {
@@ -846,7 +846,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (e.Visual.Tint != null && !ParamForms.TryParseColor(e.Visual.Tint, out _, out _, out _, out _)) Error(p + ".visual.tint", "must be a colour: " + ParamForms.ColorHelp);
                     if (e.Visual.Mesh != null && ModelRef.Kind(e.Visual.Mesh) == ModelKind.Invalid)
                         Error(p + ".visual.mesh", "must be \"asset:<key>\", \"mesh:<scenery mesh>\" or \"vanilla:<unit id>\"");
-                    else if (game != null && ModelRef.Kind(e.Visual.Mesh, out string uid) == ModelKind.Unit && !game.HasVanillaUnit(uid, null)) Error(p + ".visual.mesh", $"no vanilla unit \"{uid}\"");
+                    else if (game != null && ModelRef.Kind(e.Visual.Mesh, out string uid) == ModelKind.Unit && !game.HasVanillaUnit(uid, null)) Error(p + ".visual.mesh", Validator.Unavailable(game, uid, $"no vanilla unit \"{uid}\""));
                 }
                 if (e.Body != null)
                 {
