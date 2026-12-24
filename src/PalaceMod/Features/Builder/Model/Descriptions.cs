@@ -95,8 +95,14 @@ namespace PalaceMod.Builder.Model
             ["Group2"] = "Control group 2. Set by the game when the player assigns the troop; cleared on load.",
             ["Group3"] = "Control group 3. Set by the game when the player assigns the troop; cleared on load.",
             ["OnDeathEnemySpawner"] = "Unused by the game.",
-            ["Undead"] = "Unused by the game.",
-            ["Vampire"] = "Unused by the game.",
+            ["Undead"] = "Not a game tag any more, and it never did anything there. Designs can mark and filter units with it.",
+            ["Vampire"] = "Not a game tag any more, and it never did anything there. Designs can mark and filter units with it.",
+            ["ResistantToKnockback"] = "No game code reads it; it only matters where a weapon or target list names it.",
+            ["PathPoint"] = "No game code reads it; it only matters where a weapon or target list names it.",
+            ["ArmoredAgainstFire"] = "Protected from fire. The game sets it on a troop that a shield bearer covers; weapons' damage lists read it.",
+            ["ArmoredAgainstExplosion"] = "Protected from explosions. The game sets it on a troop that a shield bearer covers; weapons' damage lists read it.",
+            ["AUTO_Hidden"] = "Set by the game while the object is hidden. Don't add it by hand.",
+            ["AUTO_Locked"] = "Set by the game on the enemy the king has locked on to with an order upgrade. Don't add it by hand.",
         };
 
         // ---- Studio slot kinds (Studio/Requirements/SlotKinds.cs), by enum name and by Label() ----------------------

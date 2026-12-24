@@ -186,6 +186,8 @@ namespace PalaceMod.Builder.Agent
                 {
                     string scene = string.Join(" ", args.Skip(1));
                     if (scene.Length == 0) throw new ArgumentException("usage: agent vanilla <scene>");
+                    if ((BuilderServices.Catalog as IDlcContext)?.DlcOf(scene) is string dlc)
+                        throw new InvalidOperationException($"the map \"{scene}\" needs the {dlc} DLC, which isn't available here");
                     var transitions = SceneTransitionManager.instance ?? throw new InvalidOperationException("the game isn't ready");
                     // Ending a session whose map is loaded starts a transition to level select, and so may a load
                     // already under way: the map then loads as soon as that one is done.

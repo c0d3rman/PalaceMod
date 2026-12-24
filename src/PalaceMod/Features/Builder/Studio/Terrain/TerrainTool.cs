@@ -345,7 +345,7 @@ namespace PalaceMod.Builder.Studio.Terrain
         {
             if (!EnsureGrid()) return;
             var g = GroundLayer.Grid;
-            g.WaterLevel = Mathf.Clamp(level, TerrainGrid.MinHeight - g.Y + 1f, g.MaxWorld - g.Y);
+            g.WaterLevel = Mathf.Clamp(level, g.MinWorld - g.Y + 1f, g.MaxWorld - g.Y);
             GroundLayer.Rebuild(new Dirty { X0 = 0, Z0 = 0, X1 = g.W - 1, Z1 = g.H - 1 });
             Commit("Set the water level");
         }
@@ -543,7 +543,7 @@ namespace PalaceMod.Builder.Studio.Terrain
                     break;
                 case TerrainBrush.SetHeight:
                     var g = GroundLayer.Grid;
-                    float lo = g != null ? TerrainGrid.MinHeight - g.Y : TerrainGrid.MinHeight, hi = g != null ? g.MaxWorld - g.Y : TerrainGrid.MaxAbove;
+                    float lo = g != null ? g.MinWorld - g.Y : TerrainGrid.MinHeight, hi = g != null ? g.MaxWorld - g.Y : TerrainGrid.MaxAbove;
                     page.Number("Height", () => TargetHeight, v => TargetHeight = v, lo, hi, 0.5f, v => $"{v:0.##} m", tooltip: () => "Above the castle's ground (0). Alt-click the ground to pick one up.");
                     Soft(page);
                     break;

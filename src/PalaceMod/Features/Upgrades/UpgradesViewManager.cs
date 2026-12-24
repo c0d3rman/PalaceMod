@@ -80,17 +80,24 @@ namespace PalaceMod
 
         private void RegisterDevCommands()
         {
-            DevCommands.Register("upgv.slots", "upgv.slots             list build slots with level, distance and upgrade info", _ =>
+            DevCommands.Register("upgv.slots", "upgv.slots [hidden]    list build slots with level, distance and upgrade info, or the inactive ones and where they sit", args =>
             {
                 var king = PlayerInteraction.instance ?? throw new InvalidOperationException("not in a level");
                 var sb = new StringBuilder();
+                if (args.Length > 0 && args[0] == "hidden")
+                {
+                    foreach (var s in Resources.FindObjectsOfTypeAll<BuildSlot>().Where(s => s.gameObject.scene.isLoaded && !s.gameObject.activeInHierarchy && !s.ActivatorUpgradesThis))
+                        sb.AppendLine($"{s.transform.parent?.name}/{s.name} [{UpgradeInfo.BuildingName(s)}] activator={(s.ActivatorBuilding != null ? s.ActivatorBuilding.name : "none")} self={s.gameObject.activeSelf}");
+                    return sb.ToString();
+                }
                 foreach (var s in UnityEngine.Object.FindObjectsOfType<BuildSlot>().Where(s => !s.ActivatorUpgradesThis)
                              .OrderBy(s => Vector3.Distance(s.transform.position, king.transform.position)))
                 {
                     var taken = UpgradeInfo.TakenChoices(s).Select(t => UpgradeInfo.ChoiceName(s, t.choice));
-                    sb.AppendLine($"{s.name} [{UpgradeInfo.BuildingName(s)}] lvl {s.Level}/{s.OwnUpgrades.Count} " +
+                    sb.AppendLine($"{s.name} [{UpgradeInfo.BuildingName(s)}] lvl {s.Level}/{UpgradeInfo.MaxLevel(s)} of {s.OwnUpgrades.Count} " +
                                   $"d={Vector3.Distance(s.transform.position, king.transform.position):F0} canUp={s.CanBeUpgraded} " +
-                                  $"cost={s.NextUpgradeOrBuildCost} taken=[{string.Join(", ", taken)}]");
+                                  $"cost={s.NextUpgradeOrBuildCost} coreCosts=[{string.Join(",", s.OwnUpgrades.Select(u => u.energyCoreCost))}] " +
+                                  $"boost={(UpgradeInfo.HasBoost(s) ? $"{s.BoostUpgrade.energyCoreCost} cores, available={s.IsBoostAvailable}, on={s.isBoosted}" : "none")} taken=[{string.Join(", ", taken)}]");
                 }
                 return sb.ToString();
             });
@@ -102,7 +109,7 @@ namespace PalaceMod
                              ?? throw new InvalidOperationException("no PlayerUnitsInfo");
                 var info = source.GetUnitsInfo();
                 return string.Join("\n", info.Units.Select(u =>
-                    $"{u.unitName} x{u.unitCount} stars={(infoBadges.TryGetValue(u, out var b) ? b.Stars : 0)} hp={u.maxHP}: {u.unitDescription.Replace("\n", " / ")}"));
+                    $"{u.unitName} x{u.unitCount} stars={(infoBadges.TryGetValue(u, out var b) ? b.Stars : 0)} hp={u.maxHPMin}-{u.maxHPMax}: {u.unitDescription.Replace("\n", " / ")}"));
             });
             DevCommands.Register("upgv.showtypes", "upgv.showtypes [off]   show the command-mode unit icons as if commanding (test helper)", args =>
             {

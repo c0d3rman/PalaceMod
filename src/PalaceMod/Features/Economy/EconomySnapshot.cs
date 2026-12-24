@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 /*
     Reads the live level into an EconWorld (EconomyModel.cs): every build slot of the map, built or not, with its
-    upgrade tree, costs and income, plus the run's gold, nights and the perks that move gold.
+    upgrade tree, costs and income, plus the run's gold (mithril) and energy cores, nights and the perks that move them.
 
     Slots that aren't unlocked yet haven't run some of their components, so their data still lacks what those will add
     once they do: PerkCostModifyer / PerkIncomeModifyer / PerkUnrestrictedUpgrading (Start) and Mill_ImprovedPlow
@@ -81,13 +81,19 @@ namespace PalaceMod.Economy
             var cycle = DayNightCycle.Instance;
             var spawner = EnemySpawner.instance;
             w.Gold = player.TrueBalance;
+            w.HasCores = Currency.InCraaghelm;
+            w.MovingParts = UnityEngine.Object.FindFirstObjectByType<PlatformManager>() != null || UnityEngine.Object.FindFirstObjectByType<BridgePathCutter>() != null;
+            if (w.HasCores) w.Cores = player.TrueEnergyCoreBalance;
             w.LastNight = spawner.WaveCount;
             bool night = cycle.CurrentTimestate == DayNightCycle.Timestate.Night;
             w.FirstDay = spawner.Wavenumber + 2;
             w.DawnPending = night || !cycle.AfterSunrise;
-            if (night) w.TonightGold = TonightGold(snap);
+            if (night) (w.TonightGold, w.TonightCores) = Tonight(snap);
             // Every spawn's coins (WaveInfo.goldReward leaves out spawns without a marker icon, whose enemies still carry coins).
-            w.WaveGold = Enumerable.Range(0, w.LastNight).Select(k => k < spawner.waves.Count ? spawner.waves[k].spawns.Sum(sp => sp.goldCoins) : 0).ToArray();
+            int[] Waves(bool cores) => Enumerable.Range(0, w.LastNight)
+                .Select(k => k < spawner.waves.Count ? spawner.waves[k].spawns.Where(sp => PerkCapture.CarriesCores(sp) == cores).Sum(sp => sp.goldCoins) : 0).ToArray();
+            w.WaveGold = Waves(false);
+            w.WaveCores = Waves(true);
 
             if (InterestPerk.instance != null)
             {
@@ -95,6 +101,13 @@ namespace PalaceMod.Economy
                 w.Interest = true;
                 w.InterestEach = Mathf.Max(1, t.Field("interestForEach").GetValue<int>());
                 w.InterestMax = t.Field("maximumInterest").GetValue<int>();
+            }
+            if (PerkInterestPerCycle.instance is { } royal && royal != null && royal.data != null && PerkManager.IsEquipped(royal.data.requiredPerk))
+            {
+                w.Royal = true;
+                w.RoyalEach = Mathf.Max(1, royal.data.batchSize);
+                w.RoyalPer = royal.data.interestPerBatch;
+                w.RoyalMax = royal.data.maximumInterest;
             }
             var perks = PerkManager.instance;
             if (perks != null && perks.TreasureHunterActive)
@@ -106,6 +119,7 @@ namespace PalaceMod.Economy
             }
             w.Outpost = perks != null && perks.OutpostEquipped;
             w.SpawnGold = PerkCapture.SpawnGold(spawner);
+            w.SpawnIsCores = PerkCapture.SpawnIsCores(spawner);
             // Waves made in Start (endless, trials) aren't the ones recorded before it.
             if (w.SpawnGold != null && (w.SpawnGold.Length != spawner.waves.Count || w.SpawnGold.Where((x, i) => x.Length != spawner.waves[i].spawns.Count).Any()))
                 w.SpawnGold = null;
@@ -116,7 +130,7 @@ namespace PalaceMod.Economy
 
             var guild = UpgradeBuildersGuild.Instance;
             w.GuildActive = w.GuildUsed = guild != null && guild.isActiveAndEnabled && guild.gameObject.scene == snap.Scene;
-            HouseOrder(w, index);
+            HouseOrder(w, snap);
             var castleUp = UpgradeCastleUp.instance;
             w.CastleUpActive = castleUp != null && castleUp.isActiveAndEnabled && castleUp.gameObject.scene == snap.Scene;
             if (castleUp != null) CastleUpDiscounts(castleUp, w);
@@ -150,7 +164,13 @@ namespace PalaceMod.Economy
                 ip.Each = interest?.Each ?? w.InterestEach;
                 ip.Max = interest?.Max ?? w.InterestMax;
             }
-            else snap.Notes.Add("Interest's numbers weren't recorded at level load, so it can't be tried");
+            else if (!Currency.InCraaghelm) snap.Notes.Add("Interest's numbers weren't recorded at level load, so it can't be tried");
+            if (PerkCapture.RoyalInterestFor(snap.Scene) is { } royal && AddPerk(w, royal.requiredPerk, EconPerkKind.RoyalInterest) is { } rp)
+            {
+                rp.Each = Mathf.Max(1, royal.batchSize);
+                rp.PerBatch = royal.interestPerBatch;
+                rp.Max = royal.maximumInterest;
+            }
             if (AddPerk(w, pm.treasureHunter, EconPerkKind.TreasureHunter) is { } th)
             {
                 th.T1 = pm.treasureHunterGoldAmountWave1;
@@ -229,6 +249,15 @@ namespace PalaceMod.Economy
             var t = Traverse.Create(slot);
             e.Level = t.Field("level").GetValue<int>(); // own level: Level is the activator's for slots that follow it
             e.Income = slot.GoldIncome;
+            e.CoreIncome = Currency.InCraaghelm ? slot.EnergyCoreIncome : 0;
+            if (Currency.InCraaghelm && slot.GetComponent<MutatorIncomeModifyer>() is { } mutator && mutator.data != null && mutator.data.requiredMutator != null)
+            {
+                e.MutatorKey = mutator.data.requiredMutator.name;
+                e.MutatorOn = PerkManager.IsEquipped(mutator.data.requiredMutator);
+                e.MutatorGold = mutator.data.incomeMultiplyer;
+                e.MutatorCores = mutator.data.energyCoresPerNight;
+                AddPerk(snap.World, mutator.data.requiredMutator, EconPerkKind.Mutator);
+            }
             e.Active = slot.gameObject.activeInHierarchy;
             e.StartDeactivated = slot.StartDeactivated;
             e.Applied = [.. slot.AppliedUpgrades];
@@ -246,6 +275,7 @@ namespace PalaceMod.Economy
             var interactor = slot.Interactor != null ? slot.Interactor : slot.buildingInteractor;
             // A slot that isn't unlocked yet registers its interactor when it is.
             e.Pays = registered.Contains(slot) || (!slot.gameObject.activeInHierarchy && interactor != null && interactor.targetBuilding == slot);
+            e.PaysCores = interactor != null && interactor.energyCoreSpawner != null;
             e.KnockedOut = interactor != null && interactor.KnockedOutTonight;
             e.HarvestedToday = interactor != null && Traverse.Create(interactor).Field("harvestedToday").GetValue<bool>();
             e.Busy = interactor != null && interactor.buildingIsCurrentlyBusyAndCantBeUpgraded;
@@ -283,7 +313,12 @@ namespace PalaceMod.Economy
             for (int i = 0; i < upgrades.Count; i++)
             {
                 var u = upgrades[i];
-                var step = new EconStep { Cost = u.cost, Disabled = u.disableInThisMode };
+                var step = new EconStep
+                {
+                    Cost = u.cost, Cores = Currency.InCraaghelm ? u.energyCoreCost : 0,
+                    // Some Craaghelm buildings stop at a level of their own.
+                    Disabled = u.disableInThisMode || slot is BuildSlotExt ext && i > ext.maxLevel,
+                };
                 string text = Translate(slot.GET_LOCIDENTIFIER_UPGRADE(i), "");
                 step.Text = string.IsNullOrEmpty(text) ? null : Clean(text);
                 bool choice = u.upgradeBranches.Count > 1;
@@ -297,6 +332,7 @@ namespace PalaceMod.Economy
                         Name = c != null ? Translate(slot.GET_LOCIDENTIFIER_CHOICENAME(c), c.name) : $"Option {b + 1}",
                         Description = c != null ? Clean(Translate(slot.GET_LOCIDENTIFIER_CHOICEDESCRIPTION(c), c.tooltip)) : "",
                         IncomeChange = branch.goldIncomeChange,
+                        CoreChange = Currency.InCraaghelm ? branch.energyCoreIncomeChange : 0,
                         Locked = choice && UpgradeInfo.IsLocked(c),
                         StartsGuild = Activates<UpgradeBuildersGuild>(branch),
                         StartsCastleUp = Activates<UpgradeCastleUp>(branch),
@@ -374,7 +410,7 @@ namespace PalaceMod.Economy
             foreach (var c in Owned<PerkCostModifyer>(slot).Where(c => WillRun(c, slot)))
             {
                 bool on = PerkManager.IsEquipped(c.requiredPerk);
-                var skip = upgrades.Select(u => slot.UpgradesWithCostsLoadedFromSave.Contains(u)).ToArray();
+                var skip = PerkCapture.SkipsCost(slot);
                 e.PerkMods.Add(new EconPerkMod { Key = c.requiredPerk != null ? c.requiredPerk.name : "?", Tree = tree.Index, Cost = (int[])c.upgradeCostChange.Clone(), CostSkip = skip, Applied = on, Pending = true });
                 AddPerk(w, c.requiredPerk, EconPerkKind.Building);
                 if (!on) continue;
@@ -462,40 +498,48 @@ namespace PalaceMod.Economy
             w.CastleUpDiscount3 = t.Field("immediateWallAndTowerDiscount3").GetValue<int>();
         }
 
-        // UpgradeBuildersGuild looks at houses in the tag manager's order (it sorts a copy by distance, then reads the
-        // unsorted list).
-        private static void HouseOrder(EconWorld w, Dictionary<BuildSlot, int> index)
+        // UpgradeBuildersGuild takes the level-1 house nearest itself. Every house is listed, built or not, so ones the
+        // plan builds are in their place; before the guild is chosen its object is still waiting in the castle.
+        private static void HouseOrder(EconWorld w, EconSnapshot snap)
         {
-            var found = new List<TaggedObject>();
-            TagManager.instance.FindAllTaggedObjectsWithTags(found, [TagManager.ETag.House], []);
-            foreach (var o in found)
+            var guild = UpgradeBuildersGuild.Instance != null ? UpgradeBuildersGuild.Instance
+                : Object.FindObjectsOfType<UpgradeBuildersGuild>(true).FirstOrDefault(g => g.gameObject.scene == snap.Scene);
+            Vector3 from = guild != null ? guild.transform.position : CastleCenter.CastleCenterPosition;
+            float Distance(EconSlot s)
             {
-                var slot = o != null ? o.GetComponentInParent<BuildSlot>() : null;
-                if (slot != null && index.TryGetValue(slot, out int i) && !w.HouseOrder.Contains(i)) w.HouseOrder.Add(i);
+                var slot = snap.Objects[s.Index];
+                var house = Owned<TaggedObject>(slot).FirstOrDefault(o => o.Tags.Contains(TagManager.ETag.House));
+                return ((house != null ? house.transform.position : slot.transform.position) - from).magnitude;
             }
-            foreach (var s in w.Slots)
-                if (s.IsHouse && s.Level >= 1 && !w.HouseOrder.Contains(s.Index)) w.HouseOrder.Add(s.Index);
+            w.HouseOrder = w.Slots.Where(s => s.IsHouse).OrderBy(Distance).Select(s => s.Index).ToList();
         }
 
         // ---- Tonight's gold ---------------------------------------------------------------------------------------
 
-        /// <summary>Enemy gold still to come tonight: coins of enemies not spawned yet, plus those carried by living
-        /// enemies (coins already dropped are in TrueBalance).</summary>
-        private static int TonightGold(EconSnapshot snap)
+        /// <summary>Enemy gold and energy cores still to come tonight: coins of enemies not spawned yet, plus those carried by living
+        /// enemies (what's already dropped is in TrueBalance and TrueEnergyCoreBalance).</summary>
+        private static (int Gold, int Cores) Tonight(EconSnapshot snap)
         {
             var spawner = EnemySpawner.instance;
-            int full = EnemySpawner.GetWaveInfoByNumber(spawner.Wavenumber)?.goldReward ?? 0;
+            var info = EnemySpawner.GetWaveInfoByNumber(spawner.Wavenumber);
+            (int Gold, int Cores) full = info != null ? (info.goldReward, info.energyCoreReward) : (0, 0);
             try
             {
-                int total = 0;
+                int gold = 0, cores = 0;
+                void Add(bool isCores, int n)
+                {
+                    if (isCores) cores += n;
+                    else gold += n;
+                }
                 var wave = spawner.waves[Mathf.Clamp(spawner.Wavenumber, 0, spawner.waves.Count - 1)];
                 foreach (var spawn in wave.spawns)
                 {
                     var t = Traverse.Create(spawn);
                     var coins = t.Field("goldCoinsPerEnemy").GetValue<int[]>();
                     int spawned = t.Field("spawnedUnits").GetValue<int>();
-                    if (coins == null) { total += spawned == 0 ? spawn.goldCoins : 0; continue; }
-                    for (int i = Mathf.Max(0, spawned); i < coins.Length; i++) total += coins[i];
+                    bool isCores = PerkCapture.CarriesCores(spawn);
+                    if (coins == null) { Add(isCores, spawned == 0 ? spawn.goldCoins : 0); continue; }
+                    for (int i = Mathf.Max(0, spawned); i < coins.Length; i++) Add(isCores, coins[i]);
                 }
                 var enemies = new List<TaggedObject>();
                 TagManager.instance.FindAllTaggedObjectsWithTag(enemies, TagManager.ETag.EnemyOwned);
@@ -504,15 +548,15 @@ namespace PalaceMod.Economy
                 {
                     if (o == null) continue;
                     var hp = o.GetComponent<Hp>() ?? o.GetComponentInParent<Hp>() ?? o.GetComponentInChildren<Hp>();
-                    if (hp != null && hp.HpValue > 0f && seen.Add(hp)) total += hp.coinCount;
+                    if (hp != null && hp.HpValue > 0f && seen.Add(hp)) Add(PerkCapture.CarriesCores(hp), hp.coinCount);
                 }
-                return total;
+                return (gold, cores);
             }
             catch (Exception ex)
             {
-                snap.Notes.Add($"Tonight's remaining enemy gold unreadable ({ex.Message}); assumed the whole wave's {full}");
+                snap.Notes.Add($"Tonight's remaining enemy gold unreadable ({ex.Message}); assumed the whole wave's {full.Gold}");
                 log.Warn($"Couldn't read tonight's remaining enemy gold: {ex.Message}");
-                return spawner.SpawningInProgress || spawner.NumberOfEnemiesOnTheMap > 0 ? full : 0;
+                return spawner.SpawningInProgress || spawner.NumberOfEnemiesOnTheMap > 0 ? full : (0, 0);
             }
         }
 

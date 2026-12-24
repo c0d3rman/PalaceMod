@@ -75,6 +75,15 @@ namespace PalaceMod
         public List<string> templesTonight = [];
         public List<EnemyData> enemies = [];
         public List<V3> freeCoins = [];
+        /// <summary>Energy cores (Craaghelm's second currency) in total, and the ones lying on the ground.</summary>
+        public int energyCores;
+        public List<V3> freeEnergyCores = [];
+        /// <summary>Enemies a death has queued but the game hasn't put on the map yet (EnemySpawner.QueueDeathSpawn).</summary>
+        public List<DeathSpawnData> deathSpawns = [];
+        /// <summary>Buildings an energy core has powered up for the coming night, or that fire tonight (Ancient Cannon).</summary>
+        public List<string> poweredUp = [];
+        /// <summary>Paths and bridges (CutOpenPathInteractor): whether each was already toggled today.</summary>
+        public List<FlagData> pathsToggled = [];
         public bool hasSpawner;
         public SpawnerData spawner = new();
 
@@ -200,11 +209,30 @@ namespace PalaceMod
         public float[] damage = [];
         public float[] cooldowns = [];
         public float[] speeds = [];
+        /// <summary>Where each mover walks back to (a thief's escape point); empty in older states.</summary>
+        public V3[] homes = [];
+        /// <summary>For thieves: time left at the target (negative once it has stolen) and the gold it carries.</summary>
+        public bool thief;
+        public float thiefHold;
+        public int thiefStolen;
+    }
+
+    [Serializable]
+    internal class DeathSpawnData
+    {
+        public string prefab;
+        public V3 position;
+        public Q4 rotation;
+        public bool elite;
     }
 
     [Serializable]
     internal class EnemyHp
     {
+        /// <summary>Which part of a multi-unit enemy (riders spawned as a group): names below its root, "" for the
+        /// root itself, null in older states. The position is that part's own.</summary>
+        public string path;
+        public V3 position;
         public float hp;
         public float maxHp;
         public float hpOriginal;

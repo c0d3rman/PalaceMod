@@ -5,7 +5,7 @@ using UnityEngine;
 /*
     Runtime half of the minigun: turns the king's Long Bow rig into a minigun for one level, and undoes it.
 
-    The Long Bow's WeaponEquipper is reused (MinigunManager redirects it to the minigun equippable before its Start),
+    The Long Bow's WeaponEquipper (Dragons Roar's in Craaghelm, which has no bow) is reused (MinigunManager redirects it to the minigun equippable before its Start),
     so the passive ManualAttack keeps its targeting, range, cooldown HUD and perk hooks. On top of it this component:
     - spins up while there is something to shoot and down otherwise; the shot interval goes from SlowInterval to
       1 / fire rate, scaled by whatever cooldown perks did to the bow's cooldown;
@@ -29,12 +29,15 @@ namespace PalaceMod
         private const float OverdriveCooldown = 18f;   // before cooldown perks
         private const float BulletSpeed = 70f;
         private const float TracerLength = 1.5f;
+        private const float ArrowDamage = 5f;          // a Long Bow arrow, what "Bullet damage" is relative to
 
         private ManualAttack passive, active;
         private Weapon originalWeapon, bulletWeapon;
         private float originalPassiveCooldown, originalActiveCooldown, originalStabMax;
         private PlayerWeaponAudio weaponAudio;
-        private float originalAudioVolume;
+        private PlayerWeaponAudioExt weaponAudioExt;
+        private float originalAudioVolume, originalAudioExtVolume;
+        private float activeCooldownSet, activeCooldownPerks = 1f;
         private readonly List<Behaviour> disabled = new();
         private Transform originalActiveMarker;
         private TaggedObject owner;
@@ -76,7 +79,7 @@ namespace PalaceMod
             ownerHp = passive.GetComponentInParent<Hp>();
             facing = equipper.facer != null ? equipper.facer.targetTransform : null;
             originalPassiveCooldown = passive.cooldownTime;
-            originalActiveCooldown = active.cooldownTime;
+            originalActiveCooldown = activeCooldownSet = active.cooldownTime;
             originalStabMax = active is StabMA stab ? stab.maximumCooldownTime : 0f;
 
             originalWeapon = passive.weapon;
@@ -87,6 +90,8 @@ namespace PalaceMod
 
             weaponAudio = active.GetComponent<PlayerWeaponAudio>();
             if (weaponAudio != null) { originalAudioVolume = weaponAudio.volume; weaponAudio.volume = 0f; }
+            weaponAudioExt = equipper.GetComponentInChildren<PlayerWeaponAudioExt>(true);
+            if (weaponAudioExt != null) { originalAudioExtVolume = weaponAudioExt.volume; weaponAudioExt.volume = 0f; }
 
             // The bow can't shoot while moving; the minigun can (it slows you instead).
             foreach (var delay in equipper.GetComponentsInChildren<DelayManualAttackWhileMoving>(true))
@@ -105,8 +110,9 @@ namespace PalaceMod
         public void Revert()
         {
             if (passive != null) passive.weapon = originalWeapon;
-            if (active != null) active.cooldownTime = originalActiveCooldown;
+            if (active != null) active.cooldownTime = originalActiveCooldown * (active is StabMA ? 1f : activeCooldownPerks);
             if (weaponAudio != null) weaponAudio.volume = originalAudioVolume;
+            if (weaponAudioExt != null) weaponAudioExt.volume = originalAudioExtVolume;
             foreach (var b in disabled) if (b != null) b.enabled = true;
             if (active != null) active.attackMarkerPosition = originalActiveMarker;
             foreach (var r in hiddenBowRenderers) if (r != null) r.enabled = true;
@@ -137,6 +143,9 @@ namespace PalaceMod
         {
             if (bulletWeapon == null) return;
             float scale = MinigunManager.DamagePerBullet;
+            // The other realm's weapon hits harder per shot; bullets are worth the same share of an arrow in both.
+            var native = originalWeapon.directDamage?.Find(d => d.damageAdded > 0f);
+            if (native != null) scale *= ArrowDamage / native.damageAdded;
             bulletWeapon.directDamage = Scale(originalWeapon.directDamage, scale);
             bulletWeapon.splashDamage = Scale(originalWeapon.splashDamage, scale);
         }
@@ -215,9 +224,11 @@ namespace PalaceMod
 
         public void ActiveAttack()
         {
-            // Cooldown perks shorten the stab via maximumCooldownTime; scale Overdrive's cooldown the same way.
-            float perk = active is StabMA stab && originalStabMax > 0f ? stab.maximumCooldownTime / originalStabMax : 1f;
-            active.cooldownTime = OverdriveCooldown * perk;
+            // Cooldown perks shorten the stab via maximumCooldownTime, and any other ability via cooldownTime (also in the
+            // middle of a run); scale Overdrive's cooldown the same way.
+            if (active is StabMA stab && originalStabMax > 0f) activeCooldownPerks = stab.maximumCooldownTime / originalStabMax;
+            else if (activeCooldownSet > 0f) activeCooldownPerks *= active.cooldownTime / activeCooldownSet;
+            active.cooldownTime = activeCooldownSet = OverdriveCooldown * activeCooldownPerks;
             active.Cooldown = active.cooldownTime;
             overdriveUntil = Time.time + OverdriveSeconds;
             spin = 1f;

@@ -223,7 +223,12 @@ namespace PalaceMod
         [HarmonyPatch(typeof(SceneTransitionManager), nameof(SceneTransitionManager.TransitionFromLevelSelectToLevel))]
         private class FromLevelSelect_Patch
         {
-            private static void Prefix(string _levelname) => GameplayImpact.EnteringLevel(_levelname);
+            private static void Prefix(SceneTransitionManager __instance, string _levelname)
+            {
+                // The DLC's first-visit dialog goes to the other realm's level select through this method too.
+                if (_levelname == __instance.levelSelectScene || _levelname == __instance.levelSelectSceneCraaghelm) return;
+                GameplayImpact.EnteringLevel(_levelname);
+            }
         }
 
         [HarmonyPatch(typeof(SceneTransitionManager), nameof(SceneTransitionManager.TransitionFromNullToLevel))]

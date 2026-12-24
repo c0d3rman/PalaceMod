@@ -49,7 +49,8 @@ namespace PalaceMod
             ("Keybinds", "Builder: play-restart", "R", "Keybinds.Builder: play-restart modifier"),
         ];
 
-        // Menus aren't features: these lost their Enabled switch (and Upgrade info its "Pause overview" one).
+        // Menus aren't features: these lost their Enabled switch (and Upgrade info its "Pause overview" one). The two
+        // Optimizations saved nothing measurable.
         private static readonly (string section, string key)[] Removed =
         [
             ("Debug menu", "Enabled"),
@@ -58,6 +59,8 @@ namespace PalaceMod
             ("Savestates", "Enabled"),
             ("Builder", "Enabled"),
             ("Upgrade info", "Pause overview"),
+            ("Optimizations", "Cache unit lists"),
+            ("Optimizations", "Reuse camera frustum planes"),
         ];
 
         // (old section, old key, old value) -> (section, key, value), applied before Removed.

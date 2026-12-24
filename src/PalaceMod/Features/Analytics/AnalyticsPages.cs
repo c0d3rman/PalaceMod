@@ -60,11 +60,11 @@ namespace PalaceMod
         {
             var v = p.Victory;
             page.Row("Projected final score", N(v.Total), () =>
-                $"Nights score {N(v.Score)}, then the end screen adds the gold bonus, mutators and the no-retry bonus. " +
+                $"Nights score {N(v.Score)}, then the end screen adds the {Currency.Name} bonus, mutators and the no-retry bonus. " +
                 $"Assumes you finish each night {p.AssumedAfterSpawning:0}s after the last spawn, keep {Pct(p.AssumedProtection)} of buildings standing " +
                 $"and spend {Pct(p.AssumedSpendShare)} of your income (change these under Projection).");
-            page.Row("Gold bonus", "+" + N(v.Gold), () => $"Every gold you hold at victory is worth {(p.FinalBank > 0 ? v.Gold / (float)p.FinalBank : 10f):0.#} points. Projected gold at the end: {N(p.FinalBank)}, including the final dawn's income.");
-            if (v.Mutators != 0) page.Row("Mutators", "+" + N(v.Mutators), "Your mutators multiply the score plus gold bonus.");
+            page.Row($"{Currency.Title} bonus", "+" + N(v.Gold), () => $"Every {Currency.Name} you hold at victory is worth {(p.FinalBank > 0 ? v.Gold / (float)p.FinalBank : 10f):0.#} points. Projected {Currency.Name} at the end: {N(p.FinalBank)}, including the final dawn's income.");
+            if (v.Mutators != 0) page.Row("Mutators", "+" + N(v.Mutators), $"Your mutators multiply the score plus {Currency.Name} bonus.");
             page.Row("No-retry bonus", v.NoRetry > 0 ? "+" + N(v.NoRetry) : "lost", v.NoRetry > 0
                 ? "Added for a run without restarts or reloads."
                 : "This run had a restart or a reload (resuming a save counts), so it won't get the no-retry bonus.");
@@ -86,7 +86,7 @@ namespace PalaceMod
 
             int earned = done.Sum(r => r.Earned), spent = done.Sum(r => r.Spent);
             page.Row("Spent of all income", earned > 0 ? $"{Pct((float)spent / earned)}" : "-",
-                $"{N(spent)} of {N(earned)} gold earned so far (night 1 includes the starting gold). Income per night counts the dawn income that day, interest and enemy drops.");
+                $"{N(spent)} of {N(earned)} {Currency.Name} earned so far (night 1 includes the starting {Currency.Name}). Income per night counts the dawn income that day, interest and enemy drops.");
             page.Row("Units lost", done.Sum(r => r.unitsLost).ToString(), "Units knocked out or killed by the end of each night.");
         }
 
@@ -104,7 +104,7 @@ namespace PalaceMod
 
             page.Text("Pick a line to change it; the projected score updates below.");
             page.Row("Extra income per dawn", scenario.ExtraIncome == 0 ? "none" : $"+{scenario.ExtraIncome}",
-                "Gold per dawn from buildings you plan to add, e.g. a few more houses.", () =>
+                $"{Currency.Title} per dawn from buildings you plan to add, e.g. a few more houses.", () =>
                 {
                     scenario.ExtraIncome = Next(IncomeSteps, scenario.ExtraIncome);
                     refresh();
@@ -124,7 +124,7 @@ namespace PalaceMod
                 });
             float average = baseline.AssumedSpendShare;
             page.Row("Spend per day", scenario.SpendShare is float s ? $"{Pct(s)}" : $"as so far ({Pct(average)})",
-                "How much of each day's income you spend. Gold you keep is worth points at the end.", () =>
+                $"How much of each day's income you spend. {Currency.Title} you keep is worth points at the end.", () =>
                 {
                     int i = Array.IndexOf(SpendSteps, scenario.SpendShare);
                     scenario.SpendShare = SpendSteps[(i + 1) % SpendSteps.Length];
@@ -143,9 +143,9 @@ namespace PalaceMod
 
             int delta = p.Victory.Total - baseline.Victory.Total;
             page.Row("Projected final score", scenario.IsBaseline ? N(p.Victory.Total) : $"{N(p.Victory.Total)}  ({(delta >= 0 ? "+" : "")}{N(delta)})",
-                () => $"Nights {N(p.FinalScore)} + gold bonus {N(p.Victory.Gold)} + mutators {N(p.Victory.Mutators)} + no retry {N(p.Victory.NoRetry)}." +
+                () => $"Nights {N(p.FinalScore)} + {Currency.Name} bonus {N(p.Victory.Gold)} + mutators {N(p.Victory.Mutators)} + no retry {N(p.Victory.NoRetry)}." +
                       (scenario.IsBaseline ? "" : $" Without the scenario: {N(baseline.Victory.Total)}."));
-            page.Row("Gold at the end", N(p.FinalBank), $"Gold held at victory, including the final dawn's income. Without the scenario: {N(baseline.FinalBank)}.");
+            page.Row($"{Currency.Title} at the end", N(p.FinalBank), $"{Currency.Title} held at victory, including the final dawn's income. Without the scenario: {N(baseline.FinalBank)}.");
 
             // Running score: what's banked, then baseline vs scenario, ending in the victory total (with the gold bonus).
             var done = history.nights.Where(r => r.complete).ToList();
@@ -169,13 +169,13 @@ namespace PalaceMod
             page.Header("Nights ahead");
             var rows = p.Nights.Select(n => new[]
             {
-                $"Night {n.Night}{(n.InProgress ? " (now)" : "")}", n.Enemies.ToString(), AnalyticsGraph.Short(n.EnemyHp),
-                n.Difficulty > 1.001f ? $"+{(n.Difficulty - 1f) * 100f:0}%" : "-", N(n.EnemyGold), N(n.BuildingIncome), N(n.BankAtDawn), N(n.ScoreAfter),
+                $"Night {n.Night}{(n.InProgress ? " (now)" : "")}", n.EnemiesKnown ? n.Enemies.ToString() : "?", n.EnemiesKnown ? AnalyticsGraph.Short(n.EnemyHp) : "?",
+                !n.EnemiesKnown ? "?" : n.Difficulty > 1.001f ? $"+{(n.Difficulty - 1f) * 100f:0}%" : "-", N(n.EnemyGold), N(n.BuildingIncome), N(n.BankAtDawn), N(n.ScoreAfter),
             }).ToList();
             AnalyticsGraph.Table(page.Custom("Waves table", AnalyticsGraph.TableHeight(rows.Count)),
-                new[] { "", "Enemies", "Enemy HP", "Harder", "Drops", "Dawn pay", "Gold", "Score" }, rows,
+                new[] { "", "Enemies", "HP", "Harder", "Drops", "Dawn", Currency.Title, "Score" }, rows,
                 new[] { 1.35f, 0.9f, 0.9f, 0.8f, 0.8f, 1f, 0.9f, 1f }, 0);
-            page.Row("About these numbers", "", "Enemy HP adds up every enemy's health, with night difficulty and elites (not perks or mutators that change enemy health). Drops are the gold the wave's enemies carry. " +
+            page.Row("About these numbers", "", $"Enemy HP adds up every enemy's health, with night difficulty and elites (not perks or mutators that change enemy health). Drops are the {Currency.Name} the wave's enemies carry. " +
                 "Dawn pay is what your current buildings pay (mines run dry, harbours grow) plus the scenario's extra income. Treasure Hunter and Builder's Guild aren't counted.");
         }
 

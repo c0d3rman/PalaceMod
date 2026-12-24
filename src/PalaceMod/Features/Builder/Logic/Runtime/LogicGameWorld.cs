@@ -74,7 +74,7 @@ namespace PalaceMod.Builder.Logic
         {
             if (!cache.TryGetValue(name, out var t))
             {
-                t = Enum.TryParse(name, false, out TagManager.ETag parsed) && Enum.IsDefined(typeof(TagManager.ETag), parsed) ? parsed : null;
+                t = GameTags.TryParse(name, out var parsed) ? parsed : null;
                 cache[name] = t;
             }
             tag = t ?? TagManager.ETag.NONE;

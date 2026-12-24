@@ -46,7 +46,7 @@ namespace PalaceMod.Builder.Editor
             pending = null;
             var stm = SceneTransitionManager.instance;
             if (session == null || stm == null || !Feature<BuilderManager>.On) return;
-            if (scene != stm.levelSelectScene && scene != stm.mainMenuScene) return;
+            if (scene != stm.levelSelectScene && scene != stm.levelSelectSceneCraaghelm && scene != stm.mainMenuScene) return;
             if (p.Title) scene = stm.mainMenuScene;
             p.Scene = scene;
             reopening = p;

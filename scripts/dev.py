@@ -49,6 +49,10 @@ PRELOADER_TARGET = 'target_assembly="BepInEx/core/BepInEx.Preloader.dll"'
 BOOTSTRAP_TARGET = 'target_assembly="BepInEx/core/PalaceMod.Bootstrap.dll"'
 DOORSTOP_URL = "https://github.com/NeighTools/UnityDoorstop/releases/download/v4.6.0/doorstop_macos_release_4.6.0.zip"
 DOORSTOP_SHA256 = "8282e8ec37abc81bbf736d12c315fdb78b0418654fb57be9e40858649953ccb7"
+# The game ships complete core libraries. A `corlibs` folder from an older loader pack would load first and hide the
+# ones that match this engine (Unity 6's System.dll has another TLS function table, for one).
+OLD_CORLIBS = 'dll_search_path_override="corlibs"'
+ENGINE_CORLIBS = 'dll_search_path_override=""'
 GC_MARKER = "# PalaceMod: garbage collector tuning"
 GC_BLOCK = f"""{GC_MARKER}. Boehm reads these at startup; override any of them in the environment.
 # A lower free-space divisor collects less often, and a larger initial heap avoids mid-level expansions.
@@ -272,9 +276,10 @@ def backup_saves():
 # --- Setup ------------------------------------------------------------------
 
 def patch_loader(game):
-    """Patch run_bepinex.sh: re-exec under Rosetta (so Steam launches load the mod) and tune the GC.
+    """Patch run_bepinex.sh: re-exec under Rosetta (so Steam launches load the mod), tune the GC and use the engine's
+    own core libraries.
 
-    Returns the descriptions of the blocks that were added."""
+    Returns the descriptions of the changes made."""
     script = game / "run_bepinex.sh"
     if not script.is_file():
         raise RuntimeError(f"Missing {script}; install BepInEx 5 for macOS into the game first.")
@@ -283,7 +288,11 @@ def patch_loader(game):
     if not is_native(game):
         blocks.append((ROSETTA_MARKER, ROSETTA_BLOCK, "run under Rosetta"))
     missing = [(block, label) for marker, block, label in blocks if marker not in text]
-    if not missing:
+    labels = [label for _, label in missing]
+    if OLD_CORLIBS in text:
+        text = text.replace(OLD_CORLIBS, ENGINE_CORLIBS)
+        labels.append("use the game's own core libraries")
+    if not labels:
         return []
     BACKUPS.mkdir(parents=True, exist_ok=True)
     shutil.copy2(script, BACKUPS / f"run_bepinex.sh.orig-{stamp()}")
@@ -292,7 +301,7 @@ def patch_loader(game):
     for block, _ in missing:
         rest = block + rest
     script.write_text(f"{first}\n{rest}")
-    return [label for _, label in missing]
+    return labels
 
 
 # --- Native Apple Silicon ---------------------------------------------------
@@ -391,6 +400,40 @@ def setup(game):
     if added:
         print(f"Patched run_bepinex.sh to {' and '.join(added)} (original backed up in {BACKUPS}).")
     print("Game libraries and local settings are ignored by Git.")
+
+
+# What the mod loader adds to a game folder (not `corlibs`: see OLD_CORLIBS).
+LOADER_FILES = ["BepInEx", "doorstop_libs", "libdoorstop.dylib", "run_bepinex.sh", "doorstop_config.ini", ".doorstop_version"]
+
+
+def stage(game, loader):
+    """`dev.py stage [LOADER DIR]`: make a modded base next to the pool from a vanilla game install, and point this
+    checkout at it. The install is only read. The mod loader comes from LOADER DIR, by default the newest base."""
+    homes = INSTANCES_HOME.parent
+    if (game / "BepInEx").exists():
+        raise RuntimeError(f"{game} already has the mod loader; `dev.py setup --game` can use it as it is.")
+    managed_dir(game)  # raises if it isn't the game
+    bases = sorted((b for b in homes.glob("base-*") if (b / "BepInEx/core/BepInEx.dll").is_file()),
+                   key=lambda b: b.stat().st_mtime)
+    source = Path(loader).expanduser().resolve() if loader else bases[-1] if bases else None
+    if source is None or not (source / "BepInEx/core/BepInEx.dll").is_file() or not (source / "run_bepinex.sh").is_file():
+        raise RuntimeError(f"No mod loader in {source or homes}; pass a game folder that has BepInEx 5: dev.py stage DIR")
+    version = subprocess.run(["plutil", "-extract", "CFBundleShortVersionString", "raw",
+                              str(game / "Thronefall.app/Contents/Info.plist")],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    base = homes / f"base-{version}"
+    if base.exists():
+        raise RuntimeError(f"{base} exists already; use it with `dev.py setup --game \"{base}\"`, or move it away first.")
+    temp = homes / f".staging-{uuid.uuid4().hex[:8]}"
+    temp.mkdir(parents=True)
+    subprocess.run(["cp", "-c", "-R", str(game / "Thronefall.app"), str(temp)], check=True)
+    for name in LOADER_FILES:
+        if (source / name).exists():
+            subprocess.run(["cp", "-c", "-R", str(source / name), str(temp / name)], check=True)
+    clean_bepinex(temp)
+    os.rename(temp, base)
+    print(f"Staged {game} with the mod loader from {source} in {base}")
+    setup(base)
 
 
 # --- Build / install --------------------------------------------------------
@@ -1442,6 +1485,16 @@ def instance_lock(instance):
     return file_lock(INSTANCES_HOME / f".{instance.number}.lock")
 
 
+def clean_bepinex(game):
+    """Drop what belongs to whoever uses the copied install: the installed mod, the player's mod config, logs and dev
+    channel files. Each run installs its own build and starts from default settings."""
+    bepinex = game / "BepInEx"
+    for name in ["plugins/PalaceMod", "PalaceMod-dev"]:
+        shutil.rmtree(bepinex / name, ignore_errors=True)
+    for name in ["LogOutput.log", "gc-stats.log", "PalaceMod.Bootstrap.log", "config/PalaceMod.cfg"]:
+        (bepinex / name).unlink(missing_ok=True)
+
+
 def build_instance(instance, base):
     """Clone the base install into the instance (APFS clone, so ~free) and make it a separate app."""
     fingerprint = base_fingerprint(base)
@@ -1450,13 +1503,7 @@ def build_instance(instance, base):
     shutil.rmtree(temp, ignore_errors=True)
     print(f"Cloning the game into pool {instance}...", flush=True)
     subprocess.run(["cp", "-c", "-R", str(base), str(temp)], check=True)
-    # Drop what belongs to whoever uses the real install: the installed mod, the player's mod config, logs and
-    # dev channel files. Each run installs its own build and starts from default settings.
-    bepinex = temp / "BepInEx"
-    for name in ["plugins/PalaceMod", "PalaceMod-dev"]:
-        shutil.rmtree(bepinex / name, ignore_errors=True)
-    for name in ["LogOutput.log", "gc-stats.log", "PalaceMod.Bootstrap.log", "config/PalaceMod.cfg"]:
-        (bepinex / name).unlink(missing_ok=True)
+    clean_bepinex(temp)
     for crash in temp.glob("mono_crash*"):
         crash.unlink()
     app = temp / "Thronefall.app"
@@ -1889,6 +1936,8 @@ def doctor(game, configuration):
         check("Loader", True, "native arm64 (PalaceMod.Bootstrap)")
     else:
         check("run_bepinex.sh runs under Rosetta", patched, "" if patched else "run `setup` to patch")
+    engine_libs = script.is_file() and OLD_CORLIBS not in script.read_text()
+    check("run_bepinex.sh uses the game's own core libraries", engine_libs, "" if engine_libs else "run `setup` to patch")
     tuned = script.is_file() and GC_MARKER in script.read_text()
     check("run_bepinex.sh tunes the GC", tuned, "" if tuned else "run `setup` to patch")
     localconfigs = list((Path.home() / "Library/Application Support/Steam/userdata").glob("*/config/localconfig.vdf"))
@@ -1909,12 +1958,12 @@ def doctor(game, configuration):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["setup", "build", "install", "run", "launch", "stop", "logs",
+    parser.add_argument("command", choices=["setup", "stage", "build", "install", "run", "launch", "stop", "logs",
                                             "screenshot", "backup-saves", "watch", "decompile", "doctor", "native",
                                             "cmd", "config", "lease", "land", "instances", "dump-data",
                                             "scenery-catalog"])
     parser.add_argument("args", nargs="*",
-                        help="native: on|off. dump-data: [scene filter]. cmd: the command, e.g. \"level Neuland\". "
+                        help="stage: [folder to take the mod loader from]. native: on|off. dump-data: [scene filter]. cmd: the command, e.g. \"level Neuland\". "
                              "config: get [Section[.Key]] | set Section.Key value. lease: acquire|release|status. "
                              "instances: create [COUNT] | list | reset [N|all] | remove [N|all]")
     parser.add_argument("--game", help="Game directory or Thronefall.app; otherwise saved config or THRONEFALL_DIR")
@@ -2005,6 +2054,9 @@ def main():
 
     if args.command == "setup":
         setup(game)
+    elif args.command == "stage":
+        # Not the saved game folder, which is the previous base.
+        stage(game_root(args.game or DEFAULT_GAME), mode)
     elif args.command == "build":
         build(args.configuration)
     elif args.command == "install":

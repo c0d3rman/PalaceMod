@@ -114,7 +114,7 @@ namespace PalaceMod
             if (PerkManager.instance == null) return list;
             foreach (var e in PerkManager.instance.CurrentlyEquipped)
                 if (e != null && e.GetType() == typeof(EquippableMutation))
-                    list.Add((e.displayName, ((EquippableMutation)e).scoreMultiplyerOnWin));
+                    list.Add((CompendiumStats.EquippableName(e), ((EquippableMutation)e).scoreMultiplyerOnWin));
             return list;
         }
 

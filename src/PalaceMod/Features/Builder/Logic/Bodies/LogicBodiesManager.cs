@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using Pathfinding.Graphs.Navmesh;
 using PalaceMod.Builder.Level;
@@ -124,17 +126,36 @@ namespace PalaceMod
 
         // ---- the game's projectiles ----------------------------------------------------------------------------
 
-        [HarmonyPatch(typeof(AimbotProjectile), nameof(AimbotProjectile.Fire))]
+        [HarmonyPatch]
         private static class ProjectileFired
         {
+            private static IEnumerable<MethodBase> TargetMethods() => GameOverrides.Of(typeof(AimbotProjectile), nameof(AimbotProjectile.Fire));
+
             private static void Postfix(AimbotProjectile __instance) { if (LogicWorld.Current != null) VanillaProjectiles.Fired(__instance); }
         }
 
-        [HarmonyPatch(typeof(AimbotProjectile), "Update")]
+        [HarmonyPatch]
         private static class ProjectileUpdate
         {
-            private static void Prefix(AimbotProjectile __instance) { if (LogicWorld.Current != null) VanillaProjectiles.BeforeUpdate(__instance); }
-            private static void Postfix(AimbotProjectile __instance) { if (LogicWorld.Current != null) VanillaProjectiles.AfterUpdate(__instance); }
+            private static AimbotProjectile updating;
+
+            private static IEnumerable<MethodBase> TargetMethods() => GameOverrides.Of(typeof(AimbotProjectile), "Update");
+
+            // Once per frame: an override that calls the base runs through here twice.
+            private static void Prefix(AimbotProjectile __instance, out bool __state)
+            {
+                __state = LogicWorld.Current != null && !ReferenceEquals(updating, __instance);
+                if (!__state) return;
+                updating = __instance;
+                VanillaProjectiles.BeforeUpdate(__instance);
+            }
+
+            private static void Finalizer(AimbotProjectile __instance, bool __state)
+            {
+                if (!__state) return;
+                updating = null;
+                VanillaProjectiles.AfterUpdate(__instance);
+            }
         }
 
         [HarmonyPatch(typeof(AimbotProjectile), "DestroyProjectile")]

@@ -38,8 +38,19 @@ using System.Linq;
       - the branch's income change is added; the slot's children unlock once it passes their activatorLevel;
       - Castle Up (UpgradeCastleUp) cuts walls' and towers' next upgrade costs when chosen (once per WallOrTower-tagged
         object), and again whenever one reaches level 1 or 2 afterwards (once per CaslteUpReciever);
-      - Builder's Guild (UpgradeBuildersGuild) upgrades a house when chosen and at every dusk after;
+      - Builder's Guild (UpgradeBuildersGuild) upgrades the nearest level-1 house that can be upgraded when chosen and
+        at every dusk after;
       - with Outpost, building an outpost builds its farthest towers for free (OutpostPerk).
+
+    Craaghelm maps. Gold is called mithril there, and energy cores are a second currency with its own balance:
+      - a step costs either gold or cores (Upgrade.energyCoreCost); perk discounts skip the ones that cost cores;
+      - some buildings pay cores at dawn (energyCoreIncomeChange), and some enemies carry cores (their Hp.coin is an
+        EnergyCore) instead of coins;
+      - the Energy Craze mutator scales what some buildings pay (gold x0.5, at least 1) and adds a core each
+        (MutatorIncomeModifyer, in BuildingInteractor.Harvest);
+      - Royal Interest pays at dusk like Interest, but per whole batch of gold (PerkInterestPerCycle).
+    Boosts and the Ancient Cannon's power-up spend cores for one night and pay nothing back, so they aren't steps: a
+    plan can set cores aside for them on a day (EconActionKind.Cores). A research boost's shorter research isn't modelled.
 
     Perks (EconPerks.Apply) can be swapped as a what-if: as if the run had started with that loadout, so building
     perks change the costs and income of every step, taken or not, and start-gold perks only count on day 1.
@@ -81,6 +92,8 @@ namespace PalaceMod.Economy
         public string Name;
         public string Description;
         public int IncomeChange;
+        /// <summary>Change in energy cores paid per dawn (Craaghelm).</summary>
+        public int CoreChange;
         /// <summary>Can't be picked in this run (locked behind an unlock, or disabled by the mode).</summary>
         public bool Locked;
         public bool StartsGuild, StartsCastleUp;
@@ -107,13 +120,15 @@ namespace PalaceMod.Economy
     public sealed class EconStep
     {
         public int Cost;
+        /// <summary>Energy cores it costs instead of gold (0: it costs gold).</summary>
+        public int Cores;
         public bool Disabled;
         /// <summary>The game's description of a one-branch step, if it has one.</summary>
         public string Text;
         public List<EconBranch> Branches = [];
         public bool IsChoice => Branches.Count > 1;
 
-        internal EconStep Copy() => new() { Cost = Cost, Disabled = Disabled, Text = Text, Branches = Branches.Select(b => b.Copy()).ToList() };
+        internal EconStep Copy() => new() { Cost = Cost, Cores = Cores, Disabled = Disabled, Text = Text, Branches = Branches.Select(b => b.Copy()).ToList() };
     }
 
     /// <summary>A perk's per-step changes to one upgrade tree (PerkCostModifyer, PerkIncomeModifyer), or to the
@@ -179,6 +194,16 @@ namespace PalaceMod.Economy
         // State now.
         public int Level;
         public int Income;
+        /// <summary>Energy cores paid per dawn, before the mutator.</summary>
+        public int CoreIncome;
+        /// <summary>Can hand out cores (it has an EnergyCoreSpawner).</summary>
+        public bool PaysCores;
+        /// <summary>The mutator that changes what it pays (Energy Craze), if it has one and whether it's on: the gold
+        /// factor and the cores it adds.</summary>
+        public string MutatorKey;
+        public bool MutatorOn;
+        public float MutatorGold = 1f;
+        public int MutatorCores;
         public bool Active;
         public bool KnockedOut;
         /// <summary>Already paid today (BuildingInteractor.harvestedToday): a slot that hasn't, and gets income by
@@ -210,7 +235,20 @@ namespace PalaceMod.Economy
         /// <summary>Branches taken so far, per step.</summary>
         public List<int> Applied = [];
 
-        public bool EverPays => Pays && (Income > 0 || Modifiers.Count > 0 || Steps.Any(s => s.Branches.Any(b => b.IncomeChange != 0)));
+        /// <summary>What a harvest pays now (BuildingInteractor.Harvest).</summary>
+        public (int Gold, int Cores) Harvest()
+        {
+            int gold = Math.Max(0, Income), cores = Math.Max(0, CoreIncome);
+            if (!Pays || gold == 0 && cores == 0) return (0, 0);
+            if (MutatorOn)
+            {
+                gold = Math.Max(1, (int)Math.Floor(gold * MutatorGold));
+                cores += MutatorCores;
+            }
+            return (gold, PaysCores ? cores : 0);
+        }
+
+        public bool EverPays => Pays && (Income > 0 || CoreIncome > 0 || Modifiers.Count > 0 || Steps.Any(s => s.Branches.Any(b => b.IncomeChange != 0 || b.CoreChange != 0)));
         public bool IsDependent => Owner >= 0;
         internal EconSlot Shallow() => (EconSlot)MemberwiseClone();
         public int MaxLevel
@@ -224,7 +262,7 @@ namespace PalaceMod.Economy
         }
     }
 
-    public enum EconPerkKind { Interest, TreasureHunter, RoyalMint, Loan, RatGod, Outpost, DestructionGod, Building }
+    public enum EconPerkKind { Interest, TreasureHunter, RoyalMint, Loan, RatGod, Outpost, DestructionGod, Building, RoyalInterest, Mutator }
 
     /// <summary>A perk that moves gold, for loadout what-ifs.</summary>
     public sealed class EconPerk
@@ -239,6 +277,8 @@ namespace PalaceMod.Economy
         public float Factor = 1f;
         /// <summary>Interest: 1 per Each gold, at most Max.</summary>
         public int Each = 3, Max = 20;
+        /// <summary>Royal Interest: gold paid per whole batch of Each.</summary>
+        public int PerBatch = 1;
         /// <summary>Treasure Hunter: the three dawns' gold.</summary>
         public int T1 = 10, T2 = 20, T3 = 30;
     }
@@ -261,12 +301,24 @@ namespace PalaceMod.Economy
         public int[] WaveGold = [];
         /// <summary>Each wave's spawns' coins before Rat God and Loan, for perk what-ifs (null: unknown).</summary>
         public int[][] SpawnGold;
+        /// <summary>A map with energy cores, the cores now, those still to come tonight and each night's from enemies.</summary>
+        public bool HasCores;
+        /// <summary>The map has platforms or bridges that move between days, which can cut spots off (not modelled).</summary>
+        public bool MovingParts;
+        public int Cores;
+        public int TonightCores;
+        public int[] WaveCores = [];
+        /// <summary>Which spawns (as in SpawnGold) carry cores instead of coins (null: none).</summary>
+        public bool[][] SpawnIsCores;
+        /// <summary>Royal Interest: RoyalPer gold at dusk per whole RoyalEach held, at most RoyalMax.</summary>
+        public bool Royal;
+        public int RoyalEach = 5, RoyalPer = 1, RoyalMax = 20;
         public bool Interest;
         public int InterestEach = 3, InterestMax = 20;
         public bool TreasureHunter;
         public int Treasure1 = 10, Treasure2 = 20, Treasure3 = 30;
         public bool GuildActive, GuildUsed;
-        /// <summary>Houses in the order Builder's Guild looks at them.</summary>
+        /// <summary>Houses in the order Builder's Guild looks at them (nearest it first).</summary>
         public List<int> HouseOrder = [];
         public bool CastleUpActive;
         public int CastleUpDiscount2 = 2, CastleUpDiscount3 = 4;
@@ -288,6 +340,7 @@ namespace PalaceMod.Economy
         {
             var w = (EconWorld)MemberwiseClone();
             w.WaveGold = (int[])WaveGold.Clone();
+            w.WaveCores = (int[])WaveCores.Clone();
             w.HouseOrder = [.. HouseOrder];
             w.Slots = Slots.Select(s =>
             {
@@ -311,9 +364,13 @@ namespace PalaceMod.Economy
         KnockOut,
         /// <summary><see cref="EconAction.Amount"/> gold comes in on night Day (an estimate the plan can't work out).</summary>
         Gold,
+        /// <summary><see cref="EconAction.Amount"/> energy cores set aside on day Day for what isn't a step: boosts and
+        /// the Ancient Cannon.</summary>
+        Cores,
     }
 
-    /// <summary>One thing in a plan: a build or upgrade, a building lost on a night, or gold found on a night.</summary>
+    /// <summary>One thing in a plan: a build or upgrade, a building lost on a night, gold found on a night, or cores
+    /// spent on a day.</summary>
     public sealed class EconAction
     {
         public string Id = Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -329,6 +386,8 @@ namespace PalaceMod.Economy
 
         public EconAction Copy() => (EconAction)MemberwiseClone();
         public bool IsStep => Kind == EconActionKind.Step;
+        /// <summary>Done by day (the rest happens at night).</summary>
+        public bool ByDay => Kind is EconActionKind.Step or EconActionKind.Cores;
     }
 
     public enum ActionStatus
@@ -352,6 +411,12 @@ namespace PalaceMod.Economy
         public ActionStatus Status;
         public string Reason;
         public int Cost;
+        /// <summary>Energy cores it costs, and the cores missing when it was paid (Short).</summary>
+        public int CoreCost, CoreShortfall;
+        /// <summary>Like IncomeDelta, in energy cores.</summary>
+        public int CoreDelta;
+        /// <summary>Extra cores the step brings by the last dawn.</summary>
+        public int ExtraCores;
         /// <summary>Step: change in what the slot (and slots following it) pays at the next dawn. Knock-out: the pay lost
         /// that dawn (negative). Gold: the gold.</summary>
         public int IncomeDelta;
@@ -388,6 +453,11 @@ namespace PalaceMod.Economy
         /// <summary>Gold after dawn (the next day's Start).</summary>
         public int AtDawn;
         public int Shortfall => Math.Max(0, -AfterSpend);
+        /// <summary>The same in energy cores.</summary>
+        public int StartCores, SpentCores, HarvestCores, DropCores, BuildingCores, AtDawnCores;
+        public int AfterSpendCores => StartCores - SpentCores + HarvestCores;
+        public int CoreIncome => HarvestCores + DropCores + BuildingCores;
+        public int CoreShortfall => Math.Max(0, -AfterSpendCores);
         public int Actions;
         /// <summary>Buildings knocked out that night by the plan (and Temple prayers).</summary>
         public int KnockedOut;
@@ -400,19 +470,23 @@ namespace PalaceMod.Economy
         /// <summary>The pending dawn (night in progress): what it pays, before the first plannable day.</summary>
         public int PendingDrops, PendingBuildings, PendingTreasure, PendingExtra;
         public int EndGold;
+        public int PendingDropCores, PendingBuildingCores, EndCores;
         public int TotalSpent => Days.Sum(d => d.Spent);
         public int TotalIncome => Days.Sum(d => d.Income) + PendingDrops + PendingBuildings + PendingTreasure + PendingExtra;
         /// <summary>Building pay at the next dawn and at the last one.</summary>
         public int NextDawnBuildings, LastDawnBuildings;
-        public DayResult FirstShortDay => Days.FirstOrDefault(d => d.Shortfall > 0);
+        public DayResult FirstShortDay => Days.FirstOrDefault(d => d.Shortfall > 0 || d.CoreShortfall > 0);
         /// <summary>Pay per slot per dawn (gold harvested by day counted with that day's dawn), [slot][dawn - FirstDawn].</summary>
-        internal int[][] Pay;
+        internal int[][] Pay, PayCores;
         internal int FirstDawn;
         /// <summary>The world as it is after the last dawn.</summary>
         public EconWorld Final;
 
-        public int PayOf(int slot, int dawn) =>
-            Pay == null || slot < 0 || slot >= Pay.Length || dawn - FirstDawn < 0 || dawn - FirstDawn >= Pay[slot].Length ? 0 : Pay[slot][dawn - FirstDawn];
+        public int PayOf(int slot, int dawn) => PayIn(Pay, slot, dawn);
+        public int CoresOf(int slot, int dawn) => PayIn(PayCores, slot, dawn);
+
+        private int PayIn(int[][] pay, int slot, int dawn) =>
+            pay == null || slot < 0 || slot >= pay.Length || dawn - FirstDawn < 0 || dawn - FirstDawn >= pay[slot].Length ? 0 : pay[slot][dawn - FirstDawn];
     }
 
     /// <summary>What building one slot up to a level on a day brings, for the income-sources comparison.</summary>
@@ -426,6 +500,8 @@ namespace PalaceMod.Economy
         /// <summary>Extra pay by the last dawn.</summary>
         public int Earned;
         public int Net => Earned - Cost;
+        /// <summary>Cores spent on its steps, extra cores at the first dawn after, and by the last.</summary>
+        public int CoreCost, FirstDawnCores, EarnedCores;
         public int? PaybackDawn;
         /// <summary>Why it couldn't be done on that day in this run, if it couldn't (the estimate ignores it).</summary>
         public string Blocked;
@@ -462,6 +538,14 @@ namespace PalaceMod.Economy
 
         /// <summary>The slot's next step's cost, or null if it has none.</summary>
         public static int? NextCost(EconSlot slot) => slot.Level < slot.Steps.Count ? slot.Steps[slot.Level].Cost : null;
+
+        /// <summary>What the slot's next step would change its energy core income by.</summary>
+        public static int StepCores(EconSlot slot, int branch)
+        {
+            if (slot.Level >= slot.Steps.Count || slot.Steps[slot.Level].Branches.Count == 0) return 0;
+            var branches = slot.Steps[slot.Level].Branches;
+            return branches[Math.Min(branch, branches.Count - 1)].CoreChange;
+        }
 
         /// <summary>What the slot's next step would change its income by (with choices: per branch).</summary>
         public static int StepIncome(EconSlot slot, int branch)
@@ -512,7 +596,7 @@ namespace PalaceMod.Economy
                 if (mine.Any(r => !r.Counts)) break;
                 var e = new SourceEstimate
                 {
-                    Level = level, Cost = mine.Sum(r => r.Cost),
+                    Level = level, Cost = mine.Sum(r => r.Cost), CoreCost = mine.Sum(r => r.CoreCost),
                     Choice = step.IsChoice ? step.Branches[best].Name : null,
                 };
                 var check = Simulate(world, basePlan.Concat(steps).ToList(), guild: true);
@@ -522,7 +606,13 @@ namespace PalaceMod.Economy
                 for (int dawn = day; dawn <= world.LastNight; dawn++)
                 {
                     int diff = family.Sum(f => with.PayOf(f, dawn) - without.PayOf(f, dawn));
-                    if (dawn == day) e.FirstDawn = diff;
+                    int cores = family.Sum(f => with.CoresOf(f, dawn) - without.CoresOf(f, dawn));
+                    e.EarnedCores += cores;
+                    if (dawn == day)
+                    {
+                        e.FirstDawn = diff;
+                        e.FirstDawnCores = cores;
+                    }
                     if (dawn == world.LastNight) e.LastDawn = diff;
                     total += diff;
                     if (e.PaybackDawn == null && e.Cost > 0 && total >= e.Cost) e.PaybackDawn = dawn;
@@ -540,17 +630,18 @@ namespace PalaceMod.Economy
             var result = new EconResult { FirstDawn = w.FirstDay - 1 };
             int dawns = Math.Max(0, w.LastNight - (w.FirstDay - 1) + 1);
             result.Pay = w.Slots.Select(_ => new int[dawns]).ToArray();
+            result.PayCores = w.Slots.Select(_ => new int[dawns]).ToArray();
             var s = new State(w, guild) { Result = result, IgnoreRequirements = ignoreRequirements };
             // By day, buildings God of Destruction left down at dawn are knocked out again tonight.
             if (!w.DawnPending) s.Carry = new HashSet<int>(w.Slots.Where(x => x.StillDown).Select(x => x.Index));
             var ordered = Ordered(actions);
             int firstNight = w.DawnPending ? w.FirstDay - 1 : w.FirstDay;
 
-            foreach (var a in ordered.Where(a => a.IsStep ? a.Day < w.FirstDay : a.Day < firstNight))
+            foreach (var a in ordered.Where(a => a.ByDay ? a.Day < w.FirstDay : a.Day < firstNight))
                 result.Actions.Add(Past(w, a));
 
             var nightResults = new Dictionary<EconAction, ActionResult>();
-            foreach (var a in ordered.Where(a => !a.IsStep && a.Day >= firstNight && a.Day <= w.LastNight))
+            foreach (var a in ordered.Where(a => !a.ByDay && a.Day >= firstNight && a.Day <= w.LastNight))
             {
                 var r = new ActionResult { Action = a, Slot = a.Kind == EconActionKind.KnockOut ? w.Find(a.Slot) : null };
                 nightResults[a] = r;
@@ -562,9 +653,12 @@ namespace PalaceMod.Economy
                 int n = w.FirstDay - 1;
                 w.Gold += w.TonightGold;
                 result.PendingDrops = w.TonightGold;
+                w.Cores += w.TonightCores;
+                result.PendingDropCores = w.TonightCores;
                 s.Wisdom = w.TempleWisdom >= 0 && w.TempleNight == n ? (null, w.TempleWisdom) : null;
                 result.PendingExtra = Night(s, n, ordered, nightResults, out var knocked);
-                Dawn(s, n, result, knocked, out int buildings, out int treasure);
+                Dawn(s, n, result, knocked, out int buildings, out int buildingCores, out int treasure);
+                result.PendingBuildingCores = buildingCores;
                 result.PendingBuildings = buildings;
                 result.PendingTreasure = treasure;
                 result.NextDawnBuildings = buildings;
@@ -572,16 +666,16 @@ namespace PalaceMod.Economy
 
             for (int day = w.FirstDay; day <= w.LastNight && day <= stopAfterDay; day++)
             {
-                var d = new DayResult { Day = day, Start = w.Gold };
+                var d = new DayResult { Day = day, Start = w.Gold, StartCores = w.Cores };
                 s.Today = d;
                 s.TodayPay = day - result.FirstDawn;
                 s.Prayers = w.TemplePrayers && w.TempleNight == day;
                 s.Wisdom = w.TempleWisdom >= 0 && w.TempleNight == day ? (null, w.TempleWisdom) : null;
-                foreach (var a in ordered.Where(a => a.IsStep && a.Day == day))
+                foreach (var a in ordered.Where(a => a.ByDay && a.Day == day))
                 {
                     var r = Apply(s, a);
                     result.Actions.Add(r);
-                    if (r.Counts) { d.Spent += r.Cost; d.Actions++; }
+                    if (r.Counts) { d.Spent += r.Cost; d.SpentCores += r.CoreCost; d.Actions++; }
                 }
                 if (day == stopAfterDay) break;
                 // Dusk: every coin has been picked up, so interest counts all the gold; last night's knock-outs end.
@@ -593,21 +687,31 @@ namespace PalaceMod.Economy
                     d.Interest = Math.Min(w.InterestMax, (int)Math.Ceiling(Math.Max(0, w.Gold) / (double)Math.Max(1, w.InterestEach)));
                     w.Gold += d.Interest;
                 }
+                if (w.Royal)
+                {
+                    int royal = Math.Min(w.RoyalMax, Math.Max(0, w.Gold) / Math.Max(1, w.RoyalEach) * w.RoyalPer);
+                    d.Interest += royal;
+                    w.Gold += royal;
+                }
                 // Night.
+                d.DropCores = day - 1 < w.WaveCores.Length && day >= 1 ? w.WaveCores[day - 1] : 0;
+                w.Cores += d.DropCores;
                 d.Drops = day - 1 < w.WaveGold.Length && day >= 1 ? w.WaveGold[day - 1] : 0;
                 w.Gold += d.Drops;
                 d.Extra = Night(s, day, ordered, nightResults, out var knocked);
                 d.KnockedOut = knocked.Count;
                 // Dawn.
-                Dawn(s, day, result, knocked, out d.Buildings, out d.Treasure);
+                Dawn(s, day, result, knocked, out d.Buildings, out d.BuildingCores, out d.Treasure);
                 if (!w.DawnPending && day == w.FirstDay) result.NextDawnBuildings = d.Buildings;
                 d.AtDawn = w.Gold;
+                d.AtDawnCores = w.Cores;
                 result.Days.Add(d);
                 result.LastDawnBuildings = d.Buildings;
             }
             foreach (var a in ordered.Where(a => a.Day > w.LastNight))
                 result.Actions.Add(new ActionResult { Action = a, Slot = w.Find(a.Slot), Status = ActionStatus.Blocked, Reason = "After the last night" });
             result.EndGold = w.Gold;
+            result.EndCores = w.Cores;
             result.Final = w;
             if (w.DawnPending && result.Days.Count == 0) result.LastDawnBuildings = result.PendingBuildings;
             // Keep the actions in the plan's order for display.
@@ -619,7 +723,7 @@ namespace PalaceMod.Economy
 
         private static ActionResult Past(EconWorld w, EconAction a)
         {
-            if (!a.IsStep) return new ActionResult { Action = a, Slot = w.Find(a.Slot), Status = ActionStatus.Past, Reason = $"Night {a.Day} is over" };
+            if (!a.IsStep) return new ActionResult { Action = a, Slot = w.Find(a.Slot), Status = ActionStatus.Past, Reason = $"{(a.ByDay ? "Day" : "Night")} {a.Day} is over" };
             var slot = Resolve(w, a.Slot);
             bool done = slot != null && slot.Level >= a.Level;
             return new ActionResult
@@ -641,7 +745,7 @@ namespace PalaceMod.Economy
             // God of Destruction: what's still down from last night can't be destroyed (or drop wisdom coins) again.
             var stillDown = w.DestructionGod ? new HashSet<int>(s.Carry) : [];
             int extra = 0;
-            foreach (var a in ordered.Where(a => !a.IsStep && a.Day == night))
+            foreach (var a in ordered.Where(a => !a.ByDay && a.Day == night))
             {
                 var r = results[a];
                 if (a.Kind == EconActionKind.Gold)
@@ -663,7 +767,9 @@ namespace PalaceMod.Economy
                 // A building whose perk keeps it paying is destroyed all the same, but its pay isn't denied.
                 if (slot.NeverDenied) { r.Reason = "Still pays (its perk)"; continue; }
                 knocked.Add(slot.Index);
-                r.IncomeDelta = slot.Pays ? -Math.Max(0, slot.Income) : 0;
+                var lost = slot.Harvest();
+                r.IncomeDelta = -lost.Gold;
+                r.CoreDelta = -lost.Cores;
             }
             if (s.Prayers)
                 foreach (var slot in w.Slots) if (slot.IsShrine && slot.Level >= 1) knocked.Add(slot.Index);
@@ -686,23 +792,29 @@ namespace PalaceMod.Economy
             return extra;
         }
 
-        private static void Dawn(State s, int night, EconResult result, HashSet<int> knocked, out int buildings, out int treasure)
+        private static void Dawn(State s, int night, EconResult result, HashSet<int> knocked, out int buildings, out int cores, out int treasure)
         {
             var w = s.World;
-            buildings = 0;
+            buildings = cores = 0;
             foreach (var slot in w.Slots)
             {
                 // OnDawn_BeforeSunrise clears harvestedToday and temple locks; the harvest sets it again.
                 slot.HarvestedToday = false;
                 slot.DownToday = knocked.Contains(slot.Index);
                 slot.BusyDawns = Math.Max(0, slot.BusyDawns - 1);
-                if (slot.Level < 1 || !slot.Pays || slot.Income <= 0 || knocked.Contains(slot.Index)) continue;
-                buildings += slot.Income;
+                if (slot.Level < 1 || knocked.Contains(slot.Index)) continue;
+                var pay = slot.Harvest();
+                if (pay.Gold <= 0 && pay.Cores <= 0) continue;
+                buildings += pay.Gold;
+                cores += pay.Cores;
                 slot.HarvestedToday = true;
                 int i = night - result.FirstDawn;
-                if (i >= 0 && i < result.Pay[slot.Index].Length) result.Pay[slot.Index][i] += slot.Income;
+                if (i < 0 || i >= result.Pay[slot.Index].Length) continue;
+                result.Pay[slot.Index][i] += pay.Gold;
+                result.PayCores[slot.Index][i] += pay.Cores;
             }
             w.Gold += buildings;
+            w.Cores += cores;
             foreach (var slot in w.Slots)
             {
                 bool ko = knocked.Contains(slot.Index);
@@ -744,6 +856,12 @@ namespace PalaceMod.Economy
         private static ActionResult Apply(State s, EconAction a)
         {
             var w = s.World;
+            if (a.Kind == EconActionKind.Cores)
+            {
+                var spent = new ActionResult { Action = a, Status = ActionStatus.Planned, CoreCost = Math.Max(0, a.Amount ?? 0) };
+                PayFor(w, spent);
+                return spent;
+            }
             var slot = Resolve(w, a.Slot);
             var r = new ActionResult { Action = a, Slot = slot };
             if (slot == null) return Block(r, "Not on this map");
@@ -760,22 +878,38 @@ namespace PalaceMod.Economy
             var branch = step.Branches.Count > 0 ? step.Branches[branchIndex] : null;
             r.Branch = branch;
             if (branch != null && branch.Locked && !s.IgnoreRequirements) return Block(r, $"{branch.Name} is locked in this run");
-            r.Cost = step.Cost;
+            // The game takes cores alone for a step that costs any.
+            r.Cost = step.Cores > 0 ? 0 : step.Cost;
+            r.CoreCost = step.Cores;
+            PayFor(w, r);
+            // Upgrading a building God of Destruction keeps down revives it (BuildSlot.ApplyLocalUpgradeChanges).
+            s.Carry.Remove(slot.Index);
+            var before = s.FamilyIncome(slot);
+            s.StepUp(slot, branchIndex, byPlayer: true);
+            var after = s.FamilyIncome(slot);
+            r.IncomeDelta = after.Gold - before.Gold;
+            r.CoreDelta = after.Cores - before.Cores;
+            if (branch != null && branch.Prayers) s.Prayers = true;
+            if (branch != null && branch.IsWisdom) s.Wisdom = (r, branch.WisdomGold);
+            return r;
+        }
+
+        private static void PayFor(EconWorld w, ActionResult r)
+        {
             if (w.Gold < r.Cost)
             {
                 r.Status = ActionStatus.Short;
                 r.Shortfall = r.Cost - Math.Max(0, w.Gold);
                 r.Reason = $"Short by {r.Shortfall}";
             }
+            if (w.Cores < r.CoreCost)
+            {
+                r.Status = ActionStatus.Short;
+                r.CoreShortfall = r.CoreCost - Math.Max(0, w.Cores);
+                r.Reason = $"Short by {r.CoreShortfall} energy core{(r.CoreShortfall == 1 ? "" : "s")}";
+            }
             w.Gold -= r.Cost;
-            // Upgrading a building God of Destruction keeps down revives it (BuildSlot.ApplyLocalUpgradeChanges).
-            s.Carry.Remove(slot.Index);
-            int before = s.FamilyIncome(slot);
-            s.StepUp(slot, branchIndex, byPlayer: true);
-            r.IncomeDelta = s.FamilyIncome(slot) - before;
-            if (branch != null && branch.Prayers) s.Prayers = true;
-            if (branch != null && branch.IsWisdom) s.Wisdom = (r, branch.WisdomGold);
-            return r;
+            w.Cores -= r.CoreCost;
         }
 
         private static ActionResult Block(ActionResult r, string reason)
@@ -810,7 +944,11 @@ namespace PalaceMod.Economy
             int total = 0;
             for (int dawn = r.Action.Day; dawn <= world.LastNight; dawn++)
             {
-                foreach (int f in family) total += a1.PayOf(f, dawn) - a0.PayOf(f, dawn);
+                foreach (int f in family)
+                {
+                    total += a1.PayOf(f, dawn) - a0.PayOf(f, dawn);
+                    r.ExtraCores += a1.CoresOf(f, dawn) - a0.CoresOf(f, dawn);
+                }
                 if (r.PaybackDawn == null && r.Cost > 0 && total >= r.Cost) r.PaybackDawn = dawn;
             }
             r.ExtraIncome = total;
@@ -882,10 +1020,15 @@ namespace PalaceMod.Economy
                 return what;
             }
 
-            public int FamilyIncome(EconSlot slot)
+            public (int Gold, int Cores) FamilyIncome(EconSlot slot)
             {
-                int total = slot.Pays ? slot.Income : 0;
-                foreach (var s in World.Slots) if (s.Owner == slot.Index && s.Pays) total += s.Income;
+                var total = slot.Harvest();
+                foreach (var s in World.Slots)
+                {
+                    if (s.Owner != slot.Index) continue;
+                    var pay = s.Harvest();
+                    total = (total.Gold + pay.Gold, total.Cores + pay.Cores);
+                }
                 return total;
             }
 
@@ -897,17 +1040,25 @@ namespace PalaceMod.Economy
                     if (dep.Owner != slot.Index || dep.Level >= dep.Steps.Count) continue;
                     var depStep = dep.Steps[dep.Level];
                     dep.Income += depStep.Branches.Count > 0 ? depStep.Branches[0].IncomeChange : 0;
+                    dep.CoreIncome += depStep.Branches.Count > 0 ? depStep.Branches[0].CoreChange : 0;
                     dep.Applied.Add(0);
                     dep.Level++;
                     dep.Active = true;
                     // Their own BuildComplete never runs, so one that didn't pay at dawn (nothing to pay then) can be
                     // harvested now, and the night horn makes sure it is before dusk.
-                    if (Today != null && dep.Pays && !dep.HarvestedToday && !dep.DownToday && dep.Income > 0)
+                    var pay = dep.Harvest();
+                    if (Today != null && !dep.HarvestedToday && !dep.DownToday && (pay.Gold > 0 || pay.Cores > 0))
                     {
                         dep.HarvestedToday = true;
-                        World.Gold += dep.Income;
-                        Today.Harvest += dep.Income;
-                        if (TodayPay >= 0 && TodayPay < Result.Pay[dep.Index].Length) Result.Pay[dep.Index][TodayPay] += dep.Income;
+                        World.Gold += pay.Gold;
+                        World.Cores += pay.Cores;
+                        Today.Harvest += pay.Gold;
+                        Today.HarvestCores += pay.Cores;
+                        if (TodayPay >= 0 && TodayPay < Result.Pay[dep.Index].Length)
+                        {
+                            Result.Pay[dep.Index][TodayPay] += pay.Gold;
+                            Result.PayCores[dep.Index][TodayPay] += pay.Cores;
+                        }
                     }
                 }
                 var step = slot.Steps[slot.Level];
@@ -928,6 +1079,7 @@ namespace PalaceMod.Economy
                 slot.Level++;
                 slot.Applied.Add(branchIndex);
                 slot.Income += change;
+                slot.CoreIncome += branch?.CoreChange ?? 0;
                 // The player's own build marks the building harvested for the day (BuildingInteractor.BuildComplete).
                 if (byPlayer) slot.HarvestedToday = true;
                 if (branch != null && branch.BusyUntilDawn) slot.BusyDawns = Math.Max(1, slot.BusyDawns);
@@ -987,14 +1139,14 @@ namespace PalaceMod.Economy
                 else if (slot.Level == 2) slot.Steps[2].Cost = Math.Max(1, slot.Steps[2].Cost - World.CastleUpDiscount3);
             }
 
-            // UpgradeBuildersGuild.UpgradeAHouse: the first house at level 1 in its list, if it can be upgraded.
+            // UpgradeBuildersGuild.UpgradeAHouse: the nearest level-1 house that can be upgraded.
             public void GuildUpgrade()
             {
                 foreach (int i in World.HouseOrder)
                 {
                     var house = World.Slots[i];
-                    if (house.Level != 1) continue;
-                    if (CanUpgrade(house) && house.Active) StepUp(house, 0, byPlayer: false);
+                    if (house.Level != 1 || !house.Active || !CanUpgrade(house)) continue;
+                    StepUp(house, 0, byPlayer: false);
                     return;
                 }
             }
@@ -1011,7 +1163,7 @@ namespace PalaceMod.Economy
             if (changes == null || changes.Count == 0) return world;
             bool Differs(string key, bool now) => key != null && changes.TryGetValue(key, out bool v) && v != now;
             if (!world.Perks.Any(p => Differs(p.Key, p.Equipped))
-                && !world.Slots.Any(s => s.PerkMods.Any(m => Differs(m.Key, m.Applied)) || Differs(s.NeverDeniedPerk, s.NeverDenied)
+                && !world.Slots.Any(s => s.PerkMods.Any(m => Differs(m.Key, m.Applied)) || Differs(s.NeverDeniedPerk, s.NeverDenied) || Differs(s.MutatorKey, s.MutatorOn)
                     || s.Modifiers.Any(m => Differs(m.PerkKey, m.Kind == EconModifierKind.Mine ? m.Sustainable : m.PerkOn))))
                 return world;
 
@@ -1029,6 +1181,12 @@ namespace PalaceMod.Economy
                         w.Interest = on;
                         w.InterestEach = p.Each;
                         w.InterestMax = p.Max;
+                        break;
+                    case EconPerkKind.RoyalInterest:
+                        w.Royal = on;
+                        w.RoyalEach = p.Each;
+                        w.RoyalPer = p.PerBatch;
+                        w.RoyalMax = p.Max;
                         break;
                     case EconPerkKind.TreasureHunter:
                         w.TreasureHunter = on;
@@ -1063,14 +1221,19 @@ namespace PalaceMod.Economy
                 {
                     var rat = w.Perks.FirstOrDefault(p => p.Kind == EconPerkKind.RatGod);
                     var loan = w.Perks.FirstOrDefault(p => p.Kind == EconPerkKind.Loan);
-                    var gold = WaveGold(w.SpawnGold, rat != null && On(rat) ? rat.Factor : (float?)null, loan != null && On(loan) ? loan.Amount2 : 0);
+                    var gold = WaveGold(w.SpawnGold, rat != null && On(rat) ? rat.Factor : (float?)null, loan != null && On(loan) ? loan.Amount2 : 0, w.SpawnIsCores, out var cores);
                     // Waves before tonight's are over; tonight's remaining gold is read live.
-                    for (int i = Math.Max(0, w.FirstDay - 1); i < gold.Length && i < w.WaveGold.Length; i++) w.WaveGold[i] = gold[i];
+                    for (int i = Math.Max(0, w.FirstDay - 1); i < gold.Length && i < w.WaveGold.Length; i++)
+                    {
+                        w.WaveGold[i] = gold[i];
+                        if (i < w.WaveCores.Length) w.WaveCores[i] = cores[i];
+                    }
                 }
             }
             foreach (var slot in w.Slots)
             {
                 if (slot.NeverDeniedPerk != null && changes.TryGetValue(slot.NeverDeniedPerk, out bool keep)) slot.NeverDenied = keep;
+                if (slot.MutatorKey != null && changes.TryGetValue(slot.MutatorKey, out bool craze)) slot.MutatorOn = craze;
                 foreach (var m in slot.Modifiers)
                 {
                     if (m.PerkKey == null || !changes.TryGetValue(m.PerkKey, out bool on)) continue;
@@ -1131,7 +1294,11 @@ namespace PalaceMod.Economy
 
         /// <summary>Each wave's gold from its spawns' coins before perks: Rat God scales every spawn's coins (rounding
         /// up, carrying the remainder), then Loan takes its interest out of the earliest spawns (EnemySpawner.Start).</summary>
-        public static int[] WaveGold(int[][] spawns, float? ratFactor, int loanInterest)
+        public static int[] WaveGold(int[][] spawns, float? ratFactor, int loanInterest) => WaveGold(spawns, ratFactor, loanInterest, null, out _);
+
+        /// <summary>The same, with the spawns that carry energy cores (<paramref name="isCores"/>) counted apart: both
+        /// perks change every spawn's number, whichever currency it is.</summary>
+        public static int[] WaveGold(int[][] spawns, float? ratFactor, int loanInterest, bool[][] isCores, out int[] cores)
         {
             var coins = spawns.Select(w => (int[])w.Clone()).ToArray();
             if (ratFactor is float f)
@@ -1153,7 +1320,9 @@ namespace PalaceMod.Economy
                     wave[i] -= take;
                     left -= take;
                 }
-            return coins.Select(w => w.Sum()).ToArray();
+            bool Core(int wave, int spawn) => isCores != null && wave < isCores.Length && spawn < isCores[wave].Length && isCores[wave][spawn];
+            cores = coins.Select((w, k) => w.Where((_, i) => Core(k, i)).Sum()).ToArray();
+            return coins.Select((w, k) => w.Where((_, i) => !Core(k, i)).Sum()).ToArray();
         }
     }
 }

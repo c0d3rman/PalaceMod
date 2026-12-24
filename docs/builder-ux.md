@@ -1005,7 +1005,7 @@ placed on any map.
   UnityPy (`scripts/scenery_catalog.py`; the same filter as `LayoutScene.Props`, plus a hand-kept exclusion list and
   kind table). Rerun it after a game update.
 - **Runtime:** on first use, `SceneryLibrary` reads the meshes from the player's own install (`AssetFileReader`: a
-  minimal reader for serialized format 22 and the Unity 2022.3 Mesh layout; about 400 KB, 85-225 ms once per game
+  minimal reader for serialized format 22 and the Unity 6000.3 Mesh layout; about 400 KB, 85-225 ms once per game
   session), copies the vertex and index buffers into new readable Meshes and keeps them. Every read is checked: the
   file header's Unity version must be the catalog's, the object must be a Mesh with the catalog's name and vertex
   count, and blend shapes, compressed or streamed meshes are refused. An entry that fails is hidden from the browser

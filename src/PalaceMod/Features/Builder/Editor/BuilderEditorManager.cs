@@ -112,8 +112,10 @@ namespace PalaceMod
                         return ModTextInput.DebugState;
                     case "loadout":
                         // "loadout [last|<weapon asset name>]": sets the Test loadout choice; prints it and what's equipped.
+                        // The weapons are the open map's realm's (Craaghelm has its own).
+                        var offered = TestLoadout.Weapons(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
                         if (args.Length > 1) TestLoadout.Choice = args[1] == "last" ? null
-                            : TestLoadout.Weapons.FirstOrDefault(w => w.name == args[1])?.name ?? throw new ArgumentException("weapons: " + string.Join(", ", TestLoadout.Weapons.Select(w => w.name)));
+                            : offered.FirstOrDefault(w => w.name == args[1])?.name ?? throw new ArgumentException("weapons: " + string.Join(", ", offered.Select(w => w.name)));
                         return $"choice={TestLoadout.Choice ?? "last used"}; equipped: {TestLoadout.List(PerkManager.instance?.CurrentlyEquipped?.ToList() ?? [])}";
                     case "json":
                         RequireDraft();

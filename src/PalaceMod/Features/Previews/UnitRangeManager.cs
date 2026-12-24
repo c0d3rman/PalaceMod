@@ -1,6 +1,7 @@
 using BepInEx.Configuration;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using UnityEngine;
@@ -226,10 +227,10 @@ namespace PalaceMod
                 // Longbows reach flying enemies from further (50) than everything else (40): show the general
                 // reach, and fall back to flying-only priorities only for attacks that have nothing else.
                 float reach = 0f, flyingOnlyReach = 0f;
-                foreach (var priority in attack.targetPriorities)
+                foreach (var (range, tags) in CompendiumStats.Reaches(attack))
                 {
-                    if (priority.mustHaveTags.Contains(TagManager.ETag.Flying)) flyingOnlyReach = Mathf.Max(flyingOnlyReach, priority.range);
-                    else reach = Mathf.Max(reach, priority.range);
+                    if (tags.Contains(TagManager.ETag.Flying)) flyingOnlyReach = Mathf.Max(flyingOnlyReach, range);
+                    else reach = Mathf.Max(reach, range);
                 }
                 if (reach <= 0f) reach = flyingOnlyReach;
                 if (reach > 0f) AddDistinct(scratchRanges, reach);
@@ -356,14 +357,14 @@ namespace PalaceMod
                         sb.Append(unit.name).Append(": attacks");
                         foreach (var attack in unit.autoAttacks ?? Array.Empty<AutoAttack>())
                         {
-                            sb.Append(" [");
+                            sb.Append($" {attack.GetType().Name} [");
                             foreach (var p in attack.targetPriorities)
                                 sb.Append(p.range.ToString("0.#")).Append(" +").Append(string.Join("+", p.mustHaveTags)).Append(" -").Append(string.Join("-", p.mayNotHaveTags)).Append("; ");
                             sb.Append(']');
                         }
                         sb.Append(" engage");
                         foreach (var p in unit.targetPriorities) sb.Append(' ').Append(p.range.ToString("0.#"));
-                        if (units.TryGetValue(unit, out var info)) sb.Append($" showing {info.count}{(info.engage > 0f ? "+engage" : "")}");
+                        if (units.TryGetValue(unit, out var info)) sb.Append($" showing {string.Join("/", info.attack.Take(info.count))}{(info.engage > 0f ? $" engage {info.engage}" : "")}");
                         sb.AppendLine();
                     }
                     sb.Append($"rings shown: {shownRings.Count}");

@@ -485,7 +485,8 @@ cell you move off the host's ground is replaced by the terrain's (the host's gro
 and digging work as well as raising); untouched cells stay the host's own.
 
 - Grid: `origin` [x,z] is the min corner, `cell` metres (default 2), `size` [W,H] cells (each ≤ 400). Corner heights,
-  metres relative to `y` (default: the castle's height). Heights reach from world y -8 (the king respawns below -10)
+  metres relative to `y` (default: the castle's height). Heights reach from world y -8 (the king respawns below -10;
+  8 m under the castle on a Craaghelm map that lies lower than that)
   up to **30 m above `y`** (at least world +30), so a high host like Sturmklamm (castle y 31) can still build up.
   reference.md > "What the host decides" lists each host's headroom. A flat field's edge is a wall. `terrain_init`
   without origin/size covers the map's walkable area.
@@ -1249,9 +1250,8 @@ Write one per mechanic you want to keep working, next to your ops, and re-run it
   savestates keep the new spot. Moving it onto units pushes them out; keep it on open, walkable ground.
 - No new scenes, fog or arbitrary code (light: 12.7a). Pending `wait`s and Builder projectiles in flight aren't kept by
   savestates; keep state that matters in variables.
-- No world queries beyond entities: expressions can't ask for the ground height at a point (`vec(x, z).y` is 0, not
-  the ground), whether a point is walkable, the terrain material under it, or how lit it is. Track such state yourself
-  (areas, labels, variables).
+- `vec(x, z).y` is 0, not the ground's height. Ask for the world at a point with `groundY(p)`, `walkable(p, who)`,
+  `ground(p)` (the material), `waterDepth(p)`, `lightAt(p)`, `sight(a, b)` and `raycast(a, b)`.
 - Game coins on the ground aren't entities (`count('coin')` doesn't see `dropCoins` or kill drops; `game status`
   `coinsPending` does). A pickup entity is a coin you can see and count.
 - Ranges the checker enforces: a status `duration` 0.05 to 36000 s (leave it out for a permanent status, 12.8), `every`

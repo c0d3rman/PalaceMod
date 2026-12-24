@@ -52,8 +52,19 @@ namespace PalaceMod.Builder.Model
         IReadOnlyCollection<string> TroopBuildings(string unitId);
     }
 
+    /// <summary>Optional: content of a DLC the player doesn't own; ICatalog implements it.</summary>
+    public interface IDlcContext
+    {
+        /// <summary>The DLC a map, unit or weapon id belongs to when the player doesn't own it, else null.</summary>
+        string DlcOf(string id);
+    }
+
     public static class Validator
     {
+        /// <summary>The message for vanilla content the game doesn't offer: that it needs a DLC, else the given one.</summary>
+        internal static string Unavailable(IValidationContext game, string id, string message) =>
+            (game as IDlcContext)?.DlcOf(id) is string dlc ? $"\"{id}\" needs the {dlc} DLC, which isn't available here" : message;
+
         // TagManager.ETag names. Changing Flying or LargeUnit would also need a pathfinding graph change, which v1 doesn't do.
         private static readonly HashSet<string> TagNames = LogicSchema.Tags; // TagManager.ETag (pure C#, so tests can load it)
         private static readonly HashSet<string> MovementTags = ["Flying", "LargeUnit"];
@@ -99,7 +110,7 @@ namespace PalaceMod.Builder.Model
                 if (u.Side != UnitSide.Enemy && u.Side != UnitSide.Player) Error(p + ".side", "must be \"enemy\" or \"player\"");
                 var b = ContentRef.Parse(u.Base);
                 if (b.Kind != RefKind.Vanilla) Error(p + ".base", "must be \"vanilla:<id>\" (`builder dump` lists the ids)");
-                else if (game != null && !game.HasVanillaUnit(b.Id, u.Side)) Error(p + ".base", $"no vanilla {u.Side} \"{b.Id}\"");
+                else if (game != null && !game.HasVanillaUnit(b.Id, u.Side)) Error(p + ".base", Unavailable(game, b.Id, $"no vanilla {u.Side} \"{b.Id}\""));
                 if (string.IsNullOrWhiteSpace(u.Name)) Warn(p + ".name", "has no name; the base unit's name is shown");
 
                 var v = u.Visuals;
@@ -117,7 +128,7 @@ namespace PalaceMod.Builder.Model
                     {
                         case ModelKind.Asset: CheckAsset(v.Mesh, p + ".visuals.mesh", MeshExtensions); break;
                         case ModelKind.Unit:
-                            if (game != null && !game.HasVanillaUnit(modelId, null)) Error(p + ".visuals.mesh", $"no vanilla unit \"{modelId}\"");
+                            if (game != null && !game.HasVanillaUnit(modelId, null)) Error(p + ".visuals.mesh", Unavailable(game, modelId, $"no vanilla unit \"{modelId}\""));
                             break;
                         case ModelKind.Scenery: break; // resolved against the map and the scenery library when the unit is built
                         default:
@@ -159,7 +170,7 @@ namespace PalaceMod.Builder.Model
                     {
                         var wb = ContentRef.Parse(w.Base);
                         if (wb.Kind != RefKind.Vanilla) Error(p + ".weapon.base", "must be \"inherit\" or \"vanilla:<weapon>\"");
-                        else if (game != null && !game.HasVanillaWeapon(wb.Id)) Error(p + ".weapon.base", $"no vanilla weapon \"{wb.Id}\"");
+                        else if (game != null && !game.HasVanillaWeapon(wb.Id)) Error(p + ".weapon.base", Unavailable(game, wb.Id, $"no vanilla weapon \"{wb.Id}\""));
                     }
                     CheckDamage(w.Damage, p + ".weapon.damage");
                     CheckDamage(w.Splash, p + ".weapon.splash");
@@ -190,7 +201,7 @@ namespace PalaceMod.Builder.Model
                 if (!Ids.IsValid(ws.Id)) Error(p + ".id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'");
                 else if (!waveIds.Add(ws.Id)) Error(p + ".id", $"\"{ws.Id}\" is used twice");
                 bool hostKnown = !string.IsNullOrEmpty(ws.Host) && (game == null || game.HasHost(ws.Host));
-                if (!hostKnown) Error(p + ".host", $"unknown host map \"{ws.Host}\" (`builder dump` lists them)");
+                if (!hostKnown) Error(p + ".host", Unavailable(game, ws.Host, $"unknown host map \"{ws.Host}\" (`builder dump` lists them)"));
                 var lines = hostKnown ? game?.SpawnLines(ws.Host) : null;
                 // Lines the pack's levels add on this wave set's map count too (LevelOverlay makes them before the waves).
                 if (lines != null)
@@ -233,7 +244,7 @@ namespace PalaceMod.Builder.Model
                 if (!Ids.IsValid(l.Id)) Error(p + ".id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'");
                 else if (!levelIds.Add(l.Id)) Error(p + ".id", $"\"{l.Id}\" is used twice");
                 CheckColors(l.Colors, p + ".colors");
-                if (string.IsNullOrEmpty(l.Host) || (game != null && !game.HasHost(l.Host))) Error(p + ".host", $"unknown host map \"{l.Host}\"");
+                if (string.IsNullOrEmpty(l.Host) || (game != null && !game.HasHost(l.Host))) Error(p + ".host", Unavailable(game, l.Host, $"unknown host map \"{l.Host}\""));
                 if (l.WaveSet != null)
                 {
                     var ws = pack.FindWaveSet(l.WaveSet);
@@ -465,7 +476,7 @@ namespace PalaceMod.Builder.Model
                 switch (r.Kind)
                 {
                     case RefKind.Vanilla:
-                        if (game != null && !game.HasVanillaUnit(r.Id, side)) Error(path, $"no vanilla {side} \"{r.Id}\"");
+                        if (game != null && !game.HasVanillaUnit(r.Id, side)) Error(path, Unavailable(game, r.Id, $"no vanilla {side} \"{r.Id}\""));
                         break;
                     case RefKind.LocalUnit:
                         var u = pack.FindUnit(r.Id);

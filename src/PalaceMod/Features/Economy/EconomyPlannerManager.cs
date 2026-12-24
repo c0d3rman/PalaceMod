@@ -38,7 +38,7 @@ namespace PalaceMod
     {
         public override string FeatureSection => "Economy planner";
         public override string FeatureDescription =>
-            "Pause > Run Analytics: plan builds and upgrades for the rest of the level and see the gold they leave you at every dawn.";
+            "Pause > Run Analytics: plan builds and upgrades for the rest of the level and see the gold (or mithril and energy cores) they leave you at every dawn.";
         protected override bool HasEnabledSwitch => false;
 
         internal static string Folder => Path.Combine(Paths.BepInExRootPath, "PalaceMod", "EconomyPlanner");
@@ -115,6 +115,12 @@ namespace PalaceMod
         private static class NeverDenyCapturePatch
         {
             private static void Prefix(PerkRemoveDestroyedAtNightTag __instance) => Capture(() => PerkCapture.NeverDeny(__instance));
+        }
+
+        [HarmonyPatch(typeof(PerkInterestPerCycle), "Start")]
+        private static class RoyalInterestCapturePatch
+        {
+            private static void Prefix(PerkInterestPerCycle __instance) => Capture(() => PerkCapture.RoyalInterest(__instance));
         }
 
         [HarmonyPatch(typeof(InterestPerk), "Start")]
@@ -291,6 +297,9 @@ namespace PalaceMod
             var sim = EconSim.Run(w, [], paybacks: false, guild: false);
             var dawns = new List<int>();
             if (w.DawnPending) dawns.Add(sim.PendingBuildings);
+            var coreDawns = new List<int>();
+            if (w.DawnPending) coreDawns.Add(sim.PendingBuildingCores);
+            coreDawns.AddRange(sim.Days.Select(d => d.BuildingCores));
             dawns.AddRange(sim.Days.Select(d => d.Buildings));
             // During sunrise IncomeCalculator ignores the night's knock-outs (it's day), the planner doesn't.
             bool sunrise = w.DawnPending && !IncomeCalculator.IsNight;
@@ -298,6 +307,8 @@ namespace PalaceMod
             {
                 int game = IncomeCalculator.Total(k);
                 if (game != dawns[k]) problems.Add($"dawn +{k} pays {dawns[k]}, IncomeCalculator says {game}");
+                int cores = IncomeCalculator.TotalCores(k);
+                if (cores != coreDawns[k]) problems.Add($"dawn +{k} pays {coreDawns[k]} energy cores, IncomeCalculator says {cores}");
             }
             foreach (var e in w.Slots)
             {
@@ -309,6 +320,8 @@ namespace PalaceMod
                 if (e.IsDependent || !e.Active) continue;
                 bool live = slot.CanBeUpgraded, mine = EconSim.CanUpgrade(w, e);
                 if (live != mine) problems.Add($"{e.Label} #{e.Index}: can upgrade {mine}, game says {live}");
+                else if (live && e.Steps[e.Level].Cores != (w.HasCores ? slot.NextUpgradeOrBuildEnergyCoreCost : 0))
+                    problems.Add($"{e.Label} #{e.Index}: costs {e.Steps[e.Level].Cores} energy cores, game says {slot.NextUpgradeOrBuildEnergyCoreCost}");
                 else if (live && e.Steps[e.Level].Cost != slot.NextUpgradeOrBuildCost)
                     problems.Add($"{e.Label} #{e.Index}: costs {e.Steps[e.Level].Cost}, game says {slot.NextUpgradeOrBuildCost}");
             }
@@ -317,9 +330,11 @@ namespace PalaceMod
             {
                 var rat = w.Perks.FirstOrDefault(p => p.Kind == EconPerkKind.RatGod);
                 var loan = w.Perks.FirstOrDefault(p => p.Kind == EconPerkKind.Loan);
-                var rebuilt = EconPerks.WaveGold(w.SpawnGold, rat != null && rat.Equipped ? rat.Factor : (float?)null, loan != null && loan.Equipped ? loan.Amount2 : 0);
+                var rebuilt = EconPerks.WaveGold(w.SpawnGold, rat != null && rat.Equipped ? rat.Factor : (float?)null, loan != null && loan.Equipped ? loan.Amount2 : 0, w.SpawnIsCores, out var rebuiltCores);
                 for (int i = 0; i < rebuilt.Length && i < w.WaveGold.Length; i++)
                     if (rebuilt[i] != w.WaveGold[i]) { problems.Add($"night {i + 1}'s gold rebuilt as {rebuilt[i]}, game says {w.WaveGold[i]}"); break; }
+                for (int i = 0; i < rebuiltCores.Length && i < w.WaveCores.Length; i++)
+                    if (rebuiltCores[i] != w.WaveCores[i]) { problems.Add($"night {i + 1}'s energy cores rebuilt as {rebuiltCores[i]}, game says {w.WaveCores[i]}"); break; }
             }
             return problems;
         }
@@ -328,7 +343,7 @@ namespace PalaceMod
 
         private const string Usage =
             "econ [open|check|dump [slot]|slots [all|income|text]|add <day> <slot> [level] [choice]|addmany <day> <type> <n>|ko <night> <slot>|" +
-            "gold <night> <amount>|wisdom <n> <amount|auto>|remove <n>|move <n> <day>|order <n> up|down|level <n> <L>|choice <n> <key|#>|" +
+            "gold <night> <amount>|cores <day> <amount>|wisdom <n> <amount|auto>|remove <n>|move <n> <day>|order <n> up|down|level <n> <L>|choice <n> <key|#>|" +
             "branch <day|all> [name]|perk [list|<key|#> on|off|reset]|sources [day]|plan list|new [name]|copy|rename <name>|delete|use <n|name>|clear|" +
             "compare <n|name|nothing|none> (toggles)|view|select <key>|press [key]|popup [select <row>|apply|close]|drag <chip> <day>|remove-chip|shift <±n>|undo|" +
             "day [day] [build|lost]|dayclick <slot#> [right]|daykind <kind> [n] [remove]|dayday <±n>|dayselect <key>|daymap <png>|quick <day>|quickkind <kind> [remove]|" +
@@ -377,7 +392,9 @@ namespace PalaceMod
                     var sim = EconSim.Run(w, [], paybacks: false, guild: false);
                     string dawns = string.Join(", ", (w.DawnPending ? new[] { sim.PendingBuildings } : []).Concat(sim.Days.Select(d => d.Buildings)).Take(8));
                     string game = string.Join(", ", Enumerable.Range(0, Math.Min(8, sim.Days.Count + (w.DawnPending ? 1 : 0))).Select(k => IncomeCalculator.Total(k)));
-                    return $"building pay per dawn, planner: {dawns}\n                    game:    {game}\n" +
+                    string cores = !w.HasCores ? "" : $"energy cores per dawn, planner: {string.Join(", ", (w.DawnPending ? new[] { sim.PendingBuildingCores } : []).Concat(sim.Days.Select(d => d.BuildingCores)).Take(8))}\n" +
+                        $"                    game:    {string.Join(", ", Enumerable.Range(0, Math.Min(8, sim.Days.Count + (w.DawnPending ? 1 : 0))).Select(k => IncomeCalculator.TotalCores(k)))}\n";
+                    return $"building pay per dawn, planner: {dawns}\n                    game:    {game}\n" + cores +
                         (problems.Count == 0 ? "OK: matches IncomeCalculator, every slot's cost and the waves' gold" : "MISMATCH:\n  " + string.Join("\n  ", problems)) +
                         (s.Notes.Count > 0 ? "\nnotes:\n  " + string.Join("\n  ", s.Notes) : "");
                 }
@@ -388,8 +405,8 @@ namespace PalaceMod
                     string filter = args.Length > 1 ? string.Join(" ", args.Skip(1)) : "";
                     var lines = w.Slots.Where(e => !e.IsDependent && e.Steps.Count > 0)
                         .Where(e => filter == "all" || (filter == "income" ? e.EverPays : filter == "" ? e.Active || e.Activator >= 0 : e.Label.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0))
-                        .Select(e => $"  #{e.Index,-3} {e.Label,-44} lv {e.Level}/{e.MaxLevel} income {e.Income,-3} " +
-                            (e.Level < e.Steps.Count ? $"next {e.Steps[e.Level].Cost}{(EconSim.CanUpgrade(w, e) && e.Active ? "" : " (blocked)")}" : "max") + (e.Active ? "" : " [locked]"));
+                        .Select(e => $"  #{e.Index,-3} {e.Label,-44} lv {e.Level}/{e.MaxLevel} income {e.Income,-3} {(w.HasCores ? $"cores {e.CoreIncome,-2} " : "")}" +
+                            (e.Level < e.Steps.Count ? $"next {(e.Steps[e.Level].Cores > 0 ? e.Steps[e.Level].Cores + " cores" : e.Steps[e.Level].Cost.ToString())}{(EconSim.CanUpgrade(w, e) && e.Active ? "" : " (blocked)")}" : "max") + (e.Active ? "" : " [locked]"));
                     return "\n" + string.Join("\n", lines);
                 }
                 case "add":
@@ -424,6 +441,9 @@ namespace PalaceMod
                     Done();
                     return Describe(Project(), a);
                 }
+                case "cores":
+                    SetCoresAside(Int(1), Int(2));
+                    return Summary(Project());
                 case "wisdom":
                 {
                     var a = Nth(1);
@@ -777,7 +797,7 @@ namespace PalaceMod
                 else if (src.Slot.IsShrine) src.Note = "only once unlocked by deaths nearby";
                 if (pick.Level > 0) src.Note = (src.Note != null ? src.Note + "; " : "") + $"next {group.Key} is already level {pick.Level}";
                 // Levels that never earn anything (towers, a castle's fighting choices) aren't income sources.
-                src.Levels.RemoveAll(e => e.Earned <= 0);
+                src.Levels.RemoveAll(e => e.Earned <= 0 && e.EarnedCores <= 0);
                 if (src.Levels.Count > 0) list.Add(src);
             }
             return list.OrderByDescending(s => s.Levels.Max(e => e.Net)).ToList();
@@ -790,21 +810,22 @@ namespace PalaceMod
             var w = p.World;
             var lines = new List<string>
             {
-                $"{w.Level}: day {w.FirstDay} of {w.LastNight}{(w.DawnPending ? " (night/sunrise: dawn pending)" : "")}, gold {w.Gold}. Plan \"{p.PlanName}\" vs {p.OtherName}",
+                $"{w.Level}: day {w.FirstDay} of {w.LastNight}{(w.DawnPending ? " (night/sunrise: dawn pending)" : "")}, gold {w.Gold}{(w.HasCores ? $", cores {w.Cores}" : "")}. Plan \"{p.PlanName}\" vs {p.OtherName}",
             };
             if (p.PerkNotes.Count > 0) lines.Add("  perk notes: " + string.Join("; ", p.PerkNotes));
             if (w.DawnPending)
-                lines.Add($"  pending dawn {w.FirstDay - 1}: drops +{p.Result.PendingDrops} extra +{p.Result.PendingExtra} buildings +{p.Result.PendingBuildings} treasure +{p.Result.PendingTreasure}");
-            lines.Add("  day  start  spent  harv  int  drops  extra  bldg  treas  ko  dawn   vs");
+                lines.Add($"  pending dawn {w.FirstDay - 1}: drops +{p.Result.PendingDrops} extra +{p.Result.PendingExtra} buildings +{p.Result.PendingBuildings} treasure +{p.Result.PendingTreasure}{(w.HasCores ? $"; cores: drops +{p.Result.PendingDropCores} buildings +{p.Result.PendingBuildingCores}" : "")}");
+            lines.Add("  day  start  spent  harv  int  drops  extra  bldg  treas  ko  dawn   vs" + (w.HasCores ? "   | cores: start spent harv drops bldg dawn" : ""));
             foreach (var d in p.Result.Days)
             {
                 var c = p.Compare.Days.FirstOrDefault(x => x.Day == d.Day);
                 lines.Add($"  {d.Day,3}  {d.Start,5}  {d.Spent,5}  {d.Harvest,4}  {d.Interest,3}  {d.Drops,5}  {d.Extra,5}  {d.Buildings,4}  {d.Treasure,5}  {d.KnockedOut,2}  {d.AtDawn,5}  {(c == null ? "" : Signed(d.AtDawn - c.AtDawn))}" +
-                    (d.Shortfall > 0 ? $"  SHORT {d.Shortfall}" : ""));
+                    (d.Shortfall > 0 ? $"  SHORT {d.Shortfall}" : "") +
+                    (w.HasCores ? $"   | {d.StartCores} {d.SpentCores} {d.HarvestCores} {d.DropCores} {d.BuildingCores} {d.AtDawnCores}{(d.CoreShortfall > 0 ? $"  SHORT {d.CoreShortfall} cores" : "")}" : ""));
             }
             lines.Add($"  end gold {p.Result.EndGold} ({Signed(p.Result.EndGold - p.Baseline.EndGold)} vs doing nothing" +
                 string.Concat(p.Compares.Where(c => c.Plan != null).Select(c => $", {Signed(p.Result.EndGold - c.Result.EndGold)} vs {c.Name}")) +
-                $"); spent {p.Result.TotalSpent}; buildings pay {p.Result.LastDawnBuildings} at the last dawn");
+                $"); spent {p.Result.TotalSpent}; buildings pay {p.Result.LastDawnBuildings} at the last dawn{(w.HasCores ? $"; end cores {p.Result.EndCores}" : "")}");
             var ordered = EconSim.Ordered(p.Actions);
             for (int i = 0; i < ordered.Count; i++) lines.Add($"  {i + 1}. " + Describe(p, ordered[i]) + (p.InheritedFrom(ordered[i]) ? "  (inherited)" : ""));
             return string.Join("\n", lines);
@@ -814,10 +835,10 @@ namespace PalaceMod
         {
             var r = p.Result.Actions.FirstOrDefault(x => x.Action == a);
             if (r == null) return "?";
-            string when = a.IsStep ? $"day {a.Day}" : $"night {a.Day}";
+            string when = a.ByDay ? $"day {a.Day}" : $"night {a.Day}";
             return $"{when}: {Title(r)} — {r.Status}" + (r.Reason != null ? $" ({r.Reason})" : "") +
-                (r.Counts && a.IsStep ? $", cost {r.Cost}, income {Signed(r.IncomeDelta)}/dawn" + (r.IncomeDelta != 0 ? $", payback {(r.PaybackDawn is int d ? $"dawn {d}" : $"none ({r.ExtraIncome}/{r.Cost} by the end)")}" : "") : "") +
-                (r.Counts && !a.IsStep ? $", {Signed(r.IncomeDelta)}" : "") + (r.Wisdom != 0 ? $", wisdom +{r.Wisdom}" : "");
+                (r.Counts && a.IsStep ? $", cost {(r.CoreCost > 0 ? r.CoreCost + " cores" : r.Cost.ToString())}, income {Signed(r.IncomeDelta)}/dawn{(r.CoreDelta != 0 ? $" and {Signed(r.CoreDelta)} cores" : "")}" + (r.IncomeDelta != 0 ? $", payback {(r.PaybackDawn is int d ? $"dawn {d}" : $"none ({r.ExtraIncome}/{r.Cost} by the end)")}" : "") : "") +
+                (r.Counts && !a.ByDay ? $", {Signed(r.IncomeDelta)}{(r.CoreDelta != 0 ? $" and {Signed(r.CoreDelta)} cores" : "")}" : "") + (a.Kind == EconActionKind.Cores ? $", {r.CoreCost} cores" : "") + (r.Wisdom != 0 ? $", wisdom +{r.Wisdom}" : "");
         }
 
         private static string Dump(EconSnapshot s, int only)
@@ -825,17 +846,17 @@ namespace PalaceMod
             var w = s.World;
             var lines = new List<string>
             {
-                $"{w.Level}: gold {w.Gold}, first day {w.FirstDay}, last night {w.LastNight}, dawn pending {w.DawnPending} (tonight's gold {w.TonightGold})",
-                $"  waves gold: {string.Join(" ", w.WaveGold)}{(w.SpawnGold != null ? $" (before perks: {string.Join(" ", w.SpawnGold.Select(x => x.Sum()))})" : " (before perks: not recorded)")}",
-                $"  interest {(w.Interest ? $"1 per {w.InterestEach}, max {w.InterestMax}" : "no")}, treasure hunter {(w.TreasureHunter ? $"{w.Treasure1}/{w.Treasure2}/{w.Treasure3}" : "no")}, " +
+                $"{w.Level}: gold {w.Gold}, first day {w.FirstDay}, last night {w.LastNight}, dawn pending {w.DawnPending} (tonight's gold {w.TonightGold})" + (w.HasCores ? $", cores {w.Cores} (tonight's {w.TonightCores})" : ""),
+                $"  waves gold: {string.Join(" ", w.WaveGold)}{(w.SpawnGold != null ? $" (before perks: {string.Join(" ", w.SpawnGold.Select(x => x.Sum()))})" : " (before perks: not recorded)")}" + (w.HasCores ? $"; cores: {string.Join(" ", w.WaveCores)}" : ""),
+                $"  interest {(w.Interest ? $"1 per {w.InterestEach}, max {w.InterestMax}" : "no")}, royal interest {(w.Royal ? $"{w.RoyalPer} per {w.RoyalEach}, max {w.RoyalMax}" : "no")}, treasure hunter {(w.TreasureHunter ? $"{w.Treasure1}/{w.Treasure2}/{w.Treasure3}" : "no")}, " +
                 $"guild {w.GuildActive}, castle up {w.CastleUpActive} (-{w.CastleUpDiscount2}/-{w.CastleUpDiscount3}), outpost {w.Outpost}, houses [{string.Join(",", w.HouseOrder)}]",
                 $"  perks: {string.Join("; ", w.Perks.Select(p => $"{p.Name}={p.Key} {p.Kind}{(p.Equipped ? " (equipped)" : "")}"))}",
             };
             foreach (var e in w.Slots)
             {
                 if (only >= 0 && e.Index != only) continue;
-                string steps = string.Join(" | ", e.Steps.Select((st, i) => $"{i + 1}:{st.Cost}{(st.Disabled ? "x" : "")}[{string.Join(",", st.Branches.Select(b => $"{b.Key}{(b.IncomeChange != 0 ? Signed(b.IncomeChange) : "")}{(b.Locked ? " L" : "")}{(b.StartsGuild ? " G" : "")}{(b.StartsCastleUp ? " C" : "")}{(b.Prayers ? " P" : "")}{(b.IsWisdom ? $" W{b.WisdomGold}/{b.WisdomDrain:0.###}" : "")}{(b.BusyUntilDawn ? " T" : "")}{(b.PlowTree >= 0 ? $" plow#{b.PlowTree}" : "")}"))}]"));
-                lines.Add($"  #{e.Index} {e.Label} ({e.ObjectName}) id={e.Id} lv {e.Level} inc {e.Income} active {e.Active} pays {e.Pays} ko {e.KnockedOut} " +
+                string steps = string.Join(" | ", e.Steps.Select((st, i) => $"{i + 1}:{(st.Cores > 0 ? $"{st.Cores}c" : st.Cost.ToString())}{(st.Disabled ? "x" : "")}[{string.Join(",", st.Branches.Select(b => $"{b.Key}{(b.IncomeChange != 0 ? Signed(b.IncomeChange) : "")}{(b.CoreChange != 0 ? $" {Signed(b.CoreChange)}c" : "")}{(b.Locked ? " L" : "")}{(b.StartsGuild ? " G" : "")}{(b.StartsCastleUp ? " C" : "")}{(b.Prayers ? " P" : "")}{(b.IsWisdom ? $" W{b.WisdomGold}/{b.WisdomDrain:0.###}" : "")}{(b.BusyUntilDawn ? " T" : "")}{(b.PlowTree >= 0 ? $" plow#{b.PlowTree}" : "")}"))}]"));
+                lines.Add($"  #{e.Index} {e.Label} ({e.ObjectName}) id={e.Id} lv {e.Level} inc {e.Income}{(e.CoreIncome != 0 ? $"+{e.CoreIncome}c" : "")}{(e.MutatorKey != null ? $" {e.MutatorKey}{(e.MutatorOn ? " on" : " off")} x{e.MutatorGold}+{e.MutatorCores}c" : "")} active {e.Active} pays {e.Pays} ko {e.KnockedOut} " +
                     $"owner {e.Owner} act {e.Activator}>{e.ActivatorLevel} root {e.Root}{e.RootLevelDifference:+#;-#;0} " +
                     $"{(e.IsHouse ? "house " : "")}{(e.IsWallOrTower ? $"wall/tower {e.CastleUpTags}t{e.CastleUpReceivers}r " : "")}{(e.HarvestedToday ? "harvested " : "")}{(e.Busy ? "busy " : "")}" +
                     $"{(e.IsCastle ? "castle " : "")}{(e.IsShrine ? "shrine " : "")}{(e.IsBuilding ? "building " : "")}{(e.OutpostTowers > 0 ? $"outpost:{e.OutpostTowers} " : "")}" +

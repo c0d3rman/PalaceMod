@@ -25,7 +25,7 @@ namespace PalaceMod
         public static bool Busy { get; private set; }
 
         /// <summary>True while the restore restarts the captured night, so one-shot dusk effects already in the
-        /// state (Interest gold, the Builders' Guild's free upgrade) aren't applied a second time.</summary>
+        /// state (Interest gold, the Builders' Guild's free upgrade, paths that open or close at dusk) aren't applied a second time.</summary>
         public static bool ReplayingDusk { get; private set; }
 
         public static bool CanRestore(SaveStateInfo state, out string reason)
@@ -189,6 +189,10 @@ namespace PalaceMod
             {
                 var entity = EnemySpawner.instance.GetComponent<SaveLoadEntity>();
                 if (entity != null) save.AddValue(MatchSaveLoadHandler.GetPathFromIdentifierAndGUID(entity.GUID, "wavenumber"), wavenumber.Value);
+                // Moving platforms dock by the nights finished so far; a night state counted the night being fought.
+                foreach (var platforms in Object.FindObjectsOfType<PlatformManager>(true))
+                    if (platforms.GetComponentInParent<SaveLoadEntity>(true) is SaveLoadEntity owner)
+                        save.AddValue(MatchSaveLoadHandler.GetPathFromIdentifierAndGUID(owner.GUID, "lastWaveNumber"), wavenumber.Value + 1);
             }
             var all = PerkManager.instance.allEquippables;
             save.currentLoadout = native.loadout
@@ -242,6 +246,7 @@ namespace PalaceMod
 
             // Before the night is started again, so tonight's temple effect is applied (once) at its dusk.
             RestoreTemples(data, paths);
+            RestorePower(data, paths);
 
             var cycle = DayNightCycle.Instance;
             var spawner = EnemySpawner.instance;
@@ -256,16 +261,20 @@ namespace PalaceMod
             if (cycle.AutomatedDaytime) Priv.Set(cycle, "remainingAutoDayTime", data.time.remainingAutoDayTime);
             if (cycle.AutomatedNighttime) Priv.Set(cycle, "remainingAutoNightTime", data.time.remainingAutoNightTime);
 
+            // After the dusk, whose handlers would have counted as today's toggle.
+            RestorePathToggles(data, paths);
             RestoreBuildings(data, paths);
             RestoreUnits(data, paths);
             RestoreEnemies(data, paths, deferred);
             RestoreCoins(data);
+            RestoreEnergyCores(data);
             RestoreKing(data);
 
             if (data.night && data.hasSpawner)
             {
                 // Without this, the night-over check could see "not spawning, no enemies" before the recount.
                 Priv.Set(spawner, "numberOfEnemiesOnTheMap", data.enemies.Count);
+                RestoreDeathSpawns(data, spawner);
                 if (!data.spawner.spawning) deferred.Add(() => Priv.Set(spawner, "spawningInProgress", false));
             }
             return deferred;
@@ -298,6 +307,45 @@ namespace PalaceMod
                 }
                 temple.EnableEffectAtPurchase();
                 Log.For<SaveStatesManager>().Debug($"Temple {temple.GetType().Name} active tonight again");
+            }
+        }
+
+        // Paid for with an energy core that day. At dusk the building turns that into tonight's attack (SwitchToNight
+        // for a night state, the player's own night call for a day state).
+        private static void RestorePower(SaveStateData data, ScenePaths paths)
+        {
+            if (data.poweredUp.Count == 0) return;
+            var buildings = paths.Index(Object.FindObjectsOfType<PoweredAttackController>(true));
+            foreach (string path in data.poweredUp)
+            {
+                if (!buildings.TryGetValue(path, out var building) || Priv.Get<ScheduledActivationInteractor>(building, "scheduledPower") is not ScheduledActivationInteractor power)
+                {
+                    Log.For<SaveStatesManager>().Warn($"Powered building {path} isn't in the reloaded level; its power is lost");
+                    continue;
+                }
+                Priv.Set(typeof(ScheduledActivationInteractor), "isPoweredUp", power, true);
+                power.SetReadyVisuals(false);
+                power.SetPoweredUpVisuals(true);
+                power.OnPoweredUp?.Invoke(true);
+            }
+        }
+
+        private static void RestorePathToggles(SaveStateData data, ScenePaths paths)
+        {
+            if (data.pathsToggled.Count == 0) return;
+            var toggles = paths.Index(Object.FindObjectsOfType<CutOpenPathInteractor>(true));
+            foreach (var flag in data.pathsToggled)
+                if (toggles.TryGetValue(flag.path, out var toggle)) Priv.Set(toggle, "wasToggledThisDay", flag.value);
+        }
+
+        private static void RestoreDeathSpawns(SaveStateData data, EnemySpawner spawner)
+        {
+            var prefabs = new EnemyPrefabs();
+            foreach (var spawn in data.deathSpawns)
+            {
+                var prefab = prefabs.Find(spawn.prefab);
+                if (prefab != null) spawner.QueueDeathSpawn(prefab, spawn.position, spawn.rotation, spawn.elite);
+                else Log.For<SaveStatesManager>().Warn($"No prefab for queued enemy \"{spawn.prefab}\"");
             }
         }
 
@@ -452,6 +500,7 @@ namespace PalaceMod
                     var prefab = prefabs.Find(saved.prefab);
                     if (prefab == null) { skipped++; Log.For<SaveStatesManager>().Warn($"No prefab for enemy \"{saved.prefab}\""); continue; }
                     go = Object.Instantiate(prefab, saved.position, saved.rotation);
+                    RestoreParts(go, saved);
                     Spawn.AdjustEnemyParametersAfterSpawn(go, saved.hps.Any(h => h.elite));
                 }
                 restored++;
@@ -464,6 +513,16 @@ namespace PalaceMod
                 }
                 var movers = go.GetComponentsInChildren<PathfindMovementEnemy>(true);
                 for (int i = 0; i < movers.Length && i < saved.speeds.Length; i++) movers[i].movementSpeed = saved.speeds[i];
+
+                // Their Start (next frame) takes the spot they were put back at as home, and a thief starts afresh.
+                deferred.Add(() =>
+                {
+                    for (int i = 0; i < movers.Length && i < saved.homes.Length; i++)
+                        if (movers[i] != null) Priv.Set(movers[i], "homePosition", (Vector3)saved.homes[i]);
+                    if (!saved.thief || go == null || go.GetComponentInChildren<ThiefController>(true) is not ThiefController thief) return;
+                    Priv.Set(thief, "_holdTimer", saved.thiefHold);
+                    Priv.Set(thief, "_actualStolenAmount", saved.thiefStolen);
+                });
 
                 var hps = go.GetComponentsInChildren<Hp>(true);
                 for (int i = 0; i < hps.Length && i < saved.hps.Count; i++)
@@ -488,6 +547,20 @@ namespace PalaceMod
             if (restored > 0) Log.For<SaveStatesManager>().Debug($"Restored {restored} enemies");
         }
 
+        // A group enemy (the Oliphaunt's riders) loses its dead members one by one: drop them from the fresh copy, so the
+        // rest line up with what was captured, and put each survivor where it stood.
+        private static void RestoreParts(GameObject go, EnemyData saved)
+        {
+            if (saved.hps.Any(h => h.path == null)) return;
+            foreach (var hp in go.GetComponentsInChildren<Hp>(true))
+            {
+                if (hp == null || hp.gameObject == go) continue;
+                var part = saved.hps.FirstOrDefault(h => h.path == StateCapture.PartPath(hp.transform, go.transform));
+                if (part == null) Object.DestroyImmediate(hp.gameObject);
+                else hp.transform.position = part.position;
+            }
+        }
+
         private static void RestoreCoins(SaveStateData data)
         {
             if (data.freeCoins.Count == 0) return;
@@ -500,6 +573,19 @@ namespace PalaceMod
                 return;
             }
             foreach (var position in data.freeCoins) Object.Instantiate(prefab, position, Quaternion.identity);
+        }
+
+        private static void RestoreEnergyCores(SaveStateData data)
+        {
+            if (data.freeEnergyCores.Count == 0) return;
+            var prefab = EnemyPrefabs.EnergyCorePrefab();
+            if (prefab == null)
+            {
+                PlayerInteraction.instance.AddEnergyCores(data.freeEnergyCores.Count);
+                Log.For<SaveStatesManager>().Warn($"No energy core prefab; banked {data.freeEnergyCores.Count} from the ground");
+                return;
+            }
+            foreach (var position in data.freeEnergyCores) Object.Instantiate(prefab, position, Quaternion.identity);
         }
 
         private static void RestoreKing(SaveStateData data)
@@ -564,7 +650,8 @@ namespace PalaceMod
             if (cycle.CurrentTimestate == DayNightCycle.Timestate.Night && spawner.Wavenumber >= 0 && spawner.Wavenumber < spawner.waves.Count)
                 spawned = spawner.waves[spawner.Wavenumber].spawns.Sum(s => s.SpawnedUnits);
             return $"wave={spawner.Wavenumber} {cycle.CurrentTimestate} nightTime={cycle.CurrentNightLength:0.0}s spawning={spawner.SpawningInProgress} spawned={spawned} " +
-                $"gold={PlayerInteraction.instance.TrueBalance} groundCoins={TagManager.instance.coins.Count(c => c != null && c.IsFree)} score={ScoreManager.Instance?.CurrentScore} " +
+                $"gold={PlayerInteraction.instance.TrueBalance} groundCoins={TagManager.instance.coins.Count(c => c != null && c.IsFree)} " +
+                $"cores={PlayerInteraction.instance.EnergyCoreBalance} groundCores={TagManager.instance.energyCores.Count(c => c != null && c.IsFree)} queuedSpawns={Priv.Get<ICollection>(spawner, "pendingDeathSpawns").Count} score={ScoreManager.Instance?.CurrentScore} " +
                 $"king=({(king != null ? king.transform.position.ToString("F1") : "-")}) kingHp={(kingHp != null ? kingHp.HpValue : 0f):0.#} " +
                 $"units={unitsAlive}/{units} unitHp={unitHp:0} enemies={enemies} enemyHp={enemyHp:0} " +
                 $"buildings={TagManager.instance.playerBuildingInteractors.Count} impact=[{string.Join(", ", GameplayImpact.Reasons)}]";
@@ -606,17 +693,21 @@ namespace PalaceMod
             if (PerkManager.instance != null) Add(PerkManager.instance.godOfAfterlifeEnemy);
         }
 
-        public static GameObject CoinPrefab()
+        // On Craaghelm's maps some enemies drop energy cores instead of gold: EnergyCore is a Coin too.
+        public static GameObject CoinPrefab() => CurrencyPrefab(c => c is not EnergyCore);
+        public static GameObject EnergyCorePrefab() => CurrencyPrefab(c => c is EnergyCore);
+
+        private static GameObject CurrencyPrefab(Func<Coin, bool> wanted)
         {
             foreach (var wave in EnemySpawner.instance.waves)
             {
                 foreach (var spawn in wave.spawns)
                 {
                     var hp = spawn.enemyPrefab != null ? spawn.enemyPrefab.GetComponentInChildren<Hp>(true) : null;
-                    if (hp != null && hp.coin != null) return hp.coin;
+                    if (hp != null && hp.coin != null && hp.coin.GetComponent<Coin>() is Coin coin && wanted(coin)) return hp.coin;
                 }
             }
-            return Resources.FindObjectsOfTypeAll<Coin>().Where(c => c != null && !c.gameObject.scene.IsValid() && c.registerInTagManager)
+            return Resources.FindObjectsOfTypeAll<Coin>().Where(c => c != null && !c.gameObject.scene.IsValid() && c.registerInTagManager && wanted(c))
                 .Select(c => c.gameObject).FirstOrDefault();
         }
     }

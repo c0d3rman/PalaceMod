@@ -694,7 +694,8 @@ namespace PalaceMod
                 __instance.unitDistanceFromEachOther = manager.spacing.Value;
 
                 __state.GameKey = pending == null;
-                __state.Aimed = __state.GameKey && manager.dragging;
+                // Craaghelm's moving platforms also call this at dawn, for the units standing on them.
+                __state.Aimed = __state.GameKey && manager.dragging && PlaceKeyHeld();
                 var request = pending ?? (__state.Aimed ? manager.CurrentMouseRequest(__instance) : manager.DefaultRequest(__instance));
                 __state.Request = request;
                 if (request.MaxUnits <= 0 || ___playerUnitsCommanding.Count <= request.MaxUnits) return;

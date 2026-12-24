@@ -13,6 +13,9 @@ using Newtonsoft.Json;
     its pre-level menu (remembered in BepInEx/PalaceBuilder/loadouts.json; else the last one the map was beaten with;
     else what's equipped now), or a weapon picked alone. Either way: locked items are dropped, perks are kept to the
     map's limit, and a weapon is added if there's none. A map with a fixed loadout always gets that.
+    Craaghelm's maps have their own unlocks and items: a run there takes only what Craaghelm offers, one on a base map
+    only what the base game does. The game keeps one equipped set per realm and swaps them only when the player walks
+    between the two overworlds, so a run started from the other realm gives that realm its own set back when it ends.
     Custom Runs from a pre-level menu don't use this: Play goes through the game's own loadout screen.
 */
 namespace PalaceMod.Builder
@@ -28,8 +31,19 @@ namespace PalaceMod.Builder
 
         private static List<Equippable> All => PerkManager.instance?.allEquippables?.Where(e => e != null).ToList() ?? [];
 
-        /// <summary>Unlocked weapons in the loadout screen's order (the first is the one it equips by default).</summary>
-        public static List<Equippable> Weapons => All.Where(e => e is EquippableWeapon && e.IsUnlocked).ToList();
+        private static Equippable.ContentPack PackOf(string host) =>
+            host != null && DlcConfiguration.IsDlcMap(host) ? Equippable.ContentPack.DLC_Craaghelm : Equippable.ContentPack.BaseGame;
+
+        /// <summary>Whether the loadout screen of the map would offer an item: made for its realm and unlocked there.</summary>
+        private static bool Offered(Equippable e, string host) =>
+            e != null && e.IsAvailableInContentPack(PackOf(host)) && e.IsUnlockedInContentPack(PackOf(host));
+
+        /// <summary>The map's unlocked weapons in the loadout screen's order (the first is the one it equips by default).</summary>
+        public static List<Equippable> Weapons(string host)
+        {
+            bool dlc = PackOf(host) == Equippable.ContentPack.DLC_Craaghelm;
+            return All.Where(e => e is EquippableWeapon && Offered(e, host)).OrderBy(e => dlc ? e.craaghelmSortingValue : e.sortingValue).ToList();
+        }
 
         public static string Name(Equippable e) => e == null ? "?" : TextTranslator.Translate(e.LOCIDENTIFIER_NAME) is { Length: > 0 } t && t != e.LOCIDENTIFIER_NAME ? t : e.displayName ?? e.name;
 
@@ -43,22 +57,22 @@ namespace PalaceMod.Builder
             var info = Info(host);
             if (info != null && info.HasFixedLoadout) return info.fixedLoadout.Where(e => e != null).ToList();
             List<Equippable> picked;
-            var weapon = Choice != null ? Weapons.FirstOrDefault(w => w.name == Choice) : null;
+            var weapon = Choice != null ? Weapons(host).FirstOrDefault(w => w.name == Choice) : null;
             if (weapon != null) picked = [weapon];
             else picked = LastUsed(host);
 
             // What the loadout screen would allow: unlocked items, one weapon, the map's perk limit.
-            picked = picked.Where(e => e != null && e.IsUnlocked).Distinct().ToList();
+            picked = picked.Where(e => Offered(e, host)).Distinct().ToList();
             var weapons = picked.OfType<EquippableWeapon>().Cast<Equippable>().ToList();
             foreach (var extra in weapons.Skip(1)) picked.Remove(extra);
             int maxPerks = info?.maxPerkCount ?? 5;
             foreach (var extra in picked.OfType<EquippablePerk>().Skip(maxPerks).Cast<Equippable>().ToList()) picked.Remove(extra);
-            if (weapons.Count == 0 && Weapons.FirstOrDefault() is { } first) picked.Insert(0, first);
+            if (weapons.Count == 0 && Weapons(host).FirstOrDefault() is { } first) picked.Insert(0, first);
             return picked;
         }
 
         /// <summary>Whether "last used" finds anything for the map (else it's the default: the first weapon).</summary>
-        public static bool HasLastUsed(string host) => LastUsed(host).Any(e => e != null && e.IsUnlocked);
+        public static bool HasLastUsed(string host) => LastUsed(host).Any(e => Offered(e, host));
 
         private static List<Equippable> LastUsed(string host)
         {
@@ -75,9 +89,24 @@ namespace PalaceMod.Builder
         public static void Apply(string host, List<Equippable> loadout)
         {
             if (PerkManager.instance == null) return;
-            PerkManager.ClearAllEquipped();
+            // The other realm's set, while a run there borrows the equipped list. (Before the scene change,
+            // CurrentContentPack is still the realm the player starts from.)
+            if (otherRealm == null && Equippable.CurrentContentPack != PackOf(host)) otherRealm = PerkManager.instance.CurrentlyEquipped.ToList();
+            PerkManager.instance.CurrentlyEquipped.Clear();   // not ClearAllEquipped: that forgets the other realm's set too
             foreach (var e in loadout) PerkManager.SetEquipped(e, true);
             Log.For<BuilderManager>().Info($"Test loadout on {host}: {Describe(loadout)}");
+        }
+
+        private static List<Equippable> otherRealm;
+
+        /// <summary>The run is over: if it was in the other realm, the player's own set goes back on.</summary>
+        public static void Leave()
+        {
+            if (otherRealm == null || PerkManager.instance == null) return;
+            var equipped = PerkManager.instance.CurrentlyEquipped;
+            equipped.Clear();
+            equipped.AddRange(otherRealm.Where(e => e != null));
+            otherRealm = null;
         }
 
         public static string Describe(List<Equippable> loadout)

@@ -148,13 +148,17 @@ namespace PalaceMod
 
         /// <summary>The first and last day (or night) an action of this kind can be on.</summary>
         internal static (int First, int Last) DayRange(EconWorld w, EconActionKind kind) =>
-            (kind == EconActionKind.Step || !w.DawnPending ? w.FirstDay : w.FirstDay - 1, w.LastNight);
+            (kind is EconActionKind.Step or EconActionKind.Cores || !w.DawnPending ? w.FirstDay : w.FirstDay - 1, w.LastNight);
 
         internal const string FixedNote = "The castle is built on day 1 in every plan";
 
         /// <summary>Gold short on <paramref name="day"/>: what its steps cost beyond the gold there was when each was paid.</summary>
         internal static int ShortOn(EconResult r, int day) =>
-            r.Actions.Where(x => x.Status == ActionStatus.Short && x.Action.IsStep && x.Action.Day == day).Sum(x => x.Shortfall);
+            r.Actions.Where(x => x.Status == ActionStatus.Short && x.Action.ByDay && x.Action.Day == day).Sum(x => x.Shortfall);
+
+        /// <summary>The same in energy cores.</summary>
+        internal static int ShortCoresOn(EconResult r, int day) =>
+            r.Actions.Where(x => x.Status == ActionStatus.Short && x.Action.ByDay && x.Action.Day == day).Sum(x => x.CoreShortfall);
 
         /// <summary>Gold left on <paramref name="day"/> after its steps (what more building that day can spend).</summary>
         internal static int LeftOn(EconResult r, int day) => r.Days.FirstOrDefault(d => d.Day == day)?.AfterSpend ?? 0;
@@ -176,12 +180,21 @@ namespace PalaceMod
                 why = $"Not on day {day}: {blocked.Reason}.";
                 return false;
             }
+            int coresBefore = ShortCoresOn(p.Result, day), coresNow = ShortCoresOn(after, day);
+            if (coresNow > 0 && coresNow >= coresBefore)
+            {
+                int left0 = p.Result.Days.FirstOrDefault(d => d.Day == day)?.AfterSpendCores ?? 0;
+                int cores = after.Actions.Where(x => added.Contains(x.Action) && x.Action.Day == day && x.Counts).Sum(x => x.CoreCost);
+                left0 += p.Result.Actions.Where(x => gone.Contains(x.Action) && x.Action.Day == day && x.Counts).Sum(x => x.CoreCost);
+                why = $"Not enough energy cores on day {day}: that costs {Core(cores)}, {Core(Math.Max(0, left0))} is left that day.";
+                return false;
+            }
             int before = ShortOn(p.Result, day), now = ShortOn(after, day);
             // Paid in full, or at least better off than it was (a day already short can't take more on).
             if (now == 0 || now < before) return true;
             int cost = after.Actions.Where(x => x.Action.IsStep && x.Action.Day == day && x.Counts && (add?.Contains(x.Action) ?? false)).Sum(x => x.Cost);
             int left = LeftOn(p.Result, day) + p.Result.Actions.Where(x => gone.Contains(x.Action) && x.Action.Day == day && x.Counts).Sum(x => x.Cost);
-            why = $"Not enough gold on day {day}: that costs {Coin(cost)}, {Coin(Math.Max(0, left))} is left that day.";
+            why = $"Not enough {Currency.Name} on day {day}: that costs {Coin(cost)}, {Coin(Math.Max(0, left))} is left that day.";
             return false;
         }
 
@@ -201,10 +214,10 @@ namespace PalaceMod
             if (day == from)
             {
                 if (toDay != null && toDay < first)
-                    Notify.Show(members[0].IsStep ? $"Builds can only go on day {first} or later." : $"That can only go on night {first} or later.", NotifyKind.Info, 2.5f, key: "econ-move");
+                    Notify.Show(members[0].ByDay ? $"Builds can only go on day {first} or later." : $"That can only go on night {first} or later.", NotifyKind.Info, 2.5f, key: "econ-move");
                 return false;
             }
-            if (members[0].IsStep)
+            if (members[0].ByDay)
             {
                 var moved = members.Select(a => { var c = a.Copy(); c.Day = day; return c; }).ToList();
                 if (!Affordable(p, members, moved, day, out string why))
@@ -250,7 +263,7 @@ namespace PalaceMod
                 var r = p.Result.Actions.FirstOrDefault(x => x.Action == a);
                 if (r == null) continue;
                 var owner = p.File.OwnerOf(a) ?? p.Plan;
-                string key = a.Kind == EconActionKind.Gold || r.Slot == null
+                string key = a.Kind is EconActionKind.Gold or EconActionKind.Cores || r.Slot == null
                     ? a.Id
                     : $"{owner.Id}|{a.Kind}|{a.Day}|{r.Slot.TypeName}|{a.Level}|{a.Choice}|{(a.Amount?.ToString() ?? "")}|{r.Counts}|{r.Status == ActionStatus.Short}";
                 if (!byKey.TryGetValue(key, out var g))
@@ -379,7 +392,7 @@ namespace PalaceMod
         {
             var w = P.World;
             var groups = PlanGroup.Build(P);
-            bool anyDone = groups.Any(g => g.First.IsStep ? g.First.Day < w.FirstDay : g.First.Day < (w.DawnPending ? w.FirstDay - 1 : w.FirstDay));
+            bool anyDone = groups.Any(g => g.First.ByDay ? g.First.Day < w.FirstDay : g.First.Day < (w.DawnPending ? w.FirstDay - 1 : w.FirstDay));
             if (anyDone) cols.Add(new Column { Kind = Kind.Done, Day = 0 });
             if (w.DawnPending) cols.Add(new Column { Kind = Kind.Tonight, Day = w.FirstDay - 1 });
             for (int d = w.FirstDay; d <= w.LastNight; d++)
@@ -391,11 +404,11 @@ namespace PalaceMod
             foreach (var g in groups)
             {
                 var a = g.First;
-                Column col = a.IsStep
+                Column col = a.ByDay
                     ? cols.FirstOrDefault(c => c.Kind == Kind.Day && c.Day == a.Day)
                     : cols.FirstOrDefault(c => c.Kind != Kind.Done && c.Day == a.Day);
                 col ??= cols.First(); // the Done column
-                (a.IsStep ? col.DayGroups : col.NightGroups).Add(g);
+                (a.ByDay ? col.DayGroups : col.NightGroups).Add(g);
             }
         }
 
@@ -505,13 +518,13 @@ namespace PalaceMod
             var shortDay = EconomyPlannerManager.FirstShort(r);
             if (shortDay is int sd)
             {
-                // A change to an earlier day left a later one without the gold for its builds: say so, and offer the fix.
+                // A change to an earlier day left a later one without the money for its builds: say so, and offer the fix.
                 var fix = Add("tool:short", 220f, $"Short on day {sd} · fix", () => m.ShortPopup(this, sd, Tiles["tool:short"]));
                 fix.SetWarning(true);
                 fix.SetFill(Color.Lerp(ModStyle.Panel, V.Red, 0.35f));
                 fix.Label.color = ModStyle.Bright;
             }
-            var parts = new List<string> { $"<size=120%><b>{EconomyPlannerManager.Coin(r.EndGold)}</b></size> at the end" };
+            var parts = new List<string> { $"<size=120%><b>{EconomyPlannerManager.Coin(r.EndGold)}{(p.World.HasCores ? " " + EconomyPlannerManager.Core(r.EndCores) : "")}</b></size> at the end" };
             if (p.Compares.Count > 0 && p.Compare != r) parts.Add($"{EconomyPlannerManager.Signed(r.EndGold - p.Compare.EndGold)} vs {EconomyPlannerManager.Short(p.OtherName, 18)}");
             var summary = Words(root, string.Join($"  <color=#{dim}>·</color>  ", parts), x + 4f, 0f, size.x - x - 4f, ToolbarH - 12f, 21f, ModStyle.Gold,
                 TextAlignmentOptions.MidlineRight, ModStyle.BoldFont);
@@ -580,7 +593,7 @@ namespace PalaceMod
             // End of the level: the answer, not selectable.
             float ex = ColX(cols.Count);
             Fill(headerLayer, "End", ex + 4f, 3f, EndW - 8f, HeaderH - 6f, new Color(ModStyle.Panel.r, ModStyle.Panel.g, ModStyle.Panel.b, 0.7f));
-            var end = Words(headerLayer, $"End\n<size=85%>{EconomyPlannerManager.Coin(P.Result.EndGold)}</size>", ex + 4f, 3f, EndW - 8f, HeaderH - 6f, 19f, ModStyle.Bright,
+            var end = Words(headerLayer, $"End\n<size=85%>{EconomyPlannerManager.Coin(P.Result.EndGold)}{(P.World.HasCores ? "\n" + EconomyPlannerManager.Core(P.Result.EndCores) : "")}</size>", ex + 4f, 3f, EndW - 8f, HeaderH - 6f, 19f, ModStyle.Bright,
                 TextAlignmentOptions.Center, ModStyle.BoldFont);
             end.enableWordWrapping = true;
             end.overflowMode = TextOverflowModes.Overflow;
@@ -621,7 +634,7 @@ namespace PalaceMod
                     text = "Earlier\n<size=78%>done</size>";
                     break;
                 case Kind.Tonight:
-                    text = $"Tonight\n<size=78%>now {EconomyPlannerManager.Coin(w.Gold)}</size>";
+                    text = $"Tonight\n<size=78%>now {EconomyPlannerManager.Coin(w.Gold)}{(w.HasCores ? " " + EconomyPlannerManager.Core(w.Cores) : "")}</size>";
                     break;
                 default:
                     var d = c.Result;
@@ -633,6 +646,8 @@ namespace PalaceMod
                         int left = d.AfterSpend;
                         string leftText = left < 0 ? $"<color=#{EconomyPlannerManager.RedHex}>{left}</color>" : d.Spent > 0 ? $"<color=#{ModStyle.Hex(ModStyle.Bright)}>{left}</color>" : left.ToString();
                         gold = $"{leftText}<color=#{EconomyPlannerManager.DimHex}>/</color>{EconomyPlannerManager.Coin(d.Start)}";
+                        // The cores left after the day's steps.
+                        if (w.HasCores) gold += $"  {(d.AfterSpendCores < 0 ? $"<color=#{EconomyPlannerManager.RedHex}>{d.AfterSpendCores}</color>" : d.AfterSpendCores.ToString())}{Currency.CoreIcon}";
                     }
                     text = $"Day {c.Day}\n<size=74%>{gold}</size>";
                     int delta = d != null && c.Compare != null ? Mathf.RoundToInt(m.GoldOf(d) - m.GoldOf(c.Compare)) : 0;
@@ -649,7 +664,7 @@ namespace PalaceMod
             tile.Label.lineSpacing = -18f;
             tile.SetBadge(badge, badgeColor);
             tile.Badge.fontSize = 15f;
-            if (c.Kind == Kind.Day && c.Result != null && c.Result.Shortfall > 0) tile.SetWarning(true);
+            if (c.Kind == Kind.Day && c.Result != null && (c.Result.Shortfall > 0 || c.Result.CoreShortfall > 0)) tile.SetWarning(true);
             if (c.Kind == Kind.Tonight) tile.SetFill(new Color(0.07f, 0.075f, 0.09f, 1f));
             var col = c;
             if (col.Kind == Kind.Done) tile.Applied += () => m.DonePopup(tile);
@@ -668,7 +683,10 @@ namespace PalaceMod
             switch (a.Kind)
             {
                 case EconActionKind.Gold:
-                    text = $"+{a.Amount ?? 0} <sprite name=\"coin\">";
+                    text = $"+{a.Amount ?? 0} {Currency.Icon}";
+                    break;
+                case EconActionKind.Cores:
+                    text = $"Boosts {EconomyPlannerManager.Core(a.Amount ?? 0)}";
                     break;
                 case EconActionKind.KnockOut:
                     icon = PlannerIcons.Kind(slot?.TypeName);
@@ -745,7 +763,7 @@ namespace PalaceMod
         {
             int i = ColumnAt(screen);
             dragging = null;
-            if (i < 0 || cols[i].Kind == Kind.Done || (g.First.IsStep && cols[i].Kind == Kind.Tonight) || !m.MoveGroup(P, g.Members, cols[i].Day))
+            if (i < 0 || cols[i].Kind == Kind.Done || (g.First.ByDay && cols[i].Kind == Kind.Tonight) || !m.MoveGroup(P, g.Members, cols[i].Day))
                 Render(); // back where it was
         }
 
@@ -754,7 +772,7 @@ namespace PalaceMod
         {
             if (key == "selected") key = Selected?.Key ?? "";
             if (!Tiles.TryGetValue(key, out var tile) || !groupOf.TryGetValue(tile, out var g)) throw new ArgumentException($"no chip {key}");
-            int i = cols.FindIndex(c => c.Kind != Kind.Done && c.Day == day && (!g.First.IsStep || c.Kind == Kind.Day));
+            int i = cols.FindIndex(c => c.Kind != Kind.Done && c.Day == day && (!g.First.ByDay || c.Kind == Kind.Day));
             if (i < 0) throw new ArgumentException($"no column for day {day}");
             var center = new Vector2(ColX(i) + colW / 2f, -10f);
             var screen = RectTransformUtility.WorldToScreenPoint(null, bodyLayer.TransformPoint(center));
@@ -794,7 +812,7 @@ namespace PalaceMod
             series.Add(new GraphSeries(EconomyPlannerManager.Short(p.PlanName, 22), ModStyle.Bright, Values(r)));
             var range = V.Range(series);
             var xs = cols.Select((c, i) => ColX(i) + colW / 2f).Append(ColX(cols.Count) + EndW / 2f).ToArray();
-            var shortCols = new HashSet<int>(cols.Select((c, i) => (c, i)).Where(t => t.c.Result != null && t.c.Result.Shortfall > 0).Select(t => t.i));
+            var shortCols = new HashSet<int>(cols.Select((c, i) => (c, i)).Where(t => t.c.Result != null && (t.c.Result.Shortfall > 0 || t.c.Result.CoreShortfall > 0)).Select(t => t.i));
             V.Strip(graphPlot, contentW, graphH, xs, colW, series, range, shortCols, litColumn);
             var axis = new GameObject("Axis", typeof(RectTransform));
             axis.transform.SetParent(view, false);
@@ -804,7 +822,7 @@ namespace PalaceMod
             V.StripAxis(axisRect, Gutter, graphH, range);
             var legend = Box(view, "Legend", Gutter + 10f, 4f, viewW, 24f);
             float lx = V.Legend(legend, series.AsEnumerable().Reverse().ToList());
-            Words(legend, m.Moment == EconomyPlannerManager.GoldMoment.AfterBuilding ? "gold after building" : "gold at sunrise", lx, 0f, 260f, 24f, 16f, G.Dim);
+            Words(legend, m.Moment == EconomyPlannerManager.GoldMoment.AfterBuilding ? $"{Currency.Name} after building" : $"{Currency.Name} at sunrise", lx, 0f, 260f, 24f, 16f, G.Dim);
         }
 
         // ---- Info line --------------------------------------------------------------------------------------------
@@ -841,9 +859,13 @@ namespace PalaceMod
                 var r = g.R;
                 string title = g.Count > 1 ? $"{r.Slot?.TypeName} ×{g.Count}" + (r.Action.IsStep && r.Action.Level > 1 ? $" to level {r.Action.Level}" : "") : EconomyPlannerManager.Title(r);
                 string detail = EconomyPlannerManager.Detail(r);
-                if (g.Count > 1 && r.Counts && r.Action.IsStep) detail = $"{EconomyPlannerManager.Coin(g.Members.Sum(a => P.Result.Actions.FirstOrDefault(x => x.Action == a)?.Cost ?? 0))} for all {g.Count}";
+                if (g.Count > 1 && r.Counts && r.Action.IsStep)
+                {
+                    var all = P.Result.Actions.Where(x => g.Members.Contains(x.Action)).ToList();
+                    detail = $"{EconomyPlannerManager.Total(all.Sum(x => x.Cost), all.Sum(x => x.CoreCost))} for all {g.Count}";
+                }
                 if (g.Inherited) detail += $" · from {P.File.FullName(g.Owner)}";
-                if (P.IsFixed(g.First)) detail = $"{EconomyPlannerManager.Coin(r.Cost)} · part of every plan";
+                if (P.IsFixed(g.First)) detail = $"{EconomyPlannerManager.Cost(r.Cost, r.CoreCost)} · part of every plan";
                 text = $"{title}  <color=#{(r.Status == ActionStatus.Short ? EconomyPlannerManager.RedHex : EconomyPlannerManager.DimHex)}>{detail}</color>";
                 hint = P.IsFixed(g.First) ? EconomyPlannerManager.FixedNote : Hints("chip");
             }
@@ -855,7 +877,8 @@ namespace PalaceMod
             else if (tile.Key.StartsWith("add:") || tile.Key.StartsWith("lost:"))
             {
                 bool lost = tile.Key.StartsWith("lost:");
-                text = lost ? $"Buildings lost on night {col?.Day}" : $"Add to day {col?.Day}";
+                text = lost ? $"Buildings lost on night {col?.Day}" : $"Add to day {col?.Day}" + (P.World.MovingParts
+                    ? $"  <color=#{EconomyPlannerManager.DimHex}>Platforms and bridges move here; the plan doesn't check that a spot can be reached that day.</color>" : "");
                 hint = Hints("add");
             }
             else
@@ -887,7 +910,8 @@ namespace PalaceMod
             {
                 var r = P.Result;
                 return $"Tonight (night {c.Day}): {EconomyPlannerManager.Coin(w.Gold)} now, {EconomyPlannerManager.Signed(r.PendingDrops + r.PendingBuildings + r.PendingTreasure + r.PendingExtra)} by dawn " +
-                    $"<color=#{EconomyPlannerManager.DimHex}>(enemies {r.PendingDrops}, buildings {r.PendingBuildings}{(r.PendingTreasure > 0 ? $", treasure {r.PendingTreasure}" : "")})</color>";
+                    $"<color=#{EconomyPlannerManager.DimHex}>(enemies {r.PendingDrops}, buildings {r.PendingBuildings}{(r.PendingTreasure > 0 ? $", treasure {r.PendingTreasure}" : "")})</color>" +
+                    (w.HasCores ? $"; {EconomyPlannerManager.Core(w.Cores)} now, {EconomyPlannerManager.Signed(r.PendingDropCores + r.PendingBuildingCores)} by dawn" : "");
             }
             var d = c.Result;
             if (d == null) return $"Day {c.Day}";
@@ -901,7 +925,9 @@ namespace PalaceMod
                 ? $", spends {d.Spent} <color=#{EconomyPlannerManager.RedHex}>{d.Shortfall} short</color>"
                 : $", spends {d.Spent}";
             string vs = c.Compare != null ? $" <color=#{EconomyPlannerManager.DimHex}>({EconomyPlannerManager.Signed(d.AtDawn - c.Compare.AtDawn)} vs {P.OtherName})</color>" : "";
-            return $"Day {c.Day}: {EconomyPlannerManager.Coin(d.Start)} at sunrise{spent}; night {c.Day} brings {d.Income} <color=#{EconomyPlannerManager.DimHex}>({string.Join(", ", parts)})</color>, {EconomyPlannerManager.Coin(d.AtDawn)} at dawn{vs}";
+            string cores = !w.HasCores ? "" : $" · {EconomyPlannerManager.Core(d.StartCores)}{(d.SpentCores > 0 ? $", spends {d.SpentCores}" : "")}" +
+                $"{(d.CoreShortfall > 0 ? $" <color=#{EconomyPlannerManager.RedHex}>{d.CoreShortfall} short</color>" : "")}, +{d.CoreIncome}, {EconomyPlannerManager.Core(d.AtDawnCores)} at dawn";
+            return $"Day {c.Day}: {EconomyPlannerManager.Coin(d.Start)} at sunrise{spent}; night {c.Day} brings {d.Income} <color=#{EconomyPlannerManager.DimHex}>({string.Join(", ", parts)})</color>, {EconomyPlannerManager.Coin(d.AtDawn)} at dawn{vs}{cores}";
         }
 
         // ---- Navigation -------------------------------------------------------------------------------------------

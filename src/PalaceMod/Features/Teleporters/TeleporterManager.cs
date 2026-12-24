@@ -24,6 +24,9 @@ using UnityEngine.SceneManagement;
     Placed units with a destination stay on the game's pathfinding; routing them through teleporters isn't robust, so
     only units following the king teleport. Enemies ignore teleporters, and can't use or destroy them.
 
+    On Craaghelm maps a teleporter on a moving platform rides along with it, and rests while the platform is under way;
+    a jump skips teleporters that can't be reached just then. The game's own tunnels are separate and keep working.
+
     Positions are stored in the match save (the game's own key/value store), so they survive retry-day and continue.
 */
 namespace PalaceMod
@@ -107,7 +110,7 @@ namespace PalaceMod
             padScene = king.gameObject.scene;
             hintPending = false;
             var list = Parse(saved.network);
-            foreach (var (at, g) in list) Add(at, g);
+            foreach (var entry in list) Add(entry);
             cooldownLeft = saved.cooldown;
             armAfterAppear = true;
             if (list.Count > 0) GameplayImpact.Mark("Teleporters");
@@ -160,6 +163,7 @@ namespace PalaceMod
             bool inMatch = LocalGamestate.Instance != null && LocalGamestate.Instance.CurrentState == LocalGamestate.State.InMatch;
             if (hintPending && inMatch && !night) ShowHint();
 
+            foreach (var pad in pads) pad.Follow();
             UpdateHold(king, night, inMatch);
 
             cooldownLeft = Mathf.Max(0f, cooldownLeft - Time.deltaTime);
@@ -168,7 +172,7 @@ namespace PalaceMod
 
             foreach (var pad in pads)
             {
-                bool ready = usable && cooldownLeft <= 0f && pad != arrivedPad;
+                bool ready = usable && cooldownLeft <= 0f && pad != arrivedPad && pad.Usable && Next(pad) != null;
                 pad.Tick(pads.Count >= 2, ready, pad == channelPad ? channel : 0f, night);
             }
         }
@@ -179,7 +183,7 @@ namespace PalaceMod
             if (arrivedPad != null && Flat(at - arrivedPad.Position) > StepOffRadius) arrivedPad = null;
 
             var on = usable && cooldownLeft <= 0f ? PadAt(at, TeleporterPad.Radius * 0.75f) : null;
-            if (on == null || on == arrivedPad)
+            if (on == null || on == arrivedPad || !on.Usable || Next(on) == null)
             {
                 channel = 0f;
                 channelPad = null;
@@ -194,9 +198,22 @@ namespace PalaceMod
             if (channel >= 1f) Jump(king, on);
         }
 
+        // The next teleporter in the order placed that can be arrived at right now.
+        private TeleporterPad Next(TeleporterPad from)
+        {
+            int start = pads.IndexOf(from);
+            for (int i = 1; i < pads.Count; i++)
+            {
+                var pad = pads[(start + i) % pads.Count];
+                if (pad.Usable) return pad;
+            }
+            return null;
+        }
+
         private void Jump(PlayerMovement king, TeleporterPad from)
         {
-            var to = pads[(pads.IndexOf(from) + 1) % pads.Count];
+            var to = Next(from);
+            if (to == null) return;
             from.Burst();
             king.TeleportTo(to.Position + Vector3.up * 0.05f);
             to.Burst();
@@ -369,7 +386,7 @@ namespace PalaceMod
             if (!CanPlaceAt(at, notify: true)) return false;
             if (PlayerInteraction.instance.Balance < cost.Value)
             {
-                Notify.Show($"A teleporter costs {cost.Value} gold.", NotifyKind.Warning, key: "teleporter");
+                Notify.Show($"A teleporter costs {cost.Value} {Currency.Name}.", NotifyKind.Warning, key: "teleporter");
                 return false;
             }
             return true;
@@ -400,13 +417,13 @@ namespace PalaceMod
 
         private void Place(Vector3 at, int paidFor)
         {
-            var pad = Add(at, paidFor);
+            var pad = Add(Entry.At(at, paidFor));
             arrivedPad = pad; // don't fire under the king's feet straight away
             GameplayImpact.Mark("Teleporters");
             ThronefallAudioManager.Oneshot(ThronefallAudioManager.AudioOneShot.BuildingBuild);
             // The undo key takes it back like a build (undo refunds what was paid); picking it up instead already refunds.
             UndoUpgradeManager.RecordCustom("Place teleporter", "teleporter", paidFor, at, () => pads.Contains(pad), () => Remove(pad, refund: false));
-            string costText = paidFor > 0 ? $" for {paidFor} gold" : "";
+            string costText = paidFor > 0 ? $" for {paidFor} {Currency.Name}" : "";
             Notify.Show(pads.Count == 1
                 ? $"Teleporter placed{costText}. Place another to link them."
                 : $"Teleporter {pads.Count} placed{costText}. Stand on one to travel.", NotifyKind.Success, key: "teleporter");
@@ -419,21 +436,23 @@ namespace PalaceMod
             Vector3 at = pad.Position;
             Remove(pad, refund: false);
             TeleporterPayment.FlyBack(at, amount, PlayerInteraction.instance);
-            Notify.Show(amount > 0 ? $"Teleporter picked up, {amount} gold refunded." : "Teleporter picked up.", key: "teleporter");
+            Notify.Show(amount > 0 ? $"Teleporter picked up, {amount} {Currency.Name} refunded." : "Teleporter picked up.", key: "teleporter");
         }
 
         private readonly Dictionary<TeleporterPad, int> paid = [];
 
-        private TeleporterPad Add(Vector3 at, int paidFor)
+        private TeleporterPad Add(Entry entry)
         {
+            var platform = entry.platform == null ? null : FindPlatform(entry.platform);
+            if (entry.platform != null && platform == null) Log.For<TeleporterManager>().Warn($"No platform {entry.platform} in this level");
             var sparkle = CommandUnits.instance != null ? CommandUnits.instance.dropWaypointFx : null;
-            var pad = new TeleporterPad(at, sparkle);
+            var pad = new TeleporterPad(entry.position, platform, sparkle);
             SceneManager.MoveGameObjectToScene(pad.Root, padScene);
             pad.SetVisible(IsEnabled);
             pad.Burst();
             pads.Add(pad);
-            paid[pad] = paidFor;
-            Log.For<TeleporterManager>().Info($"Placed #{pads.Count} at {at}");
+            paid[pad] = entry.gold;
+            Log.For<TeleporterManager>().Info($"Placed #{pads.Count} at {pad.Position}" + (platform != null ? $" on {platform.name}" : ""));
             return pad;
         }
 
@@ -446,7 +465,7 @@ namespace PalaceMod
             if (arrivedPad == pad) arrivedPad = null;
             pad.Destroy();
             if (refund && amount > 0) Refund(amount);
-            if (refund) Notify.Show(amount > 0 ? $"Teleporter picked up, {amount} gold refunded." : "Teleporter picked up.", key: "teleporter");
+            if (refund) Notify.Show(amount > 0 ? $"Teleporter picked up, {amount} {Currency.Name} refunded." : "Teleporter picked up.", key: "teleporter");
         }
 
         // AddCoin would also count the gold as newly earned in the end-of-run stats; a refund isn't income.
@@ -483,10 +502,39 @@ namespace PalaceMod
 
         // ---- Save and load ----------------------------------------------------------------------------------------
 
-        private string Serialize() => Serialize(pads.Select(p => (p.Position, paid.TryGetValue(p, out var g) ? g : 0)));
+        // One teleporter as saved: "x,y,z,gold", with the position in the world, or "x,y,z,gold,platform" with it on a
+        // moving platform (which is under way when the game saves at dawn).
+        private struct Entry
+        {
+            public Vector3 position;
+            public int gold;
+            public string platform;
 
-        private static string Serialize(IEnumerable<(Vector3 at, int gold)> entries) => string.Join(";", entries.Select(e =>
-            string.Format(CultureInfo.InvariantCulture, "{0:0.##},{1:0.##},{2:0.##},{3}", e.at.x, e.at.y, e.at.z, e.gold)));
+            public static Entry At(Vector3 world, int gold)
+            {
+                var platform = TeleporterPad.PlatformUnder(world);
+                return platform == null
+                    ? new Entry { position = world, gold = gold }
+                    : new Entry { position = platform.transform.InverseTransformPoint(world), gold = gold, platform = PathOf(platform.transform) };
+            }
+        }
+
+        private static string PathOf(Transform t) =>
+            (t.parent != null ? PathOf(t.parent) + "/" : "") + Uri.EscapeDataString(t.name);
+
+        private static PlatformMover FindPlatform(string path) =>
+            UnityEngine.Object.FindObjectsOfType<PlatformMover>(true).FirstOrDefault(p => PathOf(p.transform) == path);
+
+        private string Serialize() => Serialize(pads.Select(p => new Entry
+        {
+            position = p.Local,
+            gold = paid.TryGetValue(p, out var g) ? g : 0,
+            platform = p.Platform != null ? PathOf(p.Platform.transform) : null,
+        }));
+
+        private static string Serialize(IEnumerable<Entry> entries) => string.Join(";", entries.Select(e =>
+            string.Format(CultureInfo.InvariantCulture, "{0:0.##},{1:0.##},{2:0.##},{3}", e.position.x, e.position.y, e.position.z, e.gold) +
+            (e.platform != null ? "," + e.platform : "")));
 
         // The current level's network, even while the feature is off and its pads were never spawned.
         private string CurrentNetwork()
@@ -495,9 +543,9 @@ namespace PalaceMod
             return pendingLoad != null ? Serialize(pendingLoad) : "";
         }
 
-        private static List<(Vector3, int)> Parse(string text)
+        private static List<Entry> Parse(string text)
         {
-            var result = new List<(Vector3, int)>();
+            var result = new List<Entry>();
             if (string.IsNullOrEmpty(text)) return result;
             foreach (var part in text.Split(';'))
             {
@@ -507,19 +555,19 @@ namespace PalaceMod
                     !float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
                     !float.TryParse(f[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var z)) continue;
                 int g = f.Length > 3 && int.TryParse(f[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var gi) ? gi : 0;
-                result.Add((new Vector3(x, y, z), g));
+                result.Add(new Entry { position = new Vector3(x, y, z), gold = g, platform = f.Length > 4 ? f[4] : null });
             }
             return result;
         }
 
-        private static List<(Vector3, int)> pendingLoad; // from the match save, waiting for the level to start
+        private static List<Entry> pendingLoad; // from the match save, waiting for the level to start
 
         private void SpawnLoaded()
         {
             if (pendingLoad == null) return;
             var list = pendingLoad;
             pendingLoad = null;
-            foreach (var (at, g) in list) Add(at, g);
+            foreach (var entry in list) Add(entry);
             if (list.Count > 0)
             {
                 GameplayImpact.Mark("Teleporters");
@@ -631,6 +679,6 @@ namespace PalaceMod
 
         private string List(PlayerMovement king) =>
             $"king {king.transform.position} gold {PlayerInteraction.instance?.Balance} cooldown {cooldownLeft:0.0}s; " +
-            (pads.Count == 0 ? "no teleporters" : string.Join("; ", pads.Select((p, i) => $"#{i + 1} {p.Position} ({Flat(p.Position - king.transform.position):0.0} m)")));
+            (pads.Count == 0 ? "no teleporters" : string.Join("; ", pads.Select((p, i) => $"#{i + 1} {p.Position} ({Flat(p.Position - king.transform.position):0.0} m){(p.Platform != null ? $" on {p.Platform.name}" : "")}{(p.Usable ? "" : " resting")}")));
     }
 }

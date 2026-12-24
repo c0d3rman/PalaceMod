@@ -306,3 +306,12 @@ What changed after the first play test, and why.
 - Dev: `econ day [day] [build|lost]`, `dayclick <slot#> [right]`, `daykind <kind> [n] [remove]`, `dayday <±n>`,
   `quick <day>`, `quickkind <kind> [remove]`, `moment sunrise|after`, `sourcesday <day>`, and `econ ui` (the active
   frame, the stack under it, popups and the tooltip, for checking Esc and leftovers).
+
+## Craaghelm maps
+
+The plan carries two balances there, mithril and energy cores, each with its own shortfalls. Covered: steps priced in
+cores, core income, the cores waves drop, the Energy Craze mutator and Royal Interest. The "Boosts" tile in the day view
+sets cores aside on a day for what isn't a building step (boosts, the ancient cannon), since those don't change income.
+
+Not covered: which spots a moving platform or a cut bridge puts out of reach on a given day, and what boosts do in a fight.
+On such maps the board says so when you add to a day.

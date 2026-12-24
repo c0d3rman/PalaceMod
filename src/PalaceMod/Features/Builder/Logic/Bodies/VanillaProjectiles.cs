@@ -40,6 +40,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         private static readonly AccessTools.FieldRef<AimbotProjectile, Hp> targetHpRef = AccessTools.FieldRefAccess<AimbotProjectile, Hp>("targetHp");
         private static readonly AccessTools.FieldRef<AimbotProjectile, TaggedObject> targetTaggedRef = AccessTools.FieldRefAccess<AimbotProjectile, TaggedObject>("targetTaggedObject");
         private static readonly AccessTools.FieldRef<AimbotProjectile, bool> targetFlyingRef = AccessTools.FieldRefAccess<AimbotProjectile, bool>("targetIsFlying");
+        private static readonly AccessTools.FieldRef<AimbotProjectile, int> targetRevivesRef = AccessTools.FieldRefAccess<AimbotProjectile, int>("targetReviveCount");
         private static readonly AccessTools.FieldRef<AimbotProjectile, float> rangeRef = AccessTools.FieldRefAccess<AimbotProjectile, float>("remainingRange");
         private static readonly AccessTools.FieldRef<AimbotProjectile, TaggedObject> firedByRef = AccessTools.FieldRefAccess<AimbotProjectile, TaggedObject>("firedBy");
 
@@ -151,6 +152,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             {
                 targetRef(p) = hp.transform;
                 targetHpRef(p) = hp;
+                targetRevivesRef(p) = hp.ReviveCount;   // the game drops a target that was revived since the shot
                 var tagged = hp.GetComponent<TaggedObject>();
                 targetTaggedRef(p) = tagged;
                 targetFlyingRef(p) = tagged != null && tagged.Tags.Contains(TagManager.ETag.Flying);

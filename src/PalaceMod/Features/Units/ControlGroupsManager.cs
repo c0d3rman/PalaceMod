@@ -23,8 +23,8 @@ namespace PalaceMod
 
         private static readonly TagManager.ETag[] GroupTags = [TagManager.ETag.Group1, TagManager.ETag.Group2, TagManager.ETag.Group3];
 
-        // Filled by the OnLoad postfix while LocalMatchSaveLoad loads, applied once loading has finished.
-        private static readonly List<(TaggedObject unit, TagManager.ETag group)> pending = [];
+        // Set when the game loads a saved run; the groups are put back once loading has finished.
+        private static bool pending;
 
         public override void Awake(Plugin plugin)
         {
@@ -37,21 +37,26 @@ namespace PalaceMod
         // The save patch keeps writing while disabled so the saved groups never go stale; only restoring is gated.
         protected override bool UnpatchWhenDisabled => false;
 
-        protected override void OnFeatureDisabled() => pending.Clear();
+        protected override void OnFeatureDisabled() => pending = false;
 
         public override void Update()
         {
-            if (pending.Count == 0 || LocalMatchSaveLoad.CurrentlyLoadingMatch || TagManager.instance == null) return;
+            if (!pending || LocalMatchSaveLoad.CurrentlyLoadingMatch || TagManager.instance == null) return;
+            pending = false;
             int restored = 0;
-            foreach (var (unit, group) in pending)
+            // Every unit, not just those the game sent OnLoad to: it never reaches some of them (Craaghelm's Automaton).
+            foreach (var unit in UnityEngine.Object.FindObjectsOfType<TaggedObject>(true))
             {
-                if (unit == null || unit.Tags.Contains(group)) continue;
+                if (!unit.Tags.Contains(TagManager.ETag.PlayerUnit) || unit.GetComponentInParent<SaveLoadEntity>(true) is not { } entity) continue;
+                int saved = 0;
+                if (!MatchSaveLoadHandler.TryLoadValue(entity.GUID, GroupKey(unit), ref saved)) continue;
+                var group = (TagManager.ETag)saved;
+                if (Array.IndexOf(GroupTags, group) < 0 || unit.Tags.Contains(group)) continue;
                 unit.AddUnitGroupTag(group);
                 // The unit's marker saw the stripped tag at Start and queued its hide; cancel that.
                 foreach (var indicator in unit.GetComponentsInChildren<UnitGroupIndicator>(true)) indicator.StopAllCoroutines();
                 restored++;
             }
-            pending.Clear();
             if (restored == 0) return;
             ControlGroupUIHelper.instance?.RefreshGroupFlags();
             Log.Debug($"Restored {restored} unit(s) to their groups");
@@ -84,17 +89,10 @@ namespace PalaceMod
             }
         }
 
-        [HarmonyPatch(typeof(TaggedObject), nameof(TaggedObject.OnLoad))]
-        private static class TaggedObject_OnLoad
+        [HarmonyPatch(typeof(LocalMatchSaveLoad), "TryLoad")]
+        private static class LocalMatchSaveLoad_TryLoad
         {
-            private static void Postfix(TaggedObject __instance, string guid)
-            {
-                if (!Feature<ControlGroupsManager>.On) return;
-                int saved = 0;
-                if (!MatchSaveLoadHandler.TryLoadValue(guid, GroupKey(__instance), ref saved)) return;
-                var group = (TagManager.ETag)saved;
-                if (Array.IndexOf(GroupTags, group) >= 0) pending.Add((__instance, group));
-            }
+            private static void Postfix() => pending = Feature<ControlGroupsManager>.On && LocalMatchSaveLoad.CurrentlyLoadingMatch;
         }
 
         // ---- Dev commands ---------------------------------------------------------------------------------------
@@ -143,7 +141,7 @@ namespace PalaceMod
                 case "continue":
                     {
                         if (args.Length < 2) throw new ArgumentException($"usage: groups {sub} <scene>");
-                        MatchSaveLoadHandler.TryLoadRun(args[1]);
+                        MatchSaveLoadHandler.TryLoadRun(DlcMaps.Require(args[1]));
                         MatchSaveLoadHandler.OverwriteCurrentSave = sub == "fresh";
                         if (SettingsManager.Instance != null && !SettingsManager.Instance.EnableControlGroups)
                             SettingsManager.Instance.SetEnableControlGroups(true);

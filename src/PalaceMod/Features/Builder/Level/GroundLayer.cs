@@ -135,13 +135,14 @@ namespace PalaceMod.Builder.Level
             else
             {
                 // A map's own ground: the pack holds offsets from it; sample it, then make the heights absolute.
+                HostMeshes.MakeReadable();
                 SampleHost(grid);
                 HostCut.Collect(scene, Owned);
                 if (SculptedCount(grid) > 0) WidenHeights(grid);
             }
             var gb = GraphBounds();
             walkSlope = WalkSlope();
-            blockBottom = Mathf.Min(gb.min.y, TerrainGrid.MinHeight) - 2f;
+            blockBottom = Mathf.Min(gb.min.y, grid.MinWorld) - 2f;
             blockTop = gb.max.y + 2f;
             int cw = (grid.W + ChunkCells - 1) / ChunkCells, ch = (grid.H + ChunkCells - 1) / ChunkCells;
             chunks = new Chunk[cw, ch];
@@ -392,7 +393,7 @@ namespace PalaceMod.Builder.Level
         private static void WidenGraphs(TerrainGrid g)
         {
             if (AstarPath.active == null) return;
-            float lo = TerrainGrid.MinHeight - 2f, hi = g.MaxWorld + AirHeight + 3f;
+            float lo = g.MinWorld - 2f, hi = g.MaxWorld + AirHeight + 3f;
             foreach (var r in AstarPath.active.data.graphs.OfType<RecastGraph>())
             {
                 var c = r.forcedBoundsCenter;
@@ -959,7 +960,7 @@ namespace PalaceMod.Builder.Level
         private static void MakeWalls(TerrainGrid g)
         {
             var go = Part("walls", ObstacleLayerIndex);
-            float y0 = TerrainGrid.MinHeight - 4f, y1 = g.MaxWorld + 10f, t = 2f;
+            float y0 = g.MinWorld - 4f, y1 = g.MaxWorld + 10f, t = 2f;
             float x0 = g.OriginX, z0 = g.OriginZ, x1 = g.OriginX + g.SizeX, z1 = g.OriginZ + g.SizeZ;
             var mesh = NewMesh(go.name);
             var v = new List<Vector3>();

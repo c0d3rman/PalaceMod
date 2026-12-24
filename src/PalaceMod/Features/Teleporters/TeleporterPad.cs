@@ -5,6 +5,9 @@ using UnityEngine;
     a fill that grows while the king channels, a soft light for the night, and the game's own "units placed" sparkle
     (CommandUnits.dropWaypointFx) cloned as an idle shimmer and a burst on each jump.
 
+    Some Craaghelm maps have platforms that travel between docks after a night (PlatformMover). A pad placed on one rides
+    along; while it is under way, or when nothing is left under the pad (an open drawbridge), the pad is out of use.
+
     The pad is a plain scene object, so it goes away with the level. TeleporterManager owns the logic.
 */
 namespace PalaceMod
@@ -22,7 +25,23 @@ namespace PalaceMod
         private static Texture2D baseTexture, ringTexture, fillTexture;
 
         public GameObject Root { get; }
-        public Vector3 Position { get; }
+        public Vector3 Position => platform != null ? platform.transform.TransformPoint(local) : local;
+
+        /// <summary>The moving platform the pad stands on, if any.</summary>
+        public PlatformMover Platform => platform;
+
+        /// <summary>Position on the platform, or in the world without one.</summary>
+        public Vector3 Local => local;
+
+        /// <summary>The king can leave from here and arrive here: it isn't on the move and there is ground under it.</summary>
+        public bool Usable => restingFor > SettleTime && (!hadGround || HasGround(Position));
+
+        private const float SettleTime = 0.25f;
+        private readonly PlatformMover platform;
+        private readonly Vector3 local;
+        private readonly bool hadGround;
+        private Vector3 lastPosition;
+        private float restingFor = SettleTime * 2f;
 
         private readonly Transform spinner, fill;
         private readonly Material baseMaterial, ringMaterial, fillMaterial;
@@ -30,10 +49,14 @@ namespace PalaceMod
         private readonly Light glow;
         private readonly System.Collections.Generic.List<Material> particleMaterials = [];
 
-        public TeleporterPad(Vector3 position, ParticleSystem nativeSparkle)
+        /// <param name="local">On <paramref name="platform"/>, or in the world if that is null.</param>
+        public TeleporterPad(Vector3 local, PlatformMover platform, ParticleSystem nativeSparkle)
         {
+            this.local = local;
+            this.platform = platform;
             Root = new GameObject("PalaceMod Teleporter");
-            Root.transform.position = Position = position;
+            Root.transform.position = lastPosition = Position;
+            hadGround = HasGround(lastPosition);
 
             var shader = Shader.Find("Sprites/Default");
             baseMaterial = new Material(shader) { mainTexture = baseTexture ??= BaseTexture(), renderQueue = 3100 };
@@ -58,6 +81,24 @@ namespace PalaceMod
                 shimmer = CloneSparkle(nativeSparkle, "Shimmer", loop: true);
                 burst = CloneSparkle(nativeSparkle, "Burst", loop: false);
             }
+        }
+
+        /// <summary>The moving platform under a spot, or null.</summary>
+        public static PlatformMover PlatformUnder(Vector3 at) =>
+            Below(at, out var hit) ? hit.collider.GetComponentInParent<PlatformMover>() : null;
+
+        private static bool HasGround(Vector3 at) => Below(at, out _);
+
+        private static bool Below(Vector3 at, out RaycastHit hit) =>
+            Physics.Raycast(at + Vector3.up, Vector3.down, out hit, 2.5f, LayerMask.GetMask("Ground"), QueryTriggerInteraction.Ignore);
+
+        /// <summary>Follows the platform. Called every frame, also while the pad is hidden.</summary>
+        public void Follow()
+        {
+            if (platform == null || Root == null) return;
+            var now = Position;
+            restingFor = (now - lastPosition).sqrMagnitude > 1e-6f ? 0f : restingFor + Time.deltaTime;
+            Root.transform.position = lastPosition = now;
         }
 
         /// <param name="linked">There is somewhere to go.</param>

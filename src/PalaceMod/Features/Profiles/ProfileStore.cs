@@ -8,9 +8,9 @@ using Newtonsoft.Json;
 /*
     Storage for save profiles. Only this file touches the player's save files.
 
-    The game keeps progression in the top-level files of Application.persistentDataPath (ThroneSave.sav and its
-    timestamped copies, the per-map and Eternal Trials run .json files) plus a few PlayerPrefs (wardrobe and the
-    Eternal Trials seed). That set is a profile's data; ControlsConfig_v2.json, steam_autocloud.vdf and the other
+    The game keeps progression in the top-level files of Application.persistentDataPath (ThroneSave.sav,
+    ThroneSaveCraaghelm.sav and their timestamped copies, the per-map and Eternal Trials run .json files) plus a few
+    PlayerPrefs (wardrobe, the last level entered and the Eternal Trials seed). That set is a profile's data; ControlsConfig_v2.json, steam_autocloud.vdf and the other
     PlayerPrefs are settings and stay shared. This mirrors what the game's own "Reset game progress" treats as
     progress.
 
@@ -57,7 +57,15 @@ namespace PalaceMod.Profiles
             "ControlsConfig_v2.json", "steam_autocloud.vdf", ".DS_Store",
         };
 
-        [Serializable] public class PrefValue { public string key; public bool present; public int value; }
+        /// <summary>One PlayerPref: an int, or a string when text isn't null.</summary>
+        [Serializable]
+        public class PrefValue
+        {
+            public string key;
+            public bool present;
+            public int value;
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string text;
+        }
 
         [Serializable] public class Profile { public string id; public string name; public string created; }
 
@@ -479,15 +487,27 @@ namespace PalaceMod.Profiles
             prefs.Write(Json.Read<PrefsFile>(File.ReadAllText(Path.Combine(snapshot, "prefs.json"))).prefs);
         }
 
-        /// <summary>Perk level and maps beaten, read from the profile's ThroneSave.sav (live for the active one).</summary>
-        public (int level, int beaten) Summary(Profile profile)
+        /// <summary>One realm's level and maps beaten; Found is false if the profile has no save file for it.</summary>
+        public readonly struct RealmSummary(bool found, int level, int beaten)
+        {
+            public readonly bool Found = found;
+            public readonly int Level = level, Beaten = beaten;
+        }
+
+        public RealmSummary BaseSummary(Profile profile) => Summary(profile, "ThroneSave.sav");
+        public RealmSummary CraaghelmSummary(Profile profile) => Summary(profile, "ThroneSaveCraaghelm.sav");
+
+        // Read from the profile's save file (live for the active one).
+        private RealmSummary Summary(Profile profile, string saveFile)
         {
             string dir = profile.id == LoadIndex().active ? LiveDir : Path.Combine(ProfileDir(profile.id), "files");
-            string path = Path.Combine(dir, "ThroneSave.sav");
+            string path = Path.Combine(dir, saveFile);
             int level = 1, beaten = 0;
+            bool found = false;
             try
             {
-                if (!File.Exists(path)) return (level, beaten);
+                if (!File.Exists(path)) return new RealmSummary(false, level, beaten);
+                found = true;
                 var lines = File.ReadAllLines(path);
                 for (int i = 0; i + 1 < lines.Length; i++)
                 {
@@ -496,7 +516,7 @@ namespace PalaceMod.Profiles
                 }
             }
             catch (Exception) { /* only a label */ }
-            return (level, beaten);
+            return new RealmSummary(found, level, beaten);
         }
 
         // ---- Helpers ----------------------------------------------------------------------------------------------

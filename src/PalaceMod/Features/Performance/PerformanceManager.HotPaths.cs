@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -17,89 +16,16 @@ namespace PalaceMod
     {
         private const string OptimizationsSection = "Optimizations";
 
-        private static ConfigEntry<bool> cacheUnitLists;
-        private static ConfigEntry<bool> reuseFrustumPlanes;
         private static ConfigEntry<bool> cachePowerTowerParts;
         private static ConfigEntry<bool> skipSettledHealthBars;
 
         private static void BindOptimizations(ConfigFile config)
         {
-            cacheUnitLists = config.Bind(OptimizationsSection, "Cache unit lists", true,
-                "Reuse one read-only view of the player/enemy unit lists instead of allocating a new one on every access.");
-            reuseFrustumPlanes = config.Bind(OptimizationsSection, "Reuse camera frustum planes", true,
-                "Fill one reused array with the camera's frustum planes each frame instead of allocating a new one.");
             cachePowerTowerParts = config.Bind(OptimizationsSection, "Cache power tower lookups", true,
                 "With the power tower perk, look up the boosted tower's components when the target tower is refreshed " +
                 "(5 times a second) instead of every frame.");
             skipSettledHealthBars = config.Bind(OptimizationsSection, "Skip settled health bars", true,
                 "Skip a health bar's per-frame update when nothing about it is changing (no drain, flash or damage pulse).");
-        }
-
-        // TagManager.PlayerUnits/EnemyUnits/Players wrap their list in a new ReadOnlyCollection on every access.
-        // A ReadOnlyCollection is a live view, so handing out one per list is equivalent.
-        private static class ReadOnlyViews
-        {
-            private static readonly ConditionalWeakTable<List<TaggedObject>, ReadOnlyCollection<TaggedObject>> Views = new();
-            private static readonly ConditionalWeakTable<List<TaggedObject>, ReadOnlyCollection<TaggedObject>>.CreateValueCallback Create = list => list.AsReadOnly();
-
-            public static bool Replace(List<TaggedObject> list, ref IReadOnlyList<TaggedObject> result)
-            {
-                if (!cacheUnitLists.Value || list == null) return true;
-                result = Views.GetValue(list, Create);
-                return false;
-            }
-        }
-
-        [HarmonyPatch(typeof(TagManager), nameof(TagManager.PlayerUnits), MethodType.Getter)]
-        private class TagManager_PlayerUnits_Patch
-        {
-            private static bool Prefix(List<TaggedObject> ___bufferedPlayerUnits, ref IReadOnlyList<TaggedObject> __result) =>
-                ReadOnlyViews.Replace(___bufferedPlayerUnits, ref __result);
-        }
-
-        [HarmonyPatch(typeof(TagManager), nameof(TagManager.EnemyUnits), MethodType.Getter)]
-        private class TagManager_EnemyUnits_Patch
-        {
-            private static bool Prefix(List<TaggedObject> ___bufferedEnemyUnits, ref IReadOnlyList<TaggedObject> __result) =>
-                ReadOnlyViews.Replace(___bufferedEnemyUnits, ref __result);
-        }
-
-        [HarmonyPatch(typeof(TagManager), nameof(TagManager.Players), MethodType.Getter)]
-        private class TagManager_Players_Patch
-        {
-            private static bool Prefix(List<TaggedObject> ___bufferedPlayers, ref IReadOnlyList<TaggedObject> __result) =>
-                ReadOnlyViews.Replace(___bufferedPlayers, ref __result);
-        }
-
-        // GPUInstancingManager.Update allocates a new Plane[6] every frame; fill one reused array instead.
-        [HarmonyPatch(typeof(GPUInstancingManager), "Update")]
-        private class GPUInstancingManager_Update_Patch
-        {
-            private static readonly Plane[] Planes = new Plane[6];
-
-            public static Plane[] CalculateFrustumPlanes(Camera camera)
-            {
-                if (!reuseFrustumPlanes.Value) return GeometryUtility.CalculateFrustumPlanes(camera);
-                GeometryUtility.CalculateFrustumPlanes(camera, Planes);
-                return Planes;
-            }
-
-            private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-            {
-                var original = AccessTools.Method(typeof(GeometryUtility), nameof(GeometryUtility.CalculateFrustumPlanes), [typeof(Camera)]);
-                var replacement = AccessTools.Method(typeof(GPUInstancingManager_Update_Patch), nameof(CalculateFrustumPlanes));
-                bool replaced = false;
-                foreach (var instruction in instructions)
-                {
-                    if (instruction.Calls(original))
-                    {
-                        instruction.operand = replacement;
-                        replaced = true;
-                    }
-                    yield return instruction;
-                }
-                if (!replaced) Log.For<PerformanceManager>().Warn("GPUInstancingManager.Update no longer calls CalculateFrustumPlanes; patch skipped");
-            }
         }
 
         // PowerTowerPerk.Update calls GetComponentsInChildren twice per frame at night. Look the components up again

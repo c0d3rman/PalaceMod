@@ -518,7 +518,7 @@ A level is a host map with layout edits and optionally one of the pack's wave se
 | Recolour and rescale | Per-design material clone, `transform.localScale` | **Robust**, MVP. Must update `GPUInstanced`. |
 | OBJ | Pure-C# parser (Dummiesman-style); assign the game's FlatKit material plus a tint or vertex colours | **Built (WP5)** for rigid units: the mesh replaces the body and bobs with its walk animation. No rigs and no animation, so it suits props and rigid units ("rolling", "hovering"). |
 | glTF/GLB | glTFast 5.x/6.x (2019.4+, netstandard). Its Burst, Mathematics and Collections dependencies already ship with the game, but versions must match. Its shaders are **not** in the build, so override material generation with game materials. | **Built** (glTFast 6.8 as PalaceMod.glTFast.dll, Newtonsoft parser); see "glTF import". Static models; animated skinned units would also need the game's animation setup (enemies use simple transform animation), so stage 3+. |
-| AssetBundles | Built in Unity 2022.3 with URP | **Robust but power-user only**. Support loading them, and document a template project. |
+| AssetBundles | Built in Unity 6000.3 with URP | **Robust but power-user only**. Support loading them, and document a template project. |
 
 ## MVP scope
 

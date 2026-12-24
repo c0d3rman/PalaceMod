@@ -141,13 +141,29 @@ namespace PalaceMod
         // The components the pause menu reads, in the same order (root first, then children).
         private static T Find<T>(GameObject go) where T : Component => go.GetComponent<T>() ?? go.GetComponentInChildren<T>(true);
 
-        private static float RangeFor(AutoAttack attack, TagManager.ETag preferred)
+        public static float RangeFor(AutoAttack attack, TagManager.ETag preferred)
         {
-            if (attack == null || attack.targetPriorities.Count == 0) return 0f;
-            foreach (var priority in attack.targetPriorities)
-                if (priority.mustHaveTags.Contains(preferred)) return priority.range;
-            return attack.targetPriorities[0].range;
+            var reaches = Reaches(attack);
+            foreach (var (reach, tags) in reaches)
+                if (tags.Contains(preferred)) return reach;
+            return reaches.Count > 0 ? reaches[0].Reach : 0f;
         }
+
+        /// <summary>How far an attack reaches, per kind of target. Most attacks keep it in their target priorities, but
+        /// Craaghelm's healers and weapon-switching units have fields of their own and leave the priorities unused.</summary>
+        public static List<(float Reach, List<TagManager.ETag> Tags)> Reaches(AutoAttack attack) => attack switch
+        {
+            null => [],
+            AutoAttackHealer healer => [(healer.range, [])],
+            AutoAttackHealerForEngineer engineer => [(engineer.range, [])],
+            AutoAttackPlayerUnitAdaptiveWeapons adaptive => MainWeaponFirst(adaptive.targetPriorityExts),
+            AutoAttackAdaptiveWeaponWithDelay adaptive => MainWeaponFirst(adaptive.targetPriorityExts),
+            _ => attack.targetPriorities.Select(t => (t.range, t.mustHaveTags)).ToList(),
+        };
+
+        // The damage we show is the main weapon's, so its reach leads.
+        private static List<(float, List<TagManager.ETag>)> MainWeaponFirst(List<TargetPriorityExt> priorities) =>
+            priorities.OrderBy(t => t.secondaryWeapon != null).Select(t => (t.attackDistance, t.mustHaveTags)).ToList();
 
         // ---------------------------------------------------------------- enemies
 
@@ -220,7 +236,7 @@ namespace PalaceMod
                         Speed = Find<PathfindMovementEnemy>(go)?.movementSpeed ?? 0f,
                         Cooldown = attack?.cooldownDuration ?? 0f,
                         DamageMulti = attack?.DamageMultiplyer ?? 1f,
-                        Ranges = attack?.targetPriorities.Select(t => t.range).ToArray() ?? [],
+                        Ranges = Reaches(attack).Select(r => r.Reach).ToArray(),
                     };
                 }
         }
@@ -267,8 +283,9 @@ namespace PalaceMod
                 if (attack != null)
                 {
                     b.Range = baseline.Ranges.Length > 0 ? baseline.Ranges[0] : 0f;
-                    for (int i = 0; i < attack.targetPriorities.Count && i < baseline.Ranges.Length; i++)
-                        if (attack.targetPriorities[i].mustHaveTags.Contains(TagManager.ETag.Player)) { b.Range = baseline.Ranges[i]; break; }
+                    var reaches = Reaches(attack);
+                    for (int i = 0; i < reaches.Count && i < baseline.Ranges.Length; i++)
+                        if (reaches[i].Tags.Contains(TagManager.ETag.Player)) { b.Range = baseline.Ranges[i]; break; }
                 }
             }
 
@@ -395,14 +412,37 @@ namespace PalaceMod
             return stats;
         }
 
-        /// <summary>The distinct enemy types of a wave (or the next one), by name with their tags.</summary>
+        /// <summary>The stats of a group of units, one entry per distinct set of numbers (units of one type can differ by
+        /// upgrades, veterancy or boosts).</summary>
+        public static List<CombatantStats> UnitVariants(IEnumerable<TaggedObject> units, int previewWaveIndex = -1)
+        {
+            var variants = new List<CombatantStats>();
+            var seen = new HashSet<(float, float, float, float, float, Weapon)>();
+            foreach (var unit in units)
+            {
+                if (unit == null) continue;
+                var attack = unit.GetComponent<AutoAttack>();
+                var key = (unit.GetComponent<Hp>()?.maxHp ?? 0f, unit.GetComponent<PathfindMovementPlayerunit>()?.movementSpeed ?? 0f,
+                    attack?.DamageMultiplyer ?? 0f, attack?.cooldownDuration ?? 0f, RangeFor(attack, TagManager.ETag.EnemyOwned), attack?.weapon);
+                if (seen.Add(key)) variants.Add(Unit(unit, previewWaveIndex));
+            }
+            return variants;
+        }
+
+        /// <summary>True while a Craaghelm mutator hides what the coming waves hold (the game's pause menu leaves them out too).</summary>
+        public static bool WavesHidden => Currency.InCraaghelm && EnemySpawner.instance != null && EnemySpawner.instance.HideWavesInfo;
+
+        /// <summary>Whether a wave's enemies may be shown: always, unless they're hidden and haven't been fought yet.</summary>
+        public static bool WaveKnown(int waveIndex) => !WavesHidden || waveIndex < NextWaveIndex();
+
+        /// <summary>The distinct enemy types of a wave (or the next one), by name with their tags; none while they're hidden.</summary>
         public static List<(string Label, HashSet<TagManager.ETag> Tags)> EnemyTargets(int waveIndex)
         {
             var list = new List<(string, HashSet<TagManager.ETag>)>();
             var spawner = EnemySpawner.instance;
             if (spawner == null) return list;
             if (waveIndex < 0) waveIndex = NextWaveIndex();
-            if (waveIndex < 0 || waveIndex >= spawner.waves.Count) return list;
+            if (waveIndex < 0 || waveIndex >= spawner.waves.Count || !WaveKnown(waveIndex)) return list;
             var seen = new HashSet<string>();
             foreach (var spawn in spawner.waves[waveIndex].spawns)
             {

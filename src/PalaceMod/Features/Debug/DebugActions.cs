@@ -65,6 +65,30 @@ namespace PalaceMod
 
         public static string SetGold(int value) => AddGold(Math.Max(0, value) - Gold);
 
+        /// <summary>A Craaghelm map or its level select (false without the DLC). Its gold is called mithril there.</summary>
+        public static bool InCraaghelm => Equippable.CurrentContentPack == Equippable.ContentPack.DLC_Craaghelm;
+
+        public static string GoldName => InCraaghelm ? "mithril" : "gold";
+
+        // ---- Energy cores -----------------------------------------------------------------------------------------
+
+        private static readonly AccessTools.FieldRef<PlayerInteraction, int> EnergyCoresRef =
+            AccessTools.FieldRefAccess<PlayerInteraction, int>("energyCoreBalance");
+
+        public static int EnergyCores => PlayerInteraction.instance != null ? PlayerInteraction.instance.EnergyCoreBalance : 0;
+
+        public static string SetEnergyCores(int value)
+        {
+            RequireLevel();
+            if (!InCraaghelm) throw new InvalidOperationException("Energy cores only exist on Craaghelm's maps");
+            var player = PlayerInteraction.instance;
+            int change = Math.Max(0, value) - player.EnergyCoreBalance;
+            if (change > 0) player.AddEnergyCores(change);
+            else EnergyCoresRef(player) += change;
+            Mark("energy cores");
+            return $"energy cores {player.EnergyCoreBalance}";
+        }
+
         // ---- Nights -----------------------------------------------------------------------------------------------
 
         /// <summary>The night in progress, or the next one during the day (1-based).</summary>
@@ -116,8 +140,29 @@ namespace PalaceMod
             var spawner = EnemySpawner.instance;
             WavenumberRef(spawner) = night - 2;
             spawner.Refresh();
+            FollowSchedule();
             Mark("jump to night");
             return $"next night is {night}/{NightCount}";
+        }
+
+        private static readonly AccessTools.FieldRef<PlatformManager, List<PlatformMover>> PlatformsRef =
+            AccessTools.FieldRefAccess<PlatformManager, List<PlatformMover>>("platforms");
+
+        // Craaghelm's platforms move by the night number, one dawn at a time, and its cannons can be powered on certain
+        // days: after a jump, put both where that day has them. Whoever stands on a platform is moved off first, as at dawn.
+        private static void FollowSchedule()
+        {
+            foreach (var manager in Object.FindObjectsOfType<PlatformManager>())
+            {
+                var access = Traverse.Create(manager);
+                foreach (var platform in PlatformsRef(manager))
+                {
+                    var dock = access.Method("GetDocker", platform.CurrentDockId).GetValue<Docker>();
+                    if (dock != null) access.Method("TeleportUnits", dock, platform).GetValue();
+                }
+                access.Method("InitializeFromSchedule", EnemySpawner.instance.Wavenumber + 1).GetValue();
+            }
+            foreach (var power in Object.FindObjectsOfType<ScheduledActivationInteractor>()) power.UpdateScheduledVisuals();
         }
 
         // ---- Upcoming wave ----------------------------------------------------------------------------------------
@@ -173,6 +218,12 @@ namespace PalaceMod
 
         // Spawns the menu can edit: enemies instantiated from a prefab (scene-placed bosses are activated, not counted).
         private static bool Editable(Spawn s) => s?.enemyPrefab != null && !s.enemyPrefab.scene.isLoaded;
+
+        private static bool DropsEnergyCores(Spawn s)
+        {
+            var hp = s?.enemyPrefab != null ? s.enemyPrefab.GetComponentInChildren<Hp>(true) : null;
+            return hp != null && hp.coin != null && hp.coin.GetComponent<EnergyCore>() != null;
+        }
 
         /// <summary>The upcoming wave's enemy types, with their total count, in wave order.</summary>
         public static List<(GameObject Prefab, string Name, Sprite Icon, int Count, bool AnyElite)> WaveGroups(Wave wave) =>
@@ -231,8 +282,10 @@ namespace PalaceMod
                 if (spawn == null || wave.spawns.Count(Editable) <= 1) break;
                 wave.spawns.Remove(spawn);
                 group.Remove(spawn);
-                // Keep the night's gold reward: hand the removed spawn's coins to one that stays.
-                var heir = wave.spawns.FirstOrDefault(Editable) ?? wave.spawns.FirstOrDefault(s => s != null);
+                // Keep the night's reward: hand the removed spawn's coins to one that stays and drops the same currency
+                // (in Craaghelm some enemies drop energy cores).
+                var heir = wave.spawns.FirstOrDefault(s => Editable(s) && DropsEnergyCores(s) == DropsEnergyCores(spawn))
+                    ?? (DropsEnergyCores(spawn) ? null : wave.spawns.FirstOrDefault(s => s != null && !DropsEnergyCores(s)));
                 if (heir != null) heir.goldCoins += spawn.goldCoins;
             }
             AfterWaveChange();
@@ -607,8 +660,10 @@ namespace PalaceMod
             _ => null,
         };
 
+        /// <summary>The items of a category that exist in the current realm (the base game and Craaghelm differ).</summary>
         public static IEnumerable<Equippable> AllOf(Category category) =>
-            PerkManager.instance == null ? [] : PerkManager.instance.allEquippables.Where(e => e != null && CategoryOf(e) == category);
+            PerkManager.instance == null ? [] : PerkManager.instance.allEquippables.Where(e => e != null && CategoryOf(e) == category &&
+                e.IsAvailableInContentPack(Equippable.CurrentContentPack));
 
         public static string DisplayName(Equippable e)
         {

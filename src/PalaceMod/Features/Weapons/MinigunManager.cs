@@ -13,16 +13,17 @@ using UnityEngine;
     The minigun is a runtime EquippableWeapon added to PerkManager.allEquippables, so the loadout screen, tooltips,
     the randomizer and the in-match loadout view pick it up like any native weapon. In a level it reuses the king's
     Long Bow rig (see MinigunGun): the bow's WeaponEquipper is pointed at the minigun before its Start, so the game
-    equips it through its normal path.
+    equips it through its normal path. Craaghelm's king has no bow, so there it takes over the Dragons Roar rig.
 
     Saves stay vanilla-safe:
     - Mid-match saves store the loadout by display name. When the minigun is equipped we write the Long Bow's name
-      *and* the minigun's; vanilla skips the unknown name and loads the bow, and with the mod on we drop the bow again.
+      (Dragons Roar's in Craaghelm) *and* the minigun's; vanilla skips the unknown name and loads the other, and with
+      the mod on we drop that one again.
     - Minigun victories aren't added to the level's "beaten with" records, so they don't count toward vanilla's
       "beat it with/without X" quests (and vanilla's save would write a name it can't resolve).
     - Eternal Trials and the mini-modes never offer it, because their run saves can't fall back.
-    Turning the feature off removes it from the list, swaps an equipped minigun for the Long Bow, and reverts a live
-    minigun back to the bow mid-level.
+    Turning the feature off removes it from the list, swaps an equipped minigun for a native weapon, and reverts
+    a live minigun back to the weapon it took over mid-level.
 */
 namespace PalaceMod
 {
@@ -34,6 +35,7 @@ namespace PalaceMod
 
         internal const string DisplayName = "PalaceMod Minigun";
         private const string BowDisplayName = "Long Bow";
+        private const string CraaghelmDisplayName = "Dragons Roar";
         private const string NameKey = "Equippable/" + DisplayName;
         private const string DescriptionKey = NameKey + " Description";
         private const string Title = "Minigun";
@@ -93,6 +95,16 @@ namespace PalaceMod
             }
         }
 
+        // The game re-sorts the list on each map by what unlocks an item, which would move the minigun to the front.
+        [HarmonyPatch(typeof(PerkManager), "SortAllEquippables")]
+        private static class Sort_Patch
+        {
+            private static void Postfix(PerkManager __instance)
+            {
+                if (minigun != null) __instance.allEquippables.Remove(minigun); // Update puts it back after the last weapon
+            }
+        }
+
         protected override void OnFeatureDisabled()
         {
             var pm = PerkManager.instance;
@@ -101,7 +113,8 @@ namespace PalaceMod
             if (PerkManager.IsEquipped(minigun))
             {
                 PerkManager.SetEquipped(minigun, false);
-                var bow = FindBow();
+                var bow = FindNative();
+                if (bow != null && !bow.IsUnlocked) bow = pm.allEquippables.OfType<EquippableWeapon>().FirstOrDefault(w => w.IsUnlocked && w.IsAvailableInContentPack(global::Equippable.CurrentContentPack)) ?? bow;
                 if (bow != null && !pm.CurrentlyEquipped.Any(e => e is EquippableWeapon)) PerkManager.SetEquipped(bow, true);
             }
             MinigunGun.Active?.Revert();
@@ -195,23 +208,27 @@ namespace PalaceMod
             // PerkManager.metaLevelByPerk and throw).
             minigun.unlockRequirement = global::Equippable.UnlockRequirement.CampaignProgress;
             minigun.requiredBeatenLevel = global::Equippable.LevelName.DefaultUnlocked;
-            minigun.icon = MinigunIcon.Create();
+            AccessTools.Field(typeof(global::Equippable), "icon").SetValue(minigun, MinigunIcon.Create());
             minigun.hideFlags = HideFlags.DontUnloadUnusedAsset;
         }
 
-        private static EquippableWeapon FindBow()
+        /// <summary>The native weapon whose rig the minigun uses in the current realm.</summary>
+        private static EquippableWeapon FindNative()
         {
             var weapons = PerkManager.instance?.allEquippables.OfType<EquippableWeapon>().Where(e => e != minigun).ToList();
             if (weapons == null || weapons.Count == 0) return null;
-            return weapons.FirstOrDefault(e => e.displayName == BowDisplayName) ?? weapons[0];
+            return weapons.FirstOrDefault(e => e.displayName == NativeName) ?? weapons[0];
         }
 
-        private static bool IsBowRig(WeaponEquipper equipper)
+        private static string NativeName =>
+            global::Equippable.CurrentContentPack == global::Equippable.ContentPack.DLC_Craaghelm ? CraaghelmDisplayName : BowDisplayName;
+
+        private static bool IsNativeRig(WeaponEquipper equipper)
         {
             if (equipper.activeWeapon == null || equipper.passiveWeapon == null) return false;
             var audio = equipper.activeWeapon.GetComponent<PlayerWeaponAudio>();
             if (audio != null) return audio.weaponType == PlayerWeaponAudio.WeaponType.Bow;
-            return equipper.requiredWeapon != null && equipper.requiredWeapon.displayName == BowDisplayName;
+            return equipper.requiredWeapon != null && equipper.requiredWeapon.displayName == NativeName;
         }
 
         // ---- In-level: turn the bow rig into the minigun ----
@@ -221,7 +238,7 @@ namespace PalaceMod
         {
             private static void Prefix(WeaponEquipper __instance)
             {
-                if (!PerkManager.IsEquipped(minigun) || !IsBowRig(__instance)) return;
+                if (!PerkManager.IsEquipped(minigun) || !IsNativeRig(__instance)) return;
                 try
                 {
                     __instance.requiredWeapon = minigun;
@@ -328,7 +345,7 @@ namespace PalaceMod
             {
                 var names = Traverse.Create(__instance).Field<List<string>>("currentLoadoutAsString").Value;
                 if (names == null || !names.Contains(DisplayName)) return;
-                var bow = FindBow();
+                var bow = FindNative();
                 if (bow != null && !names.Contains(bow.displayName)) names.Insert(names.IndexOf(DisplayName), bow.displayName);
             }
         }
@@ -367,7 +384,7 @@ namespace PalaceMod
                 case "equip":
                 case "bow":
                     foreach (var w in pm.CurrentlyEquipped.OfType<EquippableWeapon>().ToList()) PerkManager.SetEquipped(w, false);
-                    var pick = sub == "equip" ? minigun : FindBow();
+                    var pick = sub == "equip" ? minigun : FindNative();
                     if (pick == null) throw new InvalidOperationException("minigun isn't registered (is the feature on?)");
                     PerkManager.SetEquipped(pick, true);
                     return $"equipped {pick.displayName}; loadout: {string.Join(", ", pm.CurrentlyEquipped.Select(e => e?.displayName ?? "null"))}";
@@ -399,7 +416,7 @@ namespace PalaceMod
                     // Pick the minigun (or "bow") on the open loadout screen through the screen's own select+apply path.
                     var helper = UnityEngine.Object.FindObjectsOfType<LoadoutUIHelper>().FirstOrDefault(h => h.weaponsParent != null && h.weaponsParent.gameObject.activeInHierarchy)
                         ?? throw new InvalidOperationException("no loadout screen open");
-                    var want = args.Length > 1 && args[1] == "bow" ? FindBow() : minigun;
+                    var want = args.Length > 1 && args[1] == "bow" ? FindNative() : minigun;
                     var button = helper.weaponsParent.GetComponentsInChildren<TFUIEquippable>().FirstOrDefault(b => b.Data == want)
                         ?? throw new InvalidOperationException($"{want?.displayName} isn't on the loadout screen");
                     helper.frame.Select(button);
@@ -427,7 +444,7 @@ namespace PalaceMod
                 case "icons":
                     string dir = args.Length > 1 ? args[1] : throw new ArgumentException("usage: minigun icons <dir>");
                     foreach (var e in pm.allEquippables.OfType<EquippableWeapon>())
-                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, e.name + ".png"), ReadSprite(e.icon).EncodeToPNG());
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, e.name + ".png"), ReadSprite(e.Icon).EncodeToPNG());
                     return "ok";
                 case "dump":
                     var sb = new StringBuilder();

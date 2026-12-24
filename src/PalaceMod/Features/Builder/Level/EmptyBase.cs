@@ -14,7 +14,8 @@ using UnityEngine.SceneManagement;
       so the removed slots still serve as bases for added ones;
     - scenery is hidden here: every renderer of the host is turned off unless it only draws with the map's ground,
       water and road materials (ColorAndLightManager's), or belongs to the castle, a build slot, the enemy spawner, a
-      unit, the camera or UI. Colliders on hidden objects go too, so the king walks through where trees stood. The
+      unit, the camera or UI. Craaghelm's floors and cliffs have materials of their own (GroundMap8, CryatalCave_floor):
+      there the Ground layer tells them, and only a flat field hides them. Colliders on hidden objects go too, so the king walks through where trees stood. The
       map's invisible walls stay, so its boundary holds, and so does its fliers' surface. MeshFusion combining is
       turned off before it runs (it would otherwise merge hidden sources back into visible chunks).
 */
@@ -25,7 +26,7 @@ namespace PalaceMod.Builder.Level
         private static readonly string[] GroundFields =
         [
             "groundMaterial", "groundHigh", "groundLow", "earthMaterial", "sandMaterial", "groundPatches", "rockMaterial",
-            "waterMaterial", "waterfallMaterial", "oceanMaterial", "roadMaterial",
+            "waterMaterial", "waterfallMaterial", "oceanMaterial", "oceanMaterialAlt", "roadMaterial",
         ];
 
         /// <summary>The map's ground, water and road materials (by reference and by name).</summary>
@@ -47,10 +48,11 @@ namespace PalaceMod.Builder.Level
 
         private static string Clean(string name) => name.Replace(" (Instance)", "").Trim();
 
-        /// <summary>Hides the host's scenery. Returns how many renderers were turned off.</summary>
-        public static int HideScenery(Scene scene)
+        /// <summary>Hides the host's scenery, with a Craaghelm map's own floor too on a flat field. Returns how many
+        /// renderers were turned off.</summary>
+        public static int HideScenery(Scene scene, bool flat)
         {
-            var list = Scenery(scene, out bool known);
+            var list = Scenery(scene, out bool known, !flat);
             if (!known)
             {
                 Log.For<BuilderManager>().Warn($"{scene.name}: no ground materials found; the scenery stays");
@@ -67,14 +69,19 @@ namespace PalaceMod.Builder.Level
             foreach (var go in hiddenObjects)
                 foreach (var col in go.GetComponents<Collider>())
                     col.enabled = false;
+            // Craaghelm's rocks and pillars also put their shape into a rescan by hand, drawn or not.
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var m in root.GetComponentsInChildren<Pathfinding.RecastNavmeshModifier>(true))
+                    if (hiddenObjects.Contains(m.gameObject) || (flat && !GroundLayer.Owned(m.transform))) m.enabled = false;
             return list.Count;
         }
 
         /// <summary>The host's visible scenery renderers: everything that doesn't draw only with ground materials and
         /// isn't part of a slot, the spawner, a unit, the king, the camera, UI, the invisible walls or the mod's own
         /// objects. known is false when the map's ground materials couldn't be found (the list is then empty).</summary>
-        public static List<Renderer> Scenery(Scene scene, out bool known)
+        public static List<Renderer> Scenery(Scene scene, out bool known, bool keepFloor = true)
         {
+            int floorLayer = keepFloor && DlcConfiguration.IsDlcMap(scene.name) ? LayerMask.NameToLayer("Ground") : -1;
             var result = new List<Renderer>();
             var ground = GroundMaterialNames(scene);
             known = ground.Count > 0;
@@ -106,7 +113,7 @@ namespace PalaceMod.Builder.Level
                 foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r == null || !r.enabled || r.gameObject.layer == 5 || r.name.StartsWith(LayoutScene.AddedPrefix, StringComparison.Ordinal)) continue;
-                    if (Kept(r.transform, keepRoots)) continue;
+                    if (r.gameObject.layer == floorLayer || Kept(r.transform, keepRoots)) continue;
                     var mats = r.sharedMaterials;
                     if (mats.Length > 0 && mats.All(m => m != null && ground.Contains(Clean(m.name)))) continue;
                     result.Add(r);

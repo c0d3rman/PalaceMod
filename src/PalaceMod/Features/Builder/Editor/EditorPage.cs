@@ -199,12 +199,12 @@ namespace PalaceMod.Builder.Editor
         protected void TestLoadoutRow(ModPage page, Func<string> host)
         {
             const string last = "";
-            List<string> Options() => [last, .. TestLoadout.Weapons.Select(w => w.name)];
+            List<string> Options() => [last, .. TestLoadout.Weapons(host()).Select(w => w.name)];
             string Current() => TestLoadout.Choice ?? last;
             string Display()
             {
                 if (TestLoadout.IsFixed(host())) return Dim("fixed by the map");
-                var weapon = TestLoadout.Weapons.FirstOrDefault(w => w.name == TestLoadout.Choice);
+                var weapon = TestLoadout.Weapons(host()).FirstOrDefault(w => w.name == TestLoadout.Choice);
                 if (weapon != null) return $"{TestLoadout.Name(weapon)} only";
                 return $"{(TestLoadout.HasLastUsed(host()) ? "Last used" : "Default")}: {TestLoadout.Describe(TestLoadout.For(host()))}";
             }
@@ -224,7 +224,7 @@ namespace PalaceMod.Builder.Editor
                     new() { Id = last, Label = "Last used on this map", Value = TestLoadout.Describe(LastUsedPreview()),
                         Tooltip = "The loadout you last started this map with from its menu.\n" + TestLoadout.List(LastUsedPreview()) },
                 };
-                items.AddRange(TestLoadout.Weapons.Select(w => new Picker.Item { Id = w.name, Label = $"{TestLoadout.Name(w)} only", Icon = w.icon, Tooltip = "Just this weapon, no perks." }));
+                items.AddRange(TestLoadout.Weapons(host()).Select(w => new Picker.Item { Id = w.name, Label = $"{TestLoadout.Name(w)} only", Icon = w.Icon, Tooltip = "Just this weapon, no perks." }));
                 Picker.One("Test Loadout", items, Current(), id => { Set(id); field?.Refresh(); });
             }, () => "What the king brings to Test play, which skips the loadout screen: the loadout you last started this map with, or one weapon alone.\n"
                 + TestLoadout.List(TestLoadout.For(host())));

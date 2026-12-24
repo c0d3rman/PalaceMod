@@ -38,8 +38,16 @@ using UnityEngine;
     and the Outpost perk (two towers), which come a few frames later, are recorded into the same action. Units the
     Commander made the king drop stay where they were dropped.
 
+    Craaghelm. A step there costs gold (mithril) or energy cores, and the refund is in what was paid. The castle's Tower
+    Creator, Tower Order, Absolute Order and Dwarven revival upgrades reach towers and units through listener components;
+    those listeners' targets join the globals, and undo is refused once a newer tower or unit has started with the
+    upgrade's effect built in. A tunnel builds its other end in the same call, so both ends are one action. The Veteran
+    perk promotes units a frame after an upgrade; undo demotes the extra ones first. Boosting a building
+    (BuildSlot.ApplyBoost) and powering the Ancient Cannon are actions of their own, undone by the game's own way of
+    ending them. A research boost that finishes the research can't be undone.
+
     Undo is LIFO and limited to the current day (the stack is cleared when night starts, the level changes or a
-    savestate loads). It refunds exactly the coins paid (counted from the coin slots), without counting them as new
+    savestate loads). It refunds exactly the coins or cores paid (counted from the coin slots), without counting them as new
     income (networth). Other features can push their own paid actions (teleporter placement) with RecordCustom.
 */
 namespace PalaceMod
@@ -48,7 +56,7 @@ namespace PalaceMod
     {
         public override string FeatureSection => "Undo upgrade";
         public override bool AffectsRanking => true; // off while "Gameplay-changing features" is off
-        public override string FeatureDescription => "Undo a misclicked build, upgrade, branch choice (castle upgrades included) or teleporter during the same day: press the undo key near it to get the gold back.";
+        public override string FeatureDescription => "Undo a misclicked build, upgrade, branch choice (castle upgrades included) or teleporter during the same day: press the undo key near it to get back what it cost.";
 
         private const float NearDistance = 14f;
         private const int SettleFrames = 6;
@@ -61,6 +69,7 @@ namespace PalaceMod
         private static readonly AccessTools.FieldRef<BuildSlot, int> slotLevel = AccessTools.FieldRefAccess<BuildSlot, int>("level");
         private static readonly AccessTools.FieldRef<BuildSlot, List<int>> slotApplied = AccessTools.FieldRefAccess<BuildSlot, List<int>>("appliedUpgrades");
         private static readonly AccessTools.FieldRef<BuildSlot, int> slotIncome = AccessTools.FieldRefAccess<BuildSlot, int>("goldIncome");
+        private static readonly AccessTools.FieldRef<BuildSlot, int> slotCoreIncome = AccessTools.FieldRefAccess<BuildSlot, int>("energyCoreIncome");
         private static readonly AccessTools.FieldRef<BuildSlot, bool> slotActivated = AccessTools.FieldRefAccess<BuildSlot, bool>("gotActivated");
         private static readonly AccessTools.FieldRef<BuildSlot, List<BuildSlot>> slotIsRootOf = AccessTools.FieldRefAccess<BuildSlot, List<BuildSlot>>("isRootOf");
         private static readonly AccessTools.FieldRef<BuildSlot, List<BuildSlot>> slotIsActivatorOf = AccessTools.FieldRefAccess<BuildSlot, List<BuildSlot>>("isActivatorOf");
@@ -68,6 +77,12 @@ namespace PalaceMod
         private static readonly AccessTools.FieldRef<CostDisplay, int> filledCoins = AccessTools.FieldRefAccess<CostDisplay, int>("currentlyFilledCoins");
         private static readonly AccessTools.FieldRef<Hp, float> hpValue = AccessTools.FieldRefAccess<Hp, float>("hp");
         private static readonly AccessTools.FieldRef<PlayerInteraction, int> balance = AccessTools.FieldRefAccess<PlayerInteraction, int>("balance");
+        private static readonly AccessTools.FieldRef<PlayerInteraction, int> coreBalance = AccessTools.FieldRefAccess<PlayerInteraction, int>("energyCoreBalance");
+        private static readonly FieldInfo tunnelPair = AccessTools.Field(typeof(Tunnel), "pairedTunnel");
+        private static readonly FieldInfo tunnelSlot = AccessTools.Field(typeof(Tunnel), "buildSlot");
+        private static readonly FieldInfo respawnerVeterans = AccessTools.Field(typeof(UnitRespawnerForBuildingsExt), "veterans");
+        private static readonly MethodInfo removeVeteran = AccessTools.Method(typeof(UnitRespawnerForBuildingsExt), "RemoveVeteran");
+        private static readonly MethodInfo refreshAliveUnits = AccessTools.Method(typeof(UnitRespawnerForBuildingsExt), "RefreshAliveUnitSet");
         private static readonly AccessTools.FieldRef<DayNightCycle, List<DayNightCycle.IDaytimeSensitive>> daytimeObjects =
             AccessTools.FieldRefAccess<DayNightCycle, List<DayNightCycle.IDaytimeSensitive>>("daytimeSensitiveObjects");
         private static readonly AccessTools.FieldRef<CommandUnits, List<AutoAttack>> attacksToEnable = AccessTools.FieldRefAccess<CommandUnits, List<AutoAttack>>("autoAttacksToEnable");
@@ -82,7 +97,7 @@ namespace PalaceMod
         [
             "BlacksmithUpgrade", "RoyalForgeUpgrade", "TempleUpgrade", "FishingHarbourUpgrade",
             "Mill_ImprovedPlow", "Mill_ImprovementWindSpirits", "Mill_ImprovementExplosiveTrap", "Mill_Improvement_Scarecrows",
-            "SummoningCircle", "DestroyOrDisableOnEnable", "EnableObjects",
+            "SummoningCircle", "DestroyOrDisableOnEnable", "EnableObjects", "Brewery_Improvement_KegMeshUpdate",
         ];
 
         // Why each unsafe type can't be taken back, shown when undo refuses.
@@ -92,10 +107,11 @@ namespace PalaceMod
             ["RoyalForgeUpgrade"] = "its research has started, and the game keeps research progress in the run's save",
             ["TempleUpgrade"] = "the temple's blessing was cast when you bought it and can only be cast once",
             ["FishingHarbourUpgrade"] = "it doubled the harbour's income and then removed itself, so there is nothing left to switch off",
-            ["Mill_ImprovedPlow"] = "it rewrote the mill's later upgrades and then removed itself",
-            ["Mill_ImprovementWindSpirits"] = "it changed the mill's later upgrades and then removed itself",
-            ["Mill_ImprovementExplosiveTrap"] = "it changed the mill's later upgrades and then removed itself",
-            ["Mill_Improvement_Scarecrows"] = "it changed the mill's later upgrades and then removed itself",
+            ["Mill_ImprovedPlow"] = "it rewrote the building's later upgrades and then removed itself",
+            ["Mill_ImprovementWindSpirits"] = "it changed the building's later upgrades and then removed itself",
+            ["Mill_ImprovementExplosiveTrap"] = "it changed the building's later upgrades and then removed itself",
+            ["Mill_Improvement_Scarecrows"] = "it changed the building's later upgrades and then removed itself",
+            ["Brewery_Improvement_KegMeshUpdate"] = "it changed the brewery's kegs",
             ["SummoningCircle"] = "it already added its enemies to the next wave",
             ["DestroyOrDisableOnEnable"] = "it destroyed or switched off other parts of the level",
             ["EnableObjects"] = "it switched on other parts of the level",
@@ -109,7 +125,22 @@ namespace PalaceMod
         [
             "UpgradeAssassinsTraining", "UpgradeBuildersGuild", "UpgradeCastleUp", "UpgradeCommander", "UpgradeGodlyCurse",
             "UpgradeMagicArmor", "UpgradePlayerDmg", "UpgradePlayerHp", "EmpireUpgrade", "OutpostPerk",
+            "UpgradeTowerCreator", "UpgradeTowerOrder", "UpgradeAbsoluteOrder", "UpgradeRevive",
         ];
+
+        // Craaghelm's castle upgrades that act through a listener on each tower or unit: the listener, and its fields
+        // holding what it changes. A listener that starts while the upgrade is on applies it for good.
+        private static readonly Dictionary<string, (Type Listener, string[] Targets)> listenerUpgrades = new()
+        {
+            ["UpgradeTowerCreator"] = (typeof(TowerCreatorListener), ["attacksToUpgrade"]),
+            ["UpgradeTowerOrder"] = (typeof(TowerOrderListener), ["attackToUpdate"]),
+            ["UpgradeAbsoluteOrder"] = (typeof(AbsoluteOrderListener), ["attackToUpdate", "pathToUpdate"]),
+            ["UpgradeRevive"] = (typeof(ReviveListener), ["deathSpawner"]),
+        };
+
+        private static readonly Dictionary<Type, int> startedUnderUpgrade = [];
+
+        private static int StartedUnder(Type listener) => startedUnderUpgrade.TryGetValue(listener, out int n) ? n : 0;
 
         // These build or upgrade other buildings for free a few frames after they switch on (Builder's Guild: the nearest
         // level-1 house; Outpost perk: up to two towers). Those builds are recorded into the same action.
@@ -196,9 +227,9 @@ namespace PalaceMod
         private sealed class SlotState
         {
             public BuildSlot Slot;
-            public int Level, Income;
+            public int Level, Income, CoreIncome;
             public List<int> Applied;
-            public int[] Costs;
+            public int[] Costs, CoreCosts;
             public bool Activated, ActiveSelf;
             public Mesh Mesh;
             public Hp Hp;
@@ -213,8 +244,10 @@ namespace PalaceMod
                     Slot = s,
                     Level = slotLevel(s),
                     Income = slotIncome(s),
+                    CoreIncome = slotCoreIncome(s),
                     Applied = [.. slotApplied(s)],
                     Costs = s.OwnUpgrades.Select(u => u.cost).ToArray(),
+                    CoreCosts = s.OwnUpgrades.Select(u => u.energyCoreCost).ToArray(),
                     Activated = slotActivated(s),
                     ActiveSelf = s.gameObject.activeSelf,
                     Mesh = s.MainMesh != null ? s.MainMesh.sharedMesh : null,
@@ -230,7 +263,7 @@ namespace PalaceMod
         {
             public BuildSlot Root;
             public string Name;
-            public int Cost;
+            public int Cost, Cores;   // paid: one or the other
             public int LevelBefore, LevelAfter;
             public Choice Choice;
             public string Label;
@@ -261,6 +294,10 @@ namespace PalaceMod
             // Buildings a free-build effect (Builder's Guild, Outpost) upgraded as part of this action, with their level after.
             public readonly List<(BuildSlot slot, int level)> Extended = [];
             public bool FreeBuilds;
+            // How many listeners had started with an upgrade of listenerUpgrades on when this was bought.
+            public readonly List<(string upgrade, Type listener, int started)> Listeners = [];
+            // Veterans (Craaghelm's Veteran perk) each unit building in scope had.
+            public readonly Dictionary<UnitRespawnerForBuildingsExt, HashSet<Hp>> Veterans = [];
 
             // Another feature's action (a teleporter placement): undone by its callback, refunding Cost.
             public Action CustomUndo;
@@ -288,7 +325,7 @@ namespace PalaceMod
         private static UndoAction pending;     // paid, waiting for its branch choice
         private static Window window;
         private static int payDepth;
-        private static int? devPaid;
+        private static (int gold, int cores)? devPaid;
         private static DayNightCycle stackCycle;
 
         private static UndoAction Settling => stack.LastOrDefault(a => !a.Settled);
@@ -299,7 +336,7 @@ namespace PalaceMod
         {
             base.Awake(plugin);
             undoKey = Keybinds.Register(FeatureSection, "undo", "Undo build or upgrade", new KeyboardShortcut(KeyCode.Backspace),
-                "Takes back your last build, upgrade, branch choice or teleporter today and refunds its gold. Stand near it.");
+                "Takes back your last build, upgrade, branch choice or teleporter today and refunds its cost. Stand near it.");
             hintShown = plugin.Config.Bind(FeatureSection, "Hint shown", false,
                 new ConfigDescription("Whether the one-time undo hint has been shown.", null, new SettingTags { Hidden = true }));
             RegisterDevCommands();
@@ -346,14 +383,20 @@ namespace PalaceMod
         private static void Begin(BuildSlot clicked, PlayerInteraction player)
         {
             var root = RootOf(clicked);
-            int cost = devPaid ?? (clicked.Interactor != null && clicked.Interactor.costDisplay != null ? filledCoins(clicked.Interactor.costDisplay) : 0);
+            int coins = clicked.Interactor != null && clicked.Interactor.costDisplay != null ? filledCoins(clicked.Interactor.costDisplay) : 0;
+            var (cost, cores) = devPaid ?? (clicked.NextUpgradeOrBuildEnergyCoreCost > 0 ? (0, coins) : (coins, 0));
             devPaid = null;
-            var action = new UndoAction { Root = root, Cost = cost, LevelBefore = root.Level, Name = BuildingName(root) };
+            var action = new UndoAction { Root = root, Cost = cost, Cores = cores, LevelBefore = root.Level, Name = BuildingName(root) };
             action.Slots.Add(SlotState.Capture(root));
-            foreach (var s in root.BuiltSlotsThatRelyOnThisBuilding)
-                if (s != null && s.ActivatorUpgradesThis && s.ActivatorBuilding == root) action.Slots.Add(SlotState.Capture(s));
-            foreach (var s in root.BuiltSlotsThatRelyOnThisBuilding.Concat(slotIsActivatorOf(root)).Distinct())
-                if (s != null && !action.Contains(s)) action.Dependents.Add(SlotState.Capture(s));
+            var other = TunnelEnd(root);
+            if (other != null) action.Slots.Add(SlotState.Capture(other));
+            foreach (var end in other != null ? new[] { root, other } : [root])
+            {
+                foreach (var s in end.BuiltSlotsThatRelyOnThisBuilding)
+                    if (s != null && s.ActivatorUpgradesThis && s.ActivatorBuilding == end) action.Slots.Add(SlotState.Capture(s));
+                foreach (var s in end.BuiltSlotsThatRelyOnThisBuilding.Concat(slotIsActivatorOf(end)).Distinct())
+                    if (s != null && !action.Contains(s) && action.Dependents.All(d => d.Slot != s)) action.Dependents.Add(SlotState.Capture(s));
+            }
             if (clicked != root && clicked.Interactor != null && !action.Contains(clicked)) action.Slots.Add(SlotState.Capture(clicked));
 
             foreach (var go in ScopeObjects(action.Slots.Select(s => s.Slot)))
@@ -366,11 +409,21 @@ namespace PalaceMod
             OpenWindow(action, initial: true);
         }
 
+        /// <summary>The other end of a Craaghelm tunnel, which is built along with this one, or null.</summary>
+        private static BuildSlot TunnelEnd(BuildSlot slot)
+        {
+            var tunnel = slot.GetComponentsInChildren<Tunnel>(true).FirstOrDefault(t => tunnelSlot.GetValue(t) as BuildSlot == slot || t.gameObject == slot.gameObject);
+            return tunnel != null && tunnelPair.GetValue(tunnel) is Tunnel pair && pair != null
+                ? tunnelSlot.GetValue(pair) as BuildSlot ?? pair.GetComponent<BuildSlot>() : null;
+        }
+
         private static void CaptureComponents(UndoAction action, GameObject go, Window into)
         {
             foreach (var c in go.GetComponents<MonoBehaviour>())
             {
                 if (c == null || action.States.ContainsKey(c)) continue;
+                if (c is UnitRespawnerForBuildingsExt respawner && !action.Veterans.ContainsKey(respawner))
+                    action.Veterans[respawner] = [.. (List<Hp>)respawnerVeterans.GetValue(respawner)];
                 if (Capturable(c))
                 {
                     var state = ObjectState.Capture(c);
@@ -415,6 +468,16 @@ namespace PalaceMod
             {
                 foreach (var tower in world.GetComponentsInChildren<AutoAttackTower>(true)) Add(tower);
                 foreach (var oil in world.GetComponentsInChildren<HotOilTower>(true)) Add(oil);
+            }
+            foreach (var kv in listenerUpgrades)
+            {
+                var (listener, fields) = kv.Value;
+                if (!types.Contains(kv.Key)) continue;
+                action.Listeners.Add((kv.Key, listener, StartedUnder(listener)));
+                foreach (var l in UnityEngine.Object.FindObjectsOfType(listener, true))
+                    foreach (var name in fields)
+                        if (AccessTools.Field(listener, name).GetValue(l) is var held && held is System.Collections.IEnumerable many) foreach (var o in many) Add(o);
+                        else Add(held);
             }
             foreach (var t in targets.Distinct(RefEq.Instance).ToList())
                 if (!(t is MonoBehaviour m && action.States.ContainsKey(m))) action.Globals.Add(ObjectState.Capture(t));
@@ -541,7 +604,7 @@ namespace PalaceMod
 
             action.SettleFrame = Time.frameCount + SettleFrames;
             stack.Add(action);
-            Log.For<UndoUpgradeManager>().Debug($"Recorded \"{action.Label}\" (cost {action.Cost}, {action.Changes.Count} field changes, " +
+            Log.For<UndoUpgradeManager>().Debug($"Recorded \"{action.Label}\" (cost {action.Cost}{(action.Cores > 0 ? $" + {action.Cores} cores" : "")}, {action.Changes.Count} field changes, " +
                 $"{action.NewObjects.Count} objects switched on){(action.Unrevertible != null ? $"; not undoable: {action.Unrevertible}" : "")}");
         }
 
@@ -690,7 +753,7 @@ namespace PalaceMod
             if (DayNightCycle.Instance.CurrentTimestate != DayNightCycle.Timestate.Day) return Say("Undo works only during the day.", NotifyKind.Warning);
             if (ChoiceManager.instance != null && ChoiceManager.instance.ChoiceCoroutineRunning) return "choice open";
             // A teleporter picked up since it was placed was already refunded: nothing left to undo there.
-            while (stack.Count > 0 && stack[^1].IsCustom && !Alive(stack[^1])) stack.RemoveAt(stack.Count - 1);
+            while (stack.Count > 0 && stack[^1].IsCustom && stack[^1].Unrevertible == null && !Alive(stack[^1])) stack.RemoveAt(stack.Count - 1);
             if (stack.Count == 0) return Say("Nothing to undo today.", NotifyKind.Info);
             var action = stack[^1];
             if (action.Unrevertible != null) return Say($"Can't undo {Lower(action.Label)}: {action.Unrevertible}.", NotifyKind.Warning);
@@ -718,12 +781,21 @@ namespace PalaceMod
                 if (!now.SequenceEqual(then)) return Say($"Can't undo {Lower(action.Label)}: its units have new orders or groups. Release them first.", NotifyKind.Warning);
             }
 
+            foreach (var (upgrade, listener, started) in action.Listeners)
+                if (StartedUnder(listener) != started && action.NewObjects.Any(go => go != null && go.GetComponent(upgrade) != null))
+                    return Say($"Can't undo {Lower(action.Label)}: something built or recruited since already has its effect.", NotifyKind.Warning);
+
             Restore(action, player);
             stack.RemoveAt(stack.Count - 1);
             GameplayImpact.Mark("Undo upgrade");
-            Notify.Show($"Undo: {action.Label} (+{action.Cost} gold)", NotifyKind.Success, 3f, "undo-upgrade");
-            return $"undid {action.Label}, refunded {action.Cost}";
+            Notify.Show($"Undo: {action.Label}{Refunded(action)}", NotifyKind.Success, 3f, "undo-upgrade");
+            return $"undid {action.Label}, refunded {Amount(action)}";
         }
+
+        /// <summary>" (+5 gold)", " (+2 energy cores)" or nothing.</summary>
+        private static string Refunded(UndoAction a) => a.Cores > 0 ? $" (+{a.Cores} energy core{(a.Cores == 1 ? "" : "s")})" : a.Cost > 0 ? $" (+{a.Cost} {Currency.Name})" : "";
+
+        private static string Amount(UndoAction a) => a.Cores > 0 ? $"{a.Cores} cores" : a.Cost.ToString();
 
         private static bool Alive(UndoAction a)
         {
@@ -742,19 +814,26 @@ namespace PalaceMod
                 Log.For<UndoUpgradeManager>().Error($"Undoing \"{action.Label}\" failed", e);
                 return Say($"Couldn't undo {Lower(action.Label)}.", NotifyKind.Warning);
             }
-            Refund(player, action.Cost);
+            Refund(player, action);
             GameplayImpact.Mark("Undo upgrade");
-            Notify.Show(action.Cost > 0 ? $"Undo: {action.Label} (+{action.Cost} gold)" : $"Undo: {action.Label}", NotifyKind.Success, 3f, "undo-upgrade");
-            Log.For<UndoUpgradeManager>().Info($"Undid {action.Label}, +{action.Cost} gold");
-            return $"undid {action.Label}, refunded {action.Cost}";
+            Notify.Show($"Undo: {action.Label}{Refunded(action)}", NotifyKind.Success, 3f, "undo-upgrade");
+            Log.For<UndoUpgradeManager>().Info($"Undid {action.Label}, +{Amount(action)}");
+            return $"undid {action.Label}, refunded {Amount(action)}";
         }
 
         // Like AddCoin, but a refund isn't new income, so networth (the end-of-run economy stat) stays put.
-        private static void Refund(PlayerInteraction player, int amount)
+        private static void Refund(PlayerInteraction player, UndoAction action)
         {
-            if (amount <= 0) return;
-            balance(player) += amount;
-            player.onBalanceGain.Invoke(amount);
+            if (action.Cost > 0)
+            {
+                balance(player) += action.Cost;
+                player.onBalanceGain.Invoke(action.Cost);
+            }
+            if (action.Cores > 0)
+            {
+                coreBalance(player) += action.Cores;
+                player.onEnergyCoreBalanceGain?.Invoke(action.Cores);
+            }
         }
 
         private static void DropBuilds() => stack.RemoveAll(a => !a.IsCustom);
@@ -762,13 +841,15 @@ namespace PalaceMod
         /// <summary>Records another feature's paid action so the undo key takes it back too, newest first along with
         /// builds and upgrades today. <paramref name="name"/> names the thing to walk back to; <paramref name="undo"/> removes it (without refunding: undo refunds
         /// <paramref name="cost"/>); <paramref name="alive"/> says whether there is still something to undo (a teleporter
-        /// picked up since was already refunded). Does nothing while Undo upgrade is off or outside the day.</summary>
-        public static void RecordCustom(string label, string name, int cost, Vector3 at, Func<bool> alive, Action undo)
+        /// picked up since was already refunded); <paramref name="unrevertible"/> says why it can't be undone, which also keeps
+        /// what came before it from being undone. Does nothing while Undo upgrade is off or outside the day.</summary>
+        public static void RecordCustom(string label, string name, int cost, Vector3 at, Func<bool> alive, Action undo, int cores = 0, string unrevertible = null)
         {
             if (!Recording || undo == null) return;
+            if (unrevertible != null) DropBuilds();
             stack.Add(new UndoAction
             {
-                Label = label, Name = name, Cost = Math.Max(0, cost), At = at, CustomAlive = alive, CustomUndo = undo,
+                Label = label, Name = name, Cost = Math.Max(0, cost), Cores = Math.Max(0, cores), Unrevertible = unrevertible, At = at, CustomAlive = alive, CustomUndo = undo,
                 Committed = true, Settled = true,
             });
         }
@@ -845,7 +926,21 @@ namespace PalaceMod
             foreach (var (go, type, state) in action.Recreate)
                 if (go != null) state.WriteTo(go.AddComponent(type));
 
+            // Units the Veteran perk promoted after the upgrade; before the fields, whose old values are from before that.
+            foreach (var kv in action.Veterans)
+            {
+                if (kv.Key == null) continue;
+                foreach (var unit in ((List<Hp>)respawnerVeterans.GetValue(kv.Key)).Where(u => u != null && !kv.Value.Contains(u)).ToList())
+                {
+                    removeVeteran.Invoke(kv.Key, [unit]);
+                    if (hpValue(unit) > unit.maxHp) hpValue(unit) = unit.maxHp;
+                    unit.OnHpChange?.Invoke();
+                }
+            }
+
             foreach (var change in action.Changes.Values) change.Restore();
+            foreach (var healer in action.Globals.Select(g => g.Target).OfType<PathfindMovementPlayerunitHealer>())
+                if (healer != null) healer.UpdateEnemyTargetListTracker();
 
             // The building's own state.
             foreach (var s in action.Slots)
@@ -853,10 +948,15 @@ namespace PalaceMod
                 var slot = s.Slot;
                 slotLevel(slot) = s.Level;
                 slotIncome(slot) = s.Income;
+                slotCoreIncome(slot) = s.CoreIncome;
                 var applied = slotApplied(slot);
                 applied.Clear();
                 applied.AddRange(s.Applied);
-                for (int i = 0; i < s.Costs.Length && i < slot.OwnUpgrades.Count; i++) slot.OwnUpgrades[i].cost = s.Costs[i];
+                for (int i = 0; i < s.Costs.Length && i < slot.OwnUpgrades.Count; i++)
+                {
+                    slot.OwnUpgrades[i].cost = s.Costs[i];
+                    slot.OwnUpgrades[i].energyCoreCost = s.CoreCosts[i];
+                }
                 slotActivated(slot) = s.Activated;
                 if (slot.MainMesh != null && s.Mesh != null) slot.MainMesh.sharedMesh = s.Mesh;
                 if (s.Hp != null)
@@ -868,6 +968,13 @@ namespace PalaceMod
                     s.Hp.OnHpChange.Invoke();
                 }
                 if (slot.Interactor != null) harvestedToday(slot.Interactor) = s.Harvested;
+                // Some objects a step switches on destroy themselves the first time (a perk's attack without the perk).
+                // The step can be taken again now, and the game's upgrade preview fails on a dead entry every frame.
+                foreach (var branch in slot.OwnUpgrades.SelectMany(u => u.upgradeBranches))
+                {
+                    branch.objectsToActivate.RemoveAll(o => o == null);
+                    branch.objectsToDisable.RemoveAll(o => o == null);
+                }
             }
             foreach (var d in action.Dependents)
                 if (d.Slot != null) slotActivated(d.Slot) = d.Activated;
@@ -914,9 +1021,13 @@ namespace PalaceMod
             foreach (var i in refresh) if (i != null && i.gameObject.activeInHierarchy) i.UpdateInteractionState();
             TooltipManager.instance?.SetInteractorRefreshFlag();
 
-            Refund(player, action.Cost);
+            // Who's alive in each unit building (Hot Springs counts them).
+            foreach (var respawner in action.Veterans.Keys)
+                if (respawner != null) refreshAliveUnits.Invoke(respawner, null);
+
+            Refund(player, action);
             Log.For<UndoUpgradeManager>().Info($"Restored {action.Label}: level {action.LevelAfter} -> {action.LevelBefore}, " +
-                $"{action.Changes.Count} fields, {action.NewObjects.Count} objects off, recreated [{string.Join(", ", action.Recreate.Select(r => r.type.Name))}], +{action.Cost} gold" +
+                $"{action.Changes.Count} fields, {action.NewObjects.Count} objects off, recreated [{string.Join(", ", action.Recreate.Select(r => r.type.Name))}], +{Amount(action)}" +
                 string.Concat(action.Changes.Values.Take(40).Select(c => "\n  " + c.Describe())));
         }
 
@@ -1008,7 +1119,15 @@ namespace PalaceMod
                 else pending = null;
             }
 
-            private static void Finalizer() => payDepth = Math.Max(0, payDepth - 1);
+            private static void Finalizer(Exception __exception, bool __state)
+            {
+                payDepth = Math.Max(0, payDepth - 1);
+                if (__exception == null || !__state) return;
+                // The game failed halfway (a drawbridge on Craaghelm_map08 does): what it did can't be told, so nothing is recorded.
+                pending = null;
+                window = null;
+                DropBuilds();
+            }
         }
 
         [HarmonyPatch(typeof(BuildSlot), nameof(BuildSlot.OnUpgradeChoiceComplete))]
@@ -1092,6 +1211,87 @@ namespace PalaceMod
             private static void Finalizer() => castleUpDiscount = false;
         }
 
+        // A listener that starts while its castle upgrade is on takes the effect for good (see listenerUpgrades).
+        [HarmonyPatch]
+        private static class ListenerStart_Patch
+        {
+            private static IEnumerable<MethodBase> TargetMethods() => listenerUpgrades.Values.Select(l => (MethodBase)AccessTools.Method(l.Listener, "Start"));
+
+            private static void Postfix(MonoBehaviour __instance)
+            {
+                bool on = __instance switch
+                {
+                    TowerCreatorListener => UpgradeTowerCreator.IsActive,
+                    TowerOrderListener => UpgradeTowerOrder.IsActive,
+                    AbsoluteOrderListener => UpgradeAbsoluteOrder.IsActive,
+                    _ => UpgradeRevive.IsActive,
+                };
+                if (on) startedUnderUpgrade[__instance.GetType()] = StartedUnder(__instance.GetType()) + 1;
+            }
+        }
+
+        // ---- Boosts and the Ancient Cannon (Craaghelm) ------------------------------------------------------------
+
+        // Research a boost shortens: the building's running Blacksmith or Royal Forge upgrades with their time left.
+        private static List<(MonoBehaviour research, int left)> Research(BuildSlot slot) => slot.GetComponentsInChildren<MonoBehaviour>()
+            .Where(c => c is BlacksmithUpgrade { CanBeResearchBoosted: true } or RoyalForgeUpgrade { CanBeResearchBoosted: true })
+            .Select(c => (c, Traverse.Create(c).Field("researchTimeLeft").GetValue<int>())).ToList();
+
+        [HarmonyPatch(typeof(BuildSlot), nameof(BuildSlot.ApplyBoost))]
+        private static class ApplyBoost_Patch
+        {
+            private static void Prefix(BuildSlot __instance, ref (int cores, List<(MonoBehaviour research, int left)> research)? __state)
+            {
+                if (!Recording || __instance.isBoosted || __instance.Interactor == null || __instance.Interactor.costDisplay == null) return;
+                // Paid for: not a boost loaded from the save.
+                int cores = devPaid?.cores ?? filledCoins(__instance.Interactor.costDisplay);
+                devPaid = null;
+                if (cores > 0) __state = (cores, Research(__instance));
+            }
+
+            private static void Postfix(BuildSlot __instance, (int cores, List<(MonoBehaviour research, int left)> research)? __state)
+            {
+                if (__state is not var (cores, research)) return;
+                var slot = __instance;
+                string name = BuildingName(slot);
+                // Research with a day left finishes at once, with its effect on every weapon or armour.
+                bool finished = research.Any(x => Traverse.Create(x.research).Field("researchTimeLeft").GetValue<int>() <= 0);
+                RecordCustom($"Boost {name}", name, 0, slot.transform.position, () => slot != null && slot.isBoosted, () =>
+                {
+                    foreach (var (upgrade, left) in research)
+                    {
+                        if (upgrade == null) continue;
+                        var t = Traverse.Create(upgrade);
+                        t.Field("researchTimeLeft").SetValue(left);
+                        t.Field("researchBoostUsed").SetValue(false);
+                        t.Method("UpdateProgressBar").GetValue();
+                    }
+                    slot.RevertBoost();
+                    TooltipManager.instance?.SetInteractorRefreshFlag();
+                }, cores, finished ? "it finished the building's research" : null);
+            }
+        }
+
+        [HarmonyPatch(typeof(ScheduledActivationInteractor), "ToggleComplete")]
+        private static class PowerUp_Patch
+        {
+            private static void Prefix(ScheduledActivationInteractor __instance, ref int __state) => __state = filledCoins(__instance.costDisplay);
+
+            private static void Postfix(ScheduledActivationInteractor __instance, int __state)
+            {
+                if (!Recording || __state <= 0 || __instance.targetBuilding == null) return;
+                var cannon = __instance;
+                string name = BuildingName(cannon.targetBuilding);
+                RecordCustom($"Power up {name}", name, 0, cannon.transform.position, () => cannon != null && cannon.IsPoweredUp, () =>
+                {
+                    cannon.SpendPower();
+                    cannon.OnPoweredUp?.Invoke(false);
+                    cannon.UpdateScheduledVisuals();
+                    TooltipManager.instance?.SetInteractorRefreshFlag();
+                }, __state);
+            }
+        }
+
         // ---- Dev commands -----------------------------------------------------------------------------------------
 
         private void RegisterDevCommands()
@@ -1112,15 +1312,15 @@ namespace PalaceMod
             DevCommands.Register("hold", "hold <name>            fill the coin slots of the nearest matching building like holding the interact key", args =>
             {
                 if (args.Length == 0) throw new ArgumentException("usage: hold <name>");
-                var slot = FindSlot(string.Join(" ", args), buyable: true);
+                var slot = FindSlot(string.Join(" ", args), buyable: true, boost: true);
                 var interactor = slot.Interactor ?? throw new InvalidOperationException("no interactor");
                 var player = PlayerInteraction.instance ?? throw new InvalidOperationException("no player");
                 Plugin.StartCoroutine(Hold(interactor, player));
-                return $"holding interact on {slot.buildingName} (cost {slot.NextUpgradeOrBuildCost}, gold {player.Balance})";
+                return $"holding interact on {slot.buildingName} (cost {CostOf(slot)}, gold {player.Balance}, cores {player.EnergyCoreBalance})";
             });
             DevCommands.Register("undo-status", "undo-status            list today's undoable actions, newest last", _ =>
                 stack.Count == 0 ? "nothing to undo" : string.Join("\n", stack.Select(a =>
-                    $"{a.Label}: +{a.Cost} gold, {a.Changes.Count} fields, {a.NewObjects.Count} new objects, {a.Recreate.Count} to recreate" +
+                    $"{a.Label}: +{Amount(a)}{(a.Cores > 0 ? "" : " gold")}, {a.Changes.Count} fields, {a.NewObjects.Count} new objects, {a.Recreate.Count} to recreate" +
                     (a.Unrevertible != null ? $" [not undoable: {a.Unrevertible}]" : a.Settled ? "" : " [settling]"))));
             DevCommands.Register("buy", "buy [name] [branch]    pay for and build/upgrade the nearest slot matching name (no name: list slots)", Buy);
             DevCommands.Register("slot", "slot <name>            level, branches, gold income, hp, units and cost of the nearest matching building", args =>
@@ -1142,7 +1342,7 @@ namespace PalaceMod
                             .SelectMany(go => go.GetComponentsInChildren<MonoBehaviour>(true)).Where(c => c != null && IsGameType(c.GetType()))
                             .Select(c => c.GetType().Name).Distinct();
                         string name = branch.choiceDetails != null ? Translate(slot.GET_LOCIDENTIFIER_CHOICENAME(branch.choiceDetails), branch.choiceDetails.name) : "-";
-                        lines.Add($"  {i}.{b} {name} (cost {slot.upgrades[i].cost}, income {branch.goldIncomeChange:+0;-0;0}): {string.Join(" ", types)}");
+                        lines.Add($"  {i}.{b} {name} (cost {slot.upgrades[i].cost}{(slot.upgrades[i].energyCoreCost > 0 ? $" / {slot.upgrades[i].energyCoreCost} cores" : "")}, income {branch.goldIncomeChange:+0;-0;0}{(branch.energyCoreIncomeChange != 0 ? $" / {branch.energyCoreIncomeChange:+0;-0} cores" : "")}): {string.Join(" ", types)}");
                     }
                 return string.Join("\n", lines);
             });
@@ -1153,7 +1353,7 @@ namespace PalaceMod
         {
             var lines = new List<string>();
             var player = PlayerInteraction.instance ?? throw new InvalidOperationException("not in a level");
-            lines.Add($"gold {player.Balance} networth {player.Networth}");
+            lines.Add($"gold {player.Balance} cores {player.EnergyCoreBalance} networth {player.Networth}");
             var pum = PlayerUpgradeManager.instance;
             if (pum != null)
                 lines.Add($"upgrades dmg x{pum.PlayerDamageMultiplyer:0.####} regen x{pum.PlayerHealthRegenerationMultiplyer:0.####} assassins {pum.assassinsTraining} " +
@@ -1176,11 +1376,12 @@ namespace PalaceMod
             {
                 var hp = s.BuildingParent != null ? s.BuildingParent.GetComponent<Hp>() : null;
                 lines.Add($"slot {s.buildingName} @{s.transform.position.x:0},{s.transform.position.z:0} active {s.gameObject.activeInHierarchy} activated {slotActivated(s)} level {s.Level} " +
-                    $"branches [{string.Join(",", s.AppliedUpgrades)}] income {s.GoldIncome} costs [{string.Join(",", s.OwnUpgrades.Select(u => u.cost))}] " +
+                    $"branches [{string.Join(",", s.AppliedUpgrades)}] income {s.GoldIncome}/{s.EnergyCoreIncome} costs [{string.Join(",", s.OwnUpgrades.Select(u => u.energyCoreCost > 0 ? $"{u.energyCoreCost}c" : u.cost.ToString()))}] " +
+                    $"boosted {s.isBoosted} busy {s.Interactor != null && s.Interactor.buildingIsCurrentlyBusyAndCantBeUpgraded}{string.Concat(Research(s).Select(x => $" {x.research.GetType().Name} {x.left} days"))} {(s.Interactor is ScheduledActivationInteractor p ? $"powered {p.IsPoweredUp} " : "")}" +
                     $"hp {(hp != null ? $"{hpValue(hp):0.#}/{hp.maxHp:0.#}" : "-")}");
                 foreach (var a in s.GetComponentsInChildren<AutoAttack>(true))
                     lines.Add($"  attack {a.name} active {a.gameObject.activeInHierarchy} cd {a.cooldownDuration:0.####} recheck {a.recheckTargetInterval:0.####} dmg x{a.DamageMultiplyer:0.####} " +
-                        $"range [{string.Join(",", a.targetPriorities.Select(t => t.range.ToString("0.##")))}]" + (a is AutoAttackTower t ? $" projectiles {t.simultaneousProjectiles}" : ""));
+                        $"range [{string.Join(",", a.targetPriorities.Select(t => t.range.ToString("0.##") + (t.mustHaveTags.Contains(TagManager.ETag.AUTO_Locked) ? "L" : "")))}]" + (a is AutoAttackTower t ? $" projectiles {t.simultaneousProjectiles}" : ""));
                 foreach (var oil in s.GetComponentsInChildren<HotOilTower>(true)) lines.Add($"  oil {oil.name} dmg x{oil.DamageMultiplyer:0.####}");
             }
             if (TagManager.instance != null)
@@ -1192,7 +1393,8 @@ namespace PalaceMod
                     var p = u.GetComponent<PathfindMovementPlayerunit>();
                     var hp = u.GetComponent<Hp>();
                     lines.Add($"unit {u.name} hp {(hp != null ? $"{hpValue(hp):0.#}/{hp.maxHp:0.#}" : "-")} speed {(p != null ? p.movementSpeed.ToString("0.###") : "-")} hold {p?.HoldPosition} " +
-                        $"dmg [{string.Join(",", u.GetComponents<AutoAttack>().Select(a => a.DamageMultiplyer.ToString("0.###")))}]");
+                        $"dmg [{string.Join(",", u.GetComponents<AutoAttack>().Select(a => a.DamageMultiplyer.ToString("0.###")))}] " +
+                        $"targets [{string.Join(",", u.GetComponents<AutoAttack>().Select(a => a is AutoAttackPlayerUnitAdaptiveWeapons w ? w.targetPriorityExts.Count : a.targetPriorities.Count))}] path {p?.targetPriorities.Count}");
                 }
             }
             return string.Join("\n", lines);
@@ -1201,11 +1403,16 @@ namespace PalaceMod
         private static IEnumerable<BuildSlot> Slots() =>
             UnityEngine.Object.FindObjectsOfType<BuildSlot>(false).Where(s => !s.ActivatorUpgradesThis);
 
-        private static BuildSlot FindSlot(string name, bool buyable)
+        private static bool CanPowerUp(BuildSlot s) => s.Level > 0 && s.Interactor is ScheduledActivationInteractor { IsPoweredUp: false };
+
+        private static string CostOf(BuildSlot s) => s.IsBoostAvailable ? $"boost {s.BoostUpgrade.energyCoreCost} cores"
+            : !s.CanBeUpgraded ? "-" : s.NextUpgradeOrBuildEnergyCoreCost > 0 ? $"{s.NextUpgradeOrBuildEnergyCoreCost} cores" : s.NextUpgradeOrBuildCost.ToString();
+
+        private static BuildSlot FindSlot(string name, bool buyable, bool boost = false)
         {
             var player = PlayerInteraction.instance ?? throw new InvalidOperationException("not in a level");
             return Slots()
-                .Where(s => s.buildingName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 && (!buyable || s.CanBeUpgraded))
+                .Where(s => s.buildingName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 && (!buyable || s.CanBeUpgraded || boost && (s.IsBoostAvailable || CanPowerUp(s))))
                 .OrderBy(s => Vector3.Distance(s.transform.position, player.transform.position))
                 .FirstOrDefault() ?? throw new InvalidOperationException($"no {(buyable ? "upgradable " : "")}building matching '{name}'");
         }
@@ -1215,10 +1422,10 @@ namespace PalaceMod
             var hp = s.BuildingParent != null ? s.BuildingParent.GetComponent<Hp>() : null;
             int units = s.GetComponentsInChildren<UnitRespawnerForBuildings>(true).SelectMany(r => r.units).Count(u => u != null && u.gameObject.activeInHierarchy);
             var mesh = s.MainMesh != null && s.MainMesh.sharedMesh != null ? s.MainMesh.sharedMesh.name : "-";
-            return $"{s.buildingName} @{s.transform.position:F0}: level {s.Level}, branches [{string.Join(",", s.AppliedUpgrades)}], income {s.GoldIncome}, " +
+            return $"{s.buildingName} @{s.transform.position:F0}: level {s.Level}, branches [{string.Join(",", s.AppliedUpgrades)}], income {s.GoldIncome}{(s.EnergyCoreIncome > 0 ? $" / {s.EnergyCoreIncome} cores" : "")}, " +
                 $"hp {(hp != null ? $"{hpValue(hp):0}/{hp.maxHp:0}" : "-")}, units {units}, mesh {mesh}, " +
-                $"next cost {(s.CanBeUpgraded ? s.NextUpgradeOrBuildCost.ToString() : "-")}, harvested {(s.Interactor != null && harvestedToday(s.Interactor))}, " +
-                $"gold {PlayerInteraction.instance?.Balance}" +
+                $"next cost {CostOf(s)}{(s.isBoosted ? ", boosted" : "")}, harvested {(s.Interactor != null && harvestedToday(s.Interactor))}, " +
+                $"gold {PlayerInteraction.instance?.Balance}, cores {PlayerInteraction.instance?.EnergyCoreBalance}" +
                 string.Concat(s.GetComponentsInChildren<AutoAttack>(false).Select(a =>
                     $"\n  {a.GetType().Name} on {a.name}: cooldown {a.cooldownDuration:0.###}, dmg x{a.DamageMultiplyer:0.###}, weapon {(a.weapon != null ? a.weapon.name : "-")}, " +
                     $"range [{string.Join(",", a.targetPriorities.Select(t => t.range.ToString("0.#")))}]" +
@@ -1233,13 +1440,15 @@ namespace PalaceMod
             interactor.InteractionBegin(player);
             float end = Time.time + 8f;
             int level = interactor.targetBuilding.Level;
-            while (Time.time < end && interactor.targetBuilding.Level == level && !interactor.IsWaitingForChoice)
+            bool boosted = interactor.targetBuilding.isBoosted;
+            bool powering = CanPowerUp(interactor.targetBuilding);
+            while (Time.time < end && interactor.targetBuilding.Level == level && powering == CanPowerUp(interactor.targetBuilding) && interactor.targetBuilding.isBoosted == boosted && !interactor.IsWaitingForChoice)
             {
                 interactor.InteractionHold(player);
                 yield return null;
             }
             interactor.InteractionEnd(player);
-            Log.For<UndoUpgradeManager>().Info($"hold: {interactor.targetBuilding.buildingName} level {level} -> {interactor.targetBuilding.Level}, waiting for choice {interactor.IsWaitingForChoice}, gold {player.Balance}");
+            Log.For<UndoUpgradeManager>().Info($"hold: {interactor.targetBuilding.buildingName} level {level} -> {interactor.targetBuilding.Level}, boosted {interactor.targetBuilding.isBoosted}, waiting for choice {interactor.IsWaitingForChoice}, gold {player.Balance}, cores {player.EnergyCoreBalance}");
         }
 
         private static string Buy(string[] args)
@@ -1249,17 +1458,20 @@ namespace PalaceMod
                 return string.Join("\n", Slots().Where(s => s.CanBeUpgraded)
                     .OrderBy(s => Vector3.Distance(s.transform.position, player.transform.position))
                     .Take(25)
-                    .Select(s => $"{s.buildingName} level {s.Level} cost {s.NextUpgradeOrBuildCost} " +
+                    .Select(s => $"{s.buildingName} level {s.Level} cost {CostOf(s)} " +
                         $"branches {s.Upgrades[s.Level].upgradeBranches.Count} dist {Vector3.Distance(s.transform.position, player.transform.position):0}"));
             int branch = -1;
             var nameParts = args.ToList();
             if (nameParts.Count > 1 && int.TryParse(nameParts[^1], out branch)) nameParts.RemoveAt(nameParts.Count - 1);
             else branch = -1;
             var slot = FindSlot(string.Join(" ", nameParts), buyable: true);
-            int cost = slot.NextUpgradeOrBuildCost;
+            int cores = slot.NextUpgradeOrBuildEnergyCoreCost, cost = cores > 0 ? 0 : slot.NextUpgradeOrBuildCost;
             if (player.Balance < cost) throw new InvalidOperationException($"need {cost} gold, have {player.Balance}");
-            player.SpendCoins(cost);
-            devPaid = cost;
+            if (player.EnergyCoreBalance < cores) throw new InvalidOperationException($"need {cores} energy cores, have {player.EnergyCoreBalance}");
+            if (cost > 0) player.SpendCoins(cost);
+            if (cores > 0) player.SpendEnergyCores(cores);
+            string paid = cores > 0 ? $"{cores} cores" : cost.ToString();
+            devPaid = (cost, cores);
             var upgrade = slot.Upgrades[slot.Level];
             if (branch >= 0 && upgrade.upgradeBranches.Count > 1)
             {
@@ -1268,12 +1480,12 @@ namespace PalaceMod
                 // Pick the branch the way the choice screen does; the choice coroutine completes on its next frame.
                 ChoiceManager.instance.choiceToReturn = upgrade.upgradeBranches[branch].choiceDetails;
                 UIFrameManager.instance.CloseActiveFrame();
-                return $"paid {cost}; choosing branch {branch} ({upgrade.upgradeBranches[branch].choiceDetails.name}) on {slot.buildingName}";
+                return $"paid {paid}; choosing branch {branch} ({upgrade.upgradeBranches[branch].choiceDetails.name}) on {slot.buildingName}";
             }
             slot.TryToBuildOrUpgradeAndPay(player, _presentChoice: false);
             devPaid = null;
             slot.Interactor?.MarkAsHarvested();   // as BuildComplete does after a real build
-            return $"paid {cost}; " + Describe(slot);
+            return $"paid {paid}; " + Describe(slot);
         }
 
         private static string Scan()

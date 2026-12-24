@@ -160,27 +160,71 @@ namespace PalaceMod.Profiles
             Store.Delete(profile.id);
         }
 
-        /// <summary>Resets the progression singletons the save file feeds and re-reads it, in place.</summary>
+        /// <summary>Resets the progression singletons the save files feed, for both realms, and re-reads the files, in
+        /// place. LoadGame only sets what a file contains, so anything not cleared here would leak from the outgoing
+        /// profile into the incoming one (and be saved there) when that has no Craaghelm save or an older one.</summary>
         private void ReloadGameState()
         {
             var levels = LevelProgressManager.instance;
             levels.SceneNameToLevelData.Clear();
             levels.tipsShown.Clear();
+            levels.craaghelmTipsShown.Clear();
             levels.EternalTrialsHighscore = 0;
-            if (PerkManager.instance != null)
-            {
-                PerkManager.ClearAllEquipped();
-                PerkManager.instance.level = 1;
-                PerkManager.instance.xp = 0;
-            }
+            PerkManager.ClearAllEquipped();
+            PerkManager.ResetAllProgress();
+            ForgetWardrobe();
             MatchSaveLoadHandler.SetToTutorialMap();
             MatchSaveLoadHandler.OverwriteCurrentSave = false;
             // The Eternal Trials run is cached statically and re-read from its file on next use.
             AccessTools.Field(typeof(EternalTrialsRunManager), "currentRun").SetValue(null, null);
             AccessTools.Field(typeof(EternalTrialsRunManager), "lastDiscardedRun").SetValue(null, null);
             AccessTools.Field(typeof(EternalTrialsRunManager), "freshRunSeed").SetValue(null, 0);
-            AccessTools.Method(typeof(SaveLoadManager), "LoadGame").Invoke(SaveLoadManager.instance, [false]);
-            Log.Info($"Loaded \"{Store.Active.name}\": perk level {PerkManager.instance?.level}, {levels.SceneNameToLevelData.Count} levels with progress");
+            // Which level select Play opens, and where the king stands on it.
+            AccessTools.Method(typeof(SceneTransitionManager), "LoadPlayerPrefs").Invoke(SceneTransitionManager.instance, null);
+            var saves = SaveLoadManager.instance;
+            saves.ResetTutorialWarning();
+            saves.ResetTutorialOpened();
+            AccessTools.Method(typeof(SaveLoadManager), "LoadGame").Invoke(saves, [false]);
+            Log.Info($"Loaded \"{Store.Active.name}\": {Progress()}");
+        }
+
+        // Back to how the wardrobe is before a save is read (-1: not chosen). The game's own reset sets the defaults
+        // instead, which would hide the choice an older profile keeps in PlayerPrefs.
+        private static void ForgetWardrobe()
+        {
+            var wardrobe = PlayerWardrobeManager.instance;
+            if (wardrobe == null) return;
+            foreach (bool craaghelm in new[] { false, true })
+            {
+                foreach (WardrobeScriptableObject.ItemType type in Enum.GetValues(typeof(WardrobeScriptableObject.ItemType)))
+                {
+                    wardrobe.SetItemIndex(-1, type, craaghelm);
+                    wardrobe.SetMatIndex(-1, type, craaghelm);
+                    wardrobe.SetMatIndex(-1, type, craaghelm, isCloth: false);
+                }
+                wardrobe.ResetElementStateList(craaghelm);
+            }
+        }
+
+        private static string Progress()
+        {
+            var perks = PerkManager.instance;
+            var levels = LevelProgressManager.instance;
+            if (perks == null || levels == null) return "not loaded";
+            var names = levels.SceneNameToLevelData.Where(l => l.Value.beatenBest || l.Value.highscoreBest > 0).Select(l => l.Key).ToList();
+            int craaghelm = names.Count(DlcConfiguration.IsDlcMap);
+            return $"level {perks.GetBaseGameLevel()} (xp {perks.GetBaseGameXP()}), {names.Count - craaghelm} levels with progress; "
+                + $"Craaghelm level {perks.GetCraaghelmLevel()} (xp {perks.GetCraaghelmXP()}), {craaghelm} levels with progress";
+        }
+
+        private static string Wardrobe()
+        {
+            var w = PlayerWardrobeManager.instance;
+            if (w == null) return "none";
+            var types = (WardrobeScriptableObject.ItemType[])Enum.GetValues(typeof(WardrobeScriptableObject.ItemType));
+            string Realm(bool craaghelm) => string.Join(" ", types.Select(t => $"{t}={w.GetItemIndex(t, craaghelm)}/{w.GetMatIndex(t, craaghelm)}"))
+                + $" seen={w.GetElementStatesList(craaghelm).Count(e => e.hasBeenSelected)}";
+            return $"{Realm(false)}; Craaghelm {Realm(true)}";
         }
 
         // While a profile name is being typed, the game's menus mustn't read the keys (WASD navigates, Esc closes).
@@ -198,26 +242,38 @@ namespace PalaceMod.Profiles
 
         // ---- PlayerPrefs ------------------------------------------------------------------------------------------
 
-        /// <summary>The PlayerPrefs that are progression: the wardrobe (the game's reset clears it too) and the Eternal
-        /// Trials seed that goes with the Eternal Trials run file. All ints.</summary>
+        /// <summary>The PlayerPrefs that are progression: what the game's own reset clears (the wardrobe, which the save
+        /// files now hold too but old saves only keep here, and the last level entered) and the Eternal Trials seed that
+        /// goes with the Eternal Trials run file.</summary>
         private sealed class PlayerPrefsAdapter : IProfilePrefs
         {
-            private static readonly string[] Keys =
+            private static readonly string[] Ints =
             [
                 "wardrobeItem_Crown", "wardrobeItem_Armour", "wardrobeItem_Cape", "wardrobeItem_Mount",
                 "Material_Crown", "Material_Armour", "Material_Cape", "Material_Mount",
+                "wardrobeItem_Crown_Craaghelm", "wardrobeItem_Armour_Craaghelm", "wardrobeItem_Cape_Craaghelm", "wardrobeItem_Mount_Craaghelm",
+                "Material_Crown_Craaghelm", "Material_Armour_Craaghelm", "Material_Cape_Cloth_Craaghelm", "Material_Cape_Metal_Craaghelm",
+                "Material_Mount_Craaghelm",
                 "EternalTrials_FreshRunSeed",
             ];
 
-            public List<ProfileStore.PrefValue> Read() =>
-                Keys.Select(k => new ProfileStore.PrefValue { key = k, present = PlayerPrefs.HasKey(k), value = PlayerPrefs.GetInt(k) }).ToList();
+            private static readonly string[] Strings = ["LastLevelEntered", "LastLevelSelectEntered"];
 
+            public List<ProfileStore.PrefValue> Read() =>
+                Ints.Select(k => new ProfileStore.PrefValue { key = k, present = PlayerPrefs.HasKey(k), value = PlayerPrefs.GetInt(k) })
+                    .Concat(Strings.Select(k => new ProfileStore.PrefValue { key = k, present = PlayerPrefs.HasKey(k), text = PlayerPrefs.GetString(k) }))
+                    .ToList();
+
+            // A snapshot from an older version doesn't list every key: those it doesn't know are cleared, or they'd keep
+            // the outgoing profile's value.
             public void Write(List<ProfileStore.PrefValue> values)
             {
-                foreach (var v in values.Where(v => Keys.Contains(v.key)))
+                foreach (string key in Ints.Concat(Strings))
                 {
-                    if (v.present) PlayerPrefs.SetInt(v.key, v.value);
-                    else PlayerPrefs.DeleteKey(v.key);
+                    var saved = values.FirstOrDefault(v => v.key == key);
+                    if (saved is not { present: true }) PlayerPrefs.DeleteKey(key);
+                    else if (Strings.Contains(key)) PlayerPrefs.SetString(key, saved.text ?? "");
+                    else PlayerPrefs.SetInt(key, saved.value);
                 }
                 PlayerPrefs.Save();
             }
@@ -241,7 +297,8 @@ namespace PalaceMod.Profiles
                     case "list":
                         return $"root: {Store.Root}\n" + string.Join("\n", Store.Profiles.Select(p =>
                             $"{(p.id == Store.Active.id ? "*" : " ")} {p.name} [{p.id}]")) + $"\nlive files: {string.Join(", ", Store.LiveFiles().Select(Path.GetFileName))}" +
-                            $"\nperk level {PerkManager.instance?.level}, xp {PerkManager.instance?.xp}, levels {LevelProgressManager.instance?.SceneNameToLevelData.Count}";
+                            $"\n{Progress()}\nwardrobe (item/material): {Wardrobe()}" +
+                            $"\nlast level \"{SceneTransitionManager.instance?.LastLevelEntered}\", last level select \"{SceneTransitionManager.instance?.LastLevelSelectEntered}\"";
                     case "new":
                         return $"switched to new profile \"{CreateAndSwitch(args.Length > 1 ? string.Join(" ", args.Skip(1)) : null).name}\"";
                     case "switch":
