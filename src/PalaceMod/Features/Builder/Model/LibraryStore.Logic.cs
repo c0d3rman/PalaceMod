@@ -24,7 +24,7 @@ namespace PalaceMod.Builder.Model
     public sealed partial class LibraryStore
     {
         /// <summary>A kind of shared logic definition kept in the library.</summary>
-        public enum LogicKind { Entity, Status, Preset }
+        public enum LogicKind { Entity, Status, Preset, Slot }
 
         private static readonly JsonSerializer LogicSerializer = JsonSerializer.Create(new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
 
@@ -40,15 +40,17 @@ namespace PalaceMod.Builder.Model
             [LogicKind.Entity] = new(StringComparer.Ordinal),
             [LogicKind.Status] = new(StringComparer.Ordinal),
             [LogicKind.Preset] = new(StringComparer.Ordinal),
+            [LogicKind.Slot] = new(StringComparer.Ordinal),
         };
 
-        private static string Field(LogicKind k) => k switch { LogicKind.Entity => "entities", LogicKind.Status => "statuses", _ => "presets" };
-        public string LogicDir(LogicKind k) => Path.Combine(Root, Field(k));
+        private static string Field(LogicKind k) => k switch { LogicKind.Entity => "entities", LogicKind.Status => "statuses", LogicKind.Slot => "slotTemplates", _ => "presets" };
+        public string LogicDir(LogicKind k) => Path.Combine(Root, k == LogicKind.Slot ? "slots" : Field(k));
         public string LogicFile(LogicKind k, string id) => Path.Combine(LogicDir(k), id + ".json");
 
         public IEnumerable<string> LogicIds(LogicKind k) => logicItems[k].Keys;
         public EntityDef Entity(string id) => Get<EntityDef>(LogicKind.Entity, id);
         public StatusDef Status(string id) => Get<StatusDef>(LogicKind.Status, id);
+        public SlotTemplateDef SlotTemplate(string id) => Get<SlotTemplateDef>(LogicKind.Slot, id);
         /// <summary>A library preset (what Presets.Library looks up).</summary>
         public PresetDef Preset(string id) => Get<PresetDef>(LogicKind.Preset, id);
         public IReadOnlyList<PresetDef> AllPresets() => logicItems[LogicKind.Preset].Values.OrderBy(e => e.Id, StringComparer.Ordinal).Select(e => e.Def.ToObject<PresetDef>(LogicSerializer)).ToList();
@@ -94,6 +96,8 @@ namespace PalaceMod.Builder.Model
             var e = logicItems[LogicKind.Entity].Values.OrderBy(x => x.Id, StringComparer.Ordinal).Select(x => x.Def.ToObject<EntityDef>(LogicSerializer)).ToList();
             var s = logicItems[LogicKind.Status].Values.OrderBy(x => x.Id, StringComparer.Ordinal).Select(x => x.Def.ToObject<StatusDef>(LogicSerializer)).ToList();
             var p = logicItems[LogicKind.Preset].Values.OrderBy(x => x.Id, StringComparer.Ordinal).Select(x => x.Def.ToObject<PresetDef>(LogicSerializer)).ToList();
+            var t = logicItems[LogicKind.Slot].Values.OrderBy(x => x.Id, StringComparer.Ordinal).Select(x => x.Def.ToObject<SlotTemplateDef>(LogicSerializer)).ToList();
+            if (t.Count > 0) (pack.SlotTemplates ??= []).AddRange(t);
             if (e.Count > 0) (pack.Entities ??= []).AddRange(e);
             if (s.Count > 0) (pack.Statuses ??= []).AddRange(s);
             if (p.Count > 0) (pack.Presets ??= []).AddRange(p);
@@ -101,7 +105,7 @@ namespace PalaceMod.Builder.Model
 
         private static IEnumerable<JObject> LogicList(DesignPack pack, LogicKind k)
         {
-            IEnumerable<object> items = k switch { LogicKind.Entity => pack?.Entities, LogicKind.Status => pack?.Statuses, _ => pack?.Presets };
+            IEnumerable<object> items = k switch { LogicKind.Entity => pack?.Entities, LogicKind.Status => pack?.Statuses, LogicKind.Slot => pack?.SlotTemplates, _ => pack?.Presets };
             return (items ?? []).Where(x => x != null).Select(x => JObject.FromObject(x, LogicSerializer));
         }
 
@@ -142,7 +146,7 @@ namespace PalaceMod.Builder.Model
                 [Field(k)] = new JArray(def.DeepClone()),
             };
             meta = meta == null ? new JObject() : (JObject)meta.DeepClone();
-            meta["kind"] = k switch { LogicKind.Entity => "entity", LogicKind.Status => "status", _ => "preset" };
+            meta["kind"] = k switch { LogicKind.Entity => "entity", LogicKind.Status => "status", LogicKind.Slot => "slotTemplate", _ => "preset" };
             meta["created"] ??= DateTime.UtcNow.ToString("o");
             file[MetaField] = meta;
             string path = LogicFile(k, id);
@@ -197,6 +201,7 @@ namespace PalaceMod.Builder.Model
             var r = new Dictionary<LogicKind, HashSet<string>>
             {
                 [LogicKind.Entity] = new(StringComparer.Ordinal), [LogicKind.Status] = new(StringComparer.Ordinal), [LogicKind.Preset] = new(StringComparer.Ordinal),
+                [LogicKind.Slot] = new(StringComparer.Ordinal),
             };
             foreach (var v in LogicRefs.TemplateValues(root)) r[LogicKind.Entity].Add(ContentRef.Parse((string)v).Id ?? (string)v);
             void Walk(JToken t, string prop, string parentProp)
@@ -214,6 +219,7 @@ namespace PalaceMod.Builder.Model
                         string s = (string)v;
                         if (prop == "entity") r[LogicKind.Entity].Add(s);
                         if (prop == "status" || prop == "statuses") r[LogicKind.Status].Add(s);
+                        if (prop == "template") r[LogicKind.Slot].Add(s);
                         if (prop == "preset") r[LogicKind.Preset].Add(s);
                         foreach (Match m in TemplateInText.Matches(s)) r[LogicKind.Entity].Add(m.Groups[1].Value);
                         foreach (Match m in StatusInText.Matches(s)) r[LogicKind.Status].Add(m.Groups[1].Value);
@@ -235,7 +241,7 @@ namespace PalaceMod.Builder.Model
                 bool added = false;
                 foreach (var k in logicItems.Keys)
                 {
-                    IEnumerable<object> have = k switch { LogicKind.Entity => pack.Entities, LogicKind.Status => pack.Statuses, _ => pack.Presets };
+                    IEnumerable<object> have = k switch { LogicKind.Entity => pack.Entities, LogicKind.Status => pack.Statuses, LogicKind.Slot => pack.SlotTemplates, _ => pack.Presets };
                     var ids = new HashSet<string>((have ?? []).Select(x => (string)JObject.FromObject(x, LogicSerializer)["id"]));
                     foreach (var id in refs[k].Where(id => !ids.Contains(id) && logicItems[k].ContainsKey(id)).OrderBy(x => x, StringComparer.Ordinal))
                     {
@@ -244,6 +250,7 @@ namespace PalaceMod.Builder.Model
                         {
                             case LogicKind.Entity: (pack.Entities ??= []).Add(def.ToObject<EntityDef>(LogicSerializer)); break;
                             case LogicKind.Status: (pack.Statuses ??= []).Add(def.ToObject<StatusDef>(LogicSerializer)); break;
+                            case LogicKind.Slot: (pack.SlotTemplates ??= []).Add(def.ToObject<SlotTemplateDef>(LogicSerializer)); break;
                             default: (pack.Presets ??= []).Add(def.ToObject<PresetDef>(LogicSerializer)); break;
                         }
                         added = true;
@@ -310,7 +317,7 @@ namespace PalaceMod.Builder.Model
                     {
                         string s = (string)v;
                         bool idField = prop == "id";
-                        if (map.TryGetValue(s, out var to) && (k == LogicKind.Entity && prop == "entity" || k == LogicKind.Status && prop is "status" or "statuses" || k == LogicKind.Preset && prop == "preset"))
+                        if (map.TryGetValue(s, out var to) && (k == LogicKind.Entity && prop == "entity" || k == LogicKind.Status && prop is "status" or "statuses" || k == LogicKind.Preset && prop == "preset" || k == LogicKind.Slot && prop == "template"))
                         { v.Value = to; break; }
                         var rx = k == LogicKind.Entity ? TemplateInText : k == LogicKind.Status ? StatusInText : null;
                         if (rx != null && !idField)
@@ -330,6 +337,7 @@ namespace PalaceMod.Builder.Model
             pack.Entities = back.Entities;
             pack.Statuses = back.Statuses;
             pack.Presets = back.Presets;
+            pack.SlotTemplates = back.SlotTemplates;
         }
     }
 }

@@ -271,7 +271,12 @@ namespace PalaceMod.Builder.Model
                     if (!Ids.IsValid(a.Id)) Error(ap + ".id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'");
                     else if (!placed.Add(a.Id)) Error(ap + ".id", $"\"{a.Id}\" is used twice in this level");
                     var abase = ContentRef.Parse(a.Base ?? "");
-                    if (abase.Kind == RefKind.Building)
+                    if (a.Template != null)
+                    {
+                        if (a.Base != null) Error(ap + ".base", "give a base or a template, not both");
+                        if (pack.FindSlotTemplate(a.Template) == null) Error(ap + ".template", $"no slot template \"{a.Template}\" in this pack");
+                    }
+                    else if (abase.Kind == RefKind.Building)
                     {
                         if (BuildingRefs.PathOf(abase.Id) == null)
                             Error(ap + ".base", $"no building kind \"{abase.Id}\" (kinds: {string.Join(", ", BuildingRefs.Kinds.Select(k => k.Id))})");

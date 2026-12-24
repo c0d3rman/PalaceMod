@@ -15,18 +15,19 @@ namespace PalaceMod.Builder.Level
     internal static class AddedSlotSaves
     {
         /// <summary>Call once the clones are in the scene (active, before their Start). Returns how many were loaded.</summary>
-        public static int Join(Scene scene, string packId, string levelId, IEnumerable<(string id, GameObject go)> added)
+        public static int Join(Scene scene, string packId, string levelId, IEnumerable<(string id, GameObject slot, GameObject root)> added)
         {
             var loader = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<LocalMatchSaveLoad>(true)).FirstOrDefault();
             if (loader == null) return 0;
             var entities = new List<SaveLoadEntity>();
-            foreach (var (id, go) in added)
+            foreach (var (id, slot, go) in added)
             {
                 if (go == null) continue;
                 foreach (var sle in go.GetComponentsInChildren<SaveLoadEntity>(true))
                 {
-                    // The root got its GUID from the overlay; children of a copied slot would share their source's.
-                    if (sle.gameObject != go) LayoutScene.SetGuid(sle.gameObject, LayoutScene.Guid(packId, levelId, id + "/" + RelativePath(go.transform, sle.transform)));
+                    // The slot got its GUID from the overlay; everything else in the copy would share its source's.
+                    var from = sle.transform.IsChildOf(slot.transform) ? slot.transform : go.transform;
+                    if (sle.gameObject != slot) LayoutScene.SetGuid(sle.gameObject, LayoutScene.Guid(packId, levelId, id + (from == slot.transform ? "/" : "/../") + RelativePath(from, sle.transform)));
                     entities.Add(sle);
                 }
             }

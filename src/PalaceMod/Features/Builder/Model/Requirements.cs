@@ -168,7 +168,7 @@ namespace PalaceMod.Builder.Model
                     {
                         string baseName = ContentRef.Parse(a.Base ?? "").Id;
                         // A standard building (building:<kind>) has no map prerequisite of its own: castle level 1.
-                        r = LevelBases.IsEmpty(l) || BuildingRefs.IsBuilding(a.Base) ? CastleLevel(1)
+                        r = LevelBases.IsEmpty(l) || BuildingRefs.IsBuilding(a.Base) || a.Template != null ? CastleLevel(1)
                             : baseName != null && host.Native.TryGetValue(baseName, out var nb) ? nb : null;
                     }
                 }

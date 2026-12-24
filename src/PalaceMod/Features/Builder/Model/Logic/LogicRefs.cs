@@ -40,7 +40,7 @@ namespace PalaceMod.Builder.Model.Logic
                         yield break;
                     }
                     if (o["launch"] is JObject launch && launch["entity"] is JValue le && le.Type == JTokenType.String && !((string)le).StartsWith("=")) yield return le;
-                    foreach (var key in new[] { "do", "rules", "attacks", "places", "attach", "logic" })
+                    foreach (var key in new[] { "do", "undo", "rules", "attacks", "places", "attach", "logic", "slotTemplates", "levels", "choices" })
                         if (o[key] is JToken child && child.Type != JTokenType.String)
                             foreach (var v in TemplateValues(child is JObject attach && key == "attach" ? new JArray(attach.Properties().Select(x => x.Value)) : child)) yield return v;
                     break;

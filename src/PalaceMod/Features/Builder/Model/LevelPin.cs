@@ -55,7 +55,7 @@ namespace PalaceMod.Builder.Model
         private static string SlotSet(LevelDef level)
         {
             if (level == null) return "";
-            var added = (level.BuildSlots?.Add ?? []).Where(a => a?.Id != null).Select(a => "+" + a.Id + ":" + a.Base);
+            var added = (level.BuildSlots?.Add ?? []).Where(a => a?.Id != null).Select(a => "+" + a.Id + ":" + a.Base + (a.Template != null ? "template " + a.Template : ""));
             var removed = (level.BuildSlots?.Remove ?? []).Where(r => r != null).Select(r => "-" + r);
             return "base=" + (level.Base ?? "") + ";" + string.Join(";", added.Concat(removed).OrderBy(s => s, StringComparer.Ordinal));
         }

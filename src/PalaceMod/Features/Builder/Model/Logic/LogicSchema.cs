@@ -841,7 +841,7 @@ namespace PalaceMod.Builder.Model.Logic
             }
             var template = new[] { ("visual", "visual"), ("body", "body"), ("projectile", "projectile"), ("mover", "mover"), ("area", "area"),
                 ("pickup", "pickup"), ("interact", "interact"), ("attacks[]", "attack"), ("movement", "movement"), ("parts[]", "part"), ("light", "light") };
-            C("pack", typeof(DesignPack), ("units[]", "unit"), ("entities[]", "entity"), ("statuses[]", "status"), ("presets[]", "preset"), ("levels[]", "level"));
+            C("pack", typeof(DesignPack), ("units[]", "unit"), ("entities[]", "entity"), ("statuses[]", "status"), ("presets[]", "preset"), ("levels[]", "level"), ("slotTemplates[]", "slotTemplate"));
             C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"));
             C("level", typeof(LevelDef), ("logic", "logic"));
             C("entity", typeof(EntityDef), template);
@@ -863,6 +863,12 @@ namespace PalaceMod.Builder.Model.Logic
             C("interact", typeof(InteractDef), ("choices[]", "choice"), ("pay[]", "pay"));
             C("choice", typeof(ChoiceDef), ("pay[]", "pay"));
             C("pay", typeof(PayDef));
+            C("slotTemplate", typeof(SlotTemplateDef), ("empty", "slotEmpty"), ("body", "slotBody"), ("levels[]", "slotLevel"), ("parts[]", "part"), ("pair", "slotPair"));
+            C("slotEmpty", typeof(SlotEmptyDef));
+            C("slotBody", typeof(SlotBodyDef));
+            C("slotLevel", typeof(SlotLevelDef), ("choices[]", "slotChoice"));
+            C("slotChoice", typeof(SlotChoiceDef));
+            C("slotPair", typeof(SlotPairDef));
             C("part", typeof(PartDef));
             C("attack", typeof(AttackDef), ("launch", "launch"));
             C("launch", typeof(LaunchDef));
