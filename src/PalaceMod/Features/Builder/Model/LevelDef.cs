@@ -41,15 +41,6 @@ namespace PalaceMod.Builder.Model
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 
-    /// <summary>The maps whose colour schemes a level or prop can take ("colors").</summary>
-    public static class LevelColors
-    {
-        public static readonly string[] Maps = ["Neuland", "Nordfels", "Durststein", "Frostsee", "Uferwind", "Sturmklamm", "Wildbach", "Moorweg", "Freifort", "Totend"];
-
-        /// <summary>A display name from Maps, or a scene name such as "Neuland(Tutorial)".</summary>
-        public static bool IsMap(string map) => map != null && System.Array.IndexOf(Maps, map.Split('(')[0]) >= 0;
-    }
-
     /// <summary>A named set of a level's objects the Studio selects together. Members are Studio item keys
     /// ("slot:&lt;name&gt;", "add:&lt;id&gt;", "prop:&lt;id&gt;", "line:&lt;name&gt;").</summary>
     public sealed class GroupDef

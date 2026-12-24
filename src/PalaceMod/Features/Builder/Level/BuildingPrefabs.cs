@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using PalaceMod.Builder.Library;
 using PalaceMod.Builder.Model;
 using UnityEngine;
 
 /*
-    The game's standard buildings (Model.BuildingRefs): every player building kind is a Resources prefab holding the
+    The game's standard buildings (Model.BuildingRefs, listed by Library/GameContent): every player building kind is a Resources prefab holding the
     whole build slot (BuildSlot with its upgrade tree, blueprint and built looks, interactor, troops, upgrade effects),
     and each map's slots of that kind are instances of it. A level adds a kind its host lacks by instantiating the
     prefab exactly like a cloned host slot ("building:mill" on Frostsee): LevelOverlay for play, the Studio's palette
@@ -22,11 +23,14 @@ namespace PalaceMod.Builder.Level
         public static BuildSlot Load(string id)
         {
             if (id == null) return null;
+            var kind = GameContent.Catalog.Building(id);
+            if (!GameContent.Has(kind?.Dlc)) return null;
             if (cache.TryGetValue(id, out var s) && s != null) return s;
-            string path = BuildingRefs.PathOf(id);
+            string path = kind?.Path ?? BuildingRefs.PathOf(id);
             if (path == null) return null;
             var go = Resources.Load<GameObject>(path);
-            s = go != null ? go.GetComponent<BuildSlot>() : null;
+            // Some prefabs are a small scene around the slot (a drawbridge and its lever).
+            s = go != null ? go.GetComponentInChildren<BuildSlot>(true) : null;
             if (s == null) Log.For<BuilderManager>().Warn($"No standard building \"{path}\" in the game's resources");
             cache[id] = s;
             return s;
@@ -39,9 +43,23 @@ namespace PalaceMod.Builder.Level
             return r.Kind == RefKind.Building ? Load(r.Id) : null;
         }
 
-        /// <summary>Every standard building that loads, with its kind id.</summary>
+        /// <summary>Every standard building the player can use that loads, with its kind id.</summary>
         public static IEnumerable<(string Id, BuildSlot Slot)> All() =>
-            BuildingRefs.Kinds.Select(k => (k.Id, Load(k.Id))).Where(k => k.Item2 != null);
+            GameContent.Buildings.Select(k => (k.Id, Load(k.Id))).Where(k => k.Item2 != null).ToList();
+
+        /// <summary>What a kind is called: the building's own name, or, when the game gives several kinds that name
+        /// ("House" is also the dwarves'), the prefab's ("Dwarf House").</summary>
+        public static string TypeName(string id, BuildSlot slot)
+        {
+            var kind = GameContent.Catalog.Building(id);
+            if (kind?.Dlc == null || GameContent.Catalog.Buildings.Count(b => b.Name == kind.Name) < 2) return LayoutScene.TypeName(slot);
+            // "Dwarf Draw Bridge S", "TunnelPair Reskins_FreeTunnel2", "DwarfHouse Variant" as words.
+            string name = slot.transform.root.name;
+            int bracket = name.IndexOf('[');
+            if (bracket > 0) name = name.Substring(0, bracket);
+            name = System.Text.RegularExpressions.Regex.Replace(name.Replace("Reskins_", " ").Replace('_', ' ').Replace("Variant", ""), "(?<=[a-z])(?=[A-Z0-9])", " ");
+            return string.Join(" ", name.Split([' '], StringSplitOptions.RemoveEmptyEntries));
+        }
 
         /// <summary>Dev (`builder-level buildings`): each standard building's tree, and how the loaded map's own slots of
         /// that kind differ from it (costs, income, choices, HP, cap, children).</summary>

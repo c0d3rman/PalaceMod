@@ -13,7 +13,7 @@ using UnityEngine;
     Every map recolours the same shared FlatKit materials in ColorAndLightManager.ApplyColorScheme from its Colorscheme
     asset, so a library prop drawn with the host's material takes the host's colours. A map's Colorscheme is read from
     the player's install (catalog "colorschemes", AssetFileReader.ReadColorscheme) into a new Colorscheme, cached for the
-    game session. A prop with its own colours gets clones of its materials coloured from that scheme the same way
+    game session, shading overrides included. A prop with its own colours gets clones of its materials coloured from that scheme the same way
     ApplyColorScheme does it; their outlines follow the host's sunlight through the day like the originals. A level's
     scheme goes through the game's own EasySwitchEntireColorSchemeTo (or is in place before ColorAndLightManager.Start).
 */
@@ -32,7 +32,7 @@ namespace PalaceMod.Builder.Library
         {
             var cat = SceneryLibrary.Catalog;
             string key = cat.SchemeMap(map);
-            if (key == null || failed.Contains(key)) return null;
+            if (key == null || failed.Contains(key) || !GameContent.HasMap(key)) return null;
             if (schemes.TryGetValue(key, out var s) && s != null) return s;
             var r = cat.Colorschemes[key];
             try
@@ -49,6 +49,16 @@ namespace PalaceMod.Builder.Library
                     if (f == null || f.FieldType != typeof(Color) || f.IsInitOnly) continue;
                     f.SetValue(s, new Color(kv.Value[0], kv.Value[1], kv.Value[2], kv.Value[3]));
                 }
+                foreach (var kv in raw.Switches) typeof(Colorscheme).GetField(kv.Key)?.SetValue(s, kv.Value);
+                foreach (var kv in raw.Overrides)
+                {
+                    // The building block is fields of the scheme itself; the others are a struct each.
+                    var field = typeof(Colorscheme).GetField(kv.Key);
+                    object block = field != null ? field.GetValue(s) : s;
+                    foreach (var (name, values) in kv.Value)
+                        if (block.GetType().GetField(name) is { } f) f.SetValue(block, ValueOf(f.FieldType, values));
+                    field?.SetValue(s, block);
+                }
                 schemes[key] = s;
                 return s;
             }
@@ -59,6 +69,12 @@ namespace PalaceMod.Builder.Library
                 return null;
             }
         }
+
+        private static object ValueOf(Type type, float[] v) =>
+            type == typeof(Color) ? new Color(v[0], v[1], v[2], v[3])
+            : type == typeof(bool) ? v[0] != 0f
+            : type.IsEnum ? Enum.ToObject(type, (int)v[0])
+            : Convert.ChangeType(v[0], type);
 
         // ---- One prop ----------------------------------------------------------------------------------------------
 
@@ -192,10 +208,41 @@ namespace PalaceMod.Builder.Library
             if (target == null || hostScheme == null) return;
             if (target != hostScheme) target.particlesToAttachToPlayer = hostScheme.particlesToAttachToPlayer;   // keep the host's weather
             levelMap = key;
+            // A DLC's scheme also changes how the shared building and troop materials are shaded, which other schemes
+            // leave alone: put that back before the next scheme, and when the level is left.
+            RestoreShading();
+            if (target != hostScheme && (target.needToOverride || target.needToOverrideAlly || target.needToOverrideAllyRanged)) KeepShading(m);
             bool started = Traverse.Create(m).Field("initialColorscheme").GetValue<Colorscheme>() != null;
             if (!started) { field.SetValue(target); return; }
             try { m.EasySwitchEntireColorSchemeTo(target); }
             catch (Exception e) { Log.Caught($"Switching to {key ?? "the host's"} colours", e); }
+        }
+
+        private static readonly string[] ShadedFields = ["buildingMaterial", "allyMaterial", "allyRangedMaterial"];
+        private static readonly List<(Material Material, Material Before)> shading = [];
+
+        private static void KeepShading(ColorAndLightManager m)
+        {
+            foreach (var name in ShadedFields)
+                if (AccessTools.Field(typeof(ColorAndLightManager), name)?.GetValue(m) is Material mat && mat != null)
+                    shading.Add((mat, new Material(mat) { hideFlags = HideFlags.HideAndDontSave }));
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded -= OnUnloaded;
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnUnloaded;
+        }
+
+        private static void RestoreShading()
+        {
+            foreach (var (mat, before) in shading)
+            {
+                if (mat != null && before != null) mat.CopyPropertiesFromMaterial(before);
+                if (before != null) UnityEngine.Object.Destroy(before);
+            }
+            shading.Clear();
+        }
+
+        private static void OnUnloaded(UnityEngine.SceneManagement.Scene scene)
+        {
+            if (levelOwner == null) RestoreShading();   // the level the scheme was for is gone
         }
     }
 }

@@ -204,8 +204,13 @@ namespace PalaceMod.Builder.Sharing
             string by = string.IsNullOrWhiteSpace(p.Author) ? "" : $" by {p.Author}";
             int assets = p.Assets?.Count ?? 0;
             string source = entry.Source switch { PackSource.BuiltIn => "Built into PalaceMod", PackSource.Plugin => "Installed by a mod", _ => "Yours" };
-            return $"{p.Units?.Count ?? 0} unit(s), {p.WaveSets?.Count ?? 0} wave set(s){(assets > 0 ? $", {assets} asset(s)" : "")}{by}. {source}; id {p.Id}.";
+            string needs = Needs(p) is string dlc ? $" {dlc}." : "";
+            return $"{p.Units?.Count ?? 0} unit(s), {p.WaveSets?.Count ?? 0} wave set(s){(assets > 0 ? $", {assets} asset(s)" : "")}{by}.{needs} {source}; id {p.Id}.";
         }
+
+        /// <summary>"Needs the Craaghelm DLC", from the designs themselves and what the pack says about itself; or null.</summary>
+        private static string Needs(DesignPack p) =>
+            PackDlc.Describe(PackDlc.Of(p, PackDlc.Game).Union(p.Requires?.Dlc ?? []).ToList());
 
         private static void Export(PackEntry entry, bool thunderstore)
         {
@@ -248,8 +253,12 @@ namespace PalaceMod.Builder.Sharing
                 return;
             }
             string name = entry.Pack?.Name ?? entry.Id;
+            // The missing DLC rather than "problems to fix": there's nothing to fix.
+            string missing = issues.Concat(entry.Issues ?? []).FirstOrDefault(i => i.Severity == Severity.Error && i.Message != null && i.Message.EndsWith("DLC, which isn't available here", StringComparison.Ordinal)) != null ? Needs(entry.Pack) : null;
             Log.For<BuilderManager>().Info($"Installed {entry.Id} at {entry.Folder}");
-            if (entry.HasErrors)
+            if (missing != null)
+                Notify.Show($"Imported {name}. {missing}, which isn't available here, so it can't be played", NotifyKind.Warning, 6f, "builder-share");
+            else if (entry.HasErrors)
                 Notify.Show($"Imported {name}, but it has problems to fix in the Builder before it can be played", NotifyKind.Warning, 6f, "builder-share");
             else
                 Notify.Show($"Imported {name}", NotifyKind.Success, 4f, "builder-share");

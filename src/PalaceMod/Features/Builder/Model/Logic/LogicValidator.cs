@@ -847,6 +847,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (e.Visual.Mesh != null && ModelRef.Kind(e.Visual.Mesh) == ModelKind.Invalid)
                         Error(p + ".visual.mesh", "must be \"asset:<key>\", \"mesh:<scenery mesh>\" or \"vanilla:<unit id>\"");
                     else if (game != null && ModelRef.Kind(e.Visual.Mesh, out string uid) == ModelKind.Unit && !game.HasVanillaUnit(uid, null)) Error(p + ".visual.mesh", Validator.Unavailable(game, uid, $"no vanilla unit \"{uid}\""));
+                    else if (ModelRef.Kind(e.Visual.Mesh) == ModelKind.Scenery && (game as IDlcContext)?.DlcOf(e.Visual.Mesh) != null) Error(p + ".visual.mesh", Validator.Unavailable(game, e.Visual.Mesh, null));
                 }
                 if (e.Body != null)
                 {

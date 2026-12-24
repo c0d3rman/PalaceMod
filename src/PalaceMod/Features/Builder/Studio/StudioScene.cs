@@ -126,7 +126,7 @@ namespace PalaceMod.Builder.Studio
             var hostKinds = new HashSet<string>(natives.Values.Where(n => n.CanBase).Select(n => n.Type), StringComparer.Ordinal);
             foreach (var (id, prefab) in BuildingPrefabs.All())
             {
-                string type = LayoutScene.TypeName(prefab);
+                string type = BuildingPrefabs.TypeName(id, prefab);
                 if (!hostKinds.Add(type)) continue;
                 string name = BuildingRefs.Ref(id);
                 var cached = looks.Find("look " + name);

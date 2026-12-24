@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using PalaceMod.Builder.Editor;
 using PalaceMod.Builder.Level;
+using PalaceMod.Builder.Library;
 using PalaceMod.Builder.Model;
 using UnityEngine;
 
@@ -239,10 +240,10 @@ namespace PalaceMod.Builder.Studio
                 if (ws >= 0) Compact(page, page.Row("Edit nights", "▸", "Opens the wave set; Back returns here.", () => BuilderEditor.OpenWaveSet(ws)));
             }
             var palettes = new List<string> { null };
-            palettes.AddRange(LevelColors.Maps);
-            page.Choice("Colours", palettes.Select(m => m == null ? "Map's own" : m).ToList(),
-                () => Math.Max(0, palettes.FindIndex(m => m == Studio.Level?.Colors?.Split('(')[0])),
-                i => Set("Set colours", l => l.Colors = palettes[i]),
+            palettes.AddRange(GameContent.ColorMaps);
+            page.Choice("Colours", palettes.Select(m => m == null ? "Map's own" : SceneryCatalog.DisplayMap(m)).ToList(),
+                () => Math.Max(0, palettes.IndexOf(SceneryLibrary.Catalog.SchemeMap(Studio.Level?.Colors))),
+                i => Set("Set colours", l => l.Colors = palettes[i] == null ? null : SceneryLibrary.Catalog.ColorsValue(palettes[i])),
                 tooltip: () => "The colour scheme of the whole level: ground, scenery, buildings and light.");
             StudioDock.SmallHeader(page, "Paths");
             StudioDock.DetailRow(page, "Check paths", Esc(StudioShell.PathShort), false, null, StudioShell.CheckPaths,

@@ -3,13 +3,16 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using PalaceMod.Builder.Library;
+using PalaceMod.Builder.Model;
 
 namespace PalaceMod.Tests
 {
     /// <summary>
     /// The scenery library's file reader and catalog. A synthetic format-22 file covers the layout; if the game is
-    /// installed (PALACEMOD_GAME_DATA, else the default Steam path on a Mac) every catalog mesh is also read from it.
+    /// installed (PALACEMOD_GAME_DATA, else the default Steam path on a Mac) the whole scan also runs on it.
     /// </summary>
     public static class SceneryLibraryTests
     {
@@ -24,19 +27,151 @@ namespace PalaceMod.Tests
             Assert.Equal("Neuland", SceneryCatalog.DisplayMap("Neuland(Tutorial)"));
         }
 
-        public static void EmbeddedCatalogIsSane()
+        // ---- The installed game's catalogue ----------------------------------------------------------------------
+
+        private static GameScan scan;
+
+        /// <summary>The installed game's catalogue as the mod builds it, or null when no game is installed.</summary>
+        private static SceneryCatalog Catalog()
+        {
+            string data = GameData();
+            if (!Directory.Exists(data)) { Console.WriteLine("        (game not installed; skipped)"); return null; }
+            if (scan == null)
+            {
+                var warnings = new List<string>();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                scan = GameScan.Run(data, Enumerable.Range(1, 8).ToDictionary(i => $"Craaghelm_map0{i}", _ => "Craaghelm"), warnings.Add);
+                Console.WriteLine($"        scanned {data} in {watch.ElapsedMilliseconds} ms: {scan.Maps.Count} maps, {scan.Meshes.Count} meshes, {scan.Buildings.Count} buildings, {warnings.Count} warnings");
+                foreach (var w in warnings) Console.WriteLine("          " + w);
+            }
+            // A fresh copy each time: the catalog completes the entries.
+            var copy = JsonConvert.DeserializeObject<GameScan>(JsonConvert.SerializeObject(scan));
+            return SceneryCatalog.From(copy);
+        }
+
+        private sealed class Legacy
+        {
+            public string name = null, home = null, category = null, file = null;
+            public long pathId = 0;
+            public int vertices = 0;
+            public Dictionary<string, int> maps = null;
+            public List<string> materials = null;
+            public float[] upright = null, scale = null, size = null;
+        }
+
+        /// <summary>Every mesh a level could name before the catalogue was read from the game still means the same mesh,
+        /// drawn the same way.</summary>
+        public static void OldLevelsKeepTheirScenery()
         {
             var c = Catalog();
-            Assert.True(c.Unity == "6000.3.18f1", "unity version");
-            Assert.True(c.Meshes.Count >= 30, $"only {c.Meshes.Count} meshes");
-            Assert.True(c.Meshes.Select(x => x.Name).Distinct().Count() == c.Meshes.Count, "names are unique");
-            foreach (var e in c.Meshes)
+            if (c == null) return;
+            var old = JObject.Parse(File.ReadAllText(Path.Combine(TestData(), "scenery-before-scan.json")))["meshes"].ToObject<List<Legacy>>();
+            Assert.Equal(45, old.Count);
+            foreach (var o in old)
             {
-                Assert.True(c.Maps.Contains(e.Home) && e.Maps.ContainsKey(e.Home), $"{e.Name}: home");
-                Assert.True(e.Upright?.Length == 4 && e.Scale?.Length == 3 && e.Materials.Count > 0 && e.Vertices > 0, $"{e.Name}: fields");
-                Assert.True(c.Find(e.Ref) == e && c.Find(e.Ref + "@" + SceneryCatalog.DisplayMap(e.Home)) == e, $"{e.Name}: find");
+                var e = c.Find("mesh:" + o.name);
+                Assert.True(e != null, $"{o.name}: missing");
+                Assert.Equal("mesh:" + o.name, e.Ref);
+                Assert.True(e.Dlc == null, $"{o.name}: needs no DLC");
+                Assert.Equal(o.home, e.Home);
+                Assert.Equal(o.vertices, e.Vertices);
+                Assert.True(e.Materials.SequenceEqual(o.materials), $"{o.name}: materials {string.Join(",", e.Materials)}");
+                foreach (var kv in o.maps)
+                {
+                    Assert.True(e.Maps.TryGetValue(kv.Key, out int n) && n == kv.Value, $"{o.name}: {kv.Key} x{kv.Value}, now {n}");
+                    Assert.True(c.Find($"mesh:{o.name}@{SceneryCatalog.Short(kv.Key)}") == e, $"{o.name}@{kv.Key}");
+                }
+                Assert.True(Near(e.Upright, o.upright) && Near(e.Scale, o.scale) && Near(e.Size, o.size), $"{o.name}: pose {string.Join(",", e.Upright)} / {string.Join(",", e.Scale)} / {string.Join(",", e.Size)}");
+                if (e.Category != o.category) Console.WriteLine($"        {o.name}: {o.category} -> {e.Category}");
             }
-            Assert.True(c.Find("mesh:Rock A@Nowhere") == null, "a map that doesn't use it");
+            var more = c.Meshes.Where(m => m.Dlc == null && old.All(o => o.name != m.Name)).Select(m => m.Name).ToList();
+            Console.WriteLine("        new base scenery: " + string.Join(", ", more));
+        }
+
+        private static bool Near(float[] a, float[] b) => a.Length == b.Length && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d < 0.002f);
+
+        private static string TestData()
+        {
+            string dir = AppContext.BaseDirectory;
+            while (dir != null && !Directory.Exists(Path.Combine(dir, "tests/PalaceMod.Tests/data"))) dir = Path.GetDirectoryName(dir);
+            return Path.Combine(dir ?? throw new DirectoryNotFoundException("tests/PalaceMod.Tests/data"), "tests/PalaceMod.Tests/data");
+        }
+
+        public static void DlcContentSaysSo()
+        {
+            var c = Catalog();
+            if (c == null) return;
+            var dlc = c.Meshes.Where(m => m.Dlc != null).ToList();
+            Console.WriteLine($"        {c.Meshes.Count} meshes, {dlc.Count} of the DLC: {string.Join(", ", c.Meshes.GroupBy(m => m.Category).Select(g => $"{g.Key} {g.Count()}"))}");
+            Assert.True(c.Meshes.Select(m => m.Ref).Distinct().Count() == c.Meshes.Count, "refs are unique");
+            foreach (var m in c.Meshes) Assert.True(c.Find(m.Ref) == m && c.DlcOf(m.Ref) == m.Dlc, m.Ref);
+            foreach (var m in dlc) Assert.True(m.Ref.Contains("@Craaghelm_map"), $"{m.Ref} names its map");
+            Assert.Equal(8, c.MapDlc.Count);
+            Assert.True(dlc.Count > 300 && c.MapDlc.Keys.All(map => dlc.Any(m => m.Maps.ContainsKey(map))), "every DLC map has scenery");
+            Assert.True(c.Maps.All(m => c.Colorschemes.ContainsKey(m)), "every map has colours");
+            // The first of a name is found by it alone; what isn't in the game still says which DLC it was for.
+            Assert.Equal("Craaghelm", c.DlcOf("mesh:Gone@Craaghelm_map03"));
+            Assert.True(c.DlcOf("mesh:Gone") == null && c.DlcOf("Nordfels") == null, "base content");
+            Assert.Equal("Craaghelm", c.DlcOf("Craaghelm_map01"));
+            // A DLC mesh with a base mesh's name doesn't take it over.
+            Assert.True(c.Find("mesh:Cone Tree").Dlc == null, "Cone Tree is the base game's");
+        }
+
+        public static void BuildingKindsFromTheGame()
+        {
+            var c = Catalog();
+            if (c == null) return;
+            foreach (var g in c.Buildings.GroupBy(b => b.Dlc)) Console.WriteLine($"        {g.Key ?? "base"}: {string.Join(", ", g.Select(b => b.Id))}");
+            var published = "archery-range barracks barricades blacksmith bridge defense-tower field gold-mine harbour heros-quarter house mill royal-forge shrine summoning-circle temple".Split(' ');
+            Assert.Equal(string.Join(" ", published), string.Join(" ", c.Buildings.Where(b => b.Dlc == null).Select(b => b.Id).OrderBy(i => i, StringComparer.Ordinal)));
+            foreach (var id in published) Assert.Equal(BuildingRefs.PathOf(id), c.Building(id).Path);
+            foreach (var id in new[] { "dwarf-archer-hut", "dwarf-brewery", "dwarfhouse", "ancestral-workshop", "energy-pole", "ancientcannonsetup", "dwarf-draw-bridge-s" })
+                Assert.Equal("Craaghelm", c.DlcOf("building:" + id));
+            Assert.True(c.Building("dwarf-drawbridge-s") == null && c.Building("dwarf-ancient-cannon") == null, "the bare slot of a wrapped one isn't a kind");
+            Assert.True(c.Buildings.All(b => Ids.IsValid(b.Id)), "ids are valid");
+        }
+
+        public static void MapsAreNotVariantsOrMenus()
+        {
+            var maps = GameScan.MapsOf(["Assets/_StartMenu.unity", "Assets/Nordfels.unity", "Assets/Nordfels Bow Micro.unity", "Assets/New_map01.unity", "Assets/Nordfelsen.unity"]);
+            Assert.Equal("Nordfels:1 New_map01:3 Nordfelsen:4", string.Join(" ", maps.Select(m => $"{m.scene}:{m.level}")));
+        }
+
+        /// <summary>A game update can move, rename and add meshes: what a saved ref means never changes silently.</summary>
+        public static void AnUpdateDoesNotSwapMeshes()
+        {
+            SceneryEntry E(string name, string hash, long id, string map) => new() { Name = name, Hash = hash, File = "f", PathId = id, Maps = new() { [map] = 1 } };
+            SceneryCatalog Of(params SceneryEntry[] meshes) => SceneryCatalog.From(new GameScan
+            {
+                Maps = [new() { Scene = "Base" }, new() { Scene = "Dlc_1" }, new() { Scene = "Dlc_2" }], Meshes = [.. meshes],
+                MapDlc = new() { ["Dlc_1"] = "D", ["Dlc_2"] = "D" },
+            });
+            var before = Of(E("Rock", "aa", 1, "Base"), E("Rock", "bb", 2, "Dlc_1"), E("Gear", "cc", 3, "Dlc_1"), E("Gear", "dd", 4, "Dlc_1"), E("Gear", "cc", 5, "Dlc_2"));
+            Assert.Equal("mesh:Rock mesh:Rock@Dlc_1 mesh:Gear@Dlc_1 mesh:Gear@Dlc_1#dd", string.Join(" ", before.Meshes.Select(m => m.Ref)));
+            Assert.True(before.Find("mesh:Gear@Dlc_2").Hash == "cc" && before.Find("mesh:Rock").Dlc == null, "found by either map");
+            // Ids move, and the base game gets a Gear of its own.
+            var after = Of(E("Gear", "ee", 1, "Base"), E("Gear", "dd", 2, "Dlc_1"), E("Rock", "bb", 3, "Dlc_1"), E("Rock", "aa", 4, "Base"), E("Gear", "cc", 9, "Dlc_1"));
+            Assert.Equal("bb", after.Find("mesh:Rock@Dlc_1").Hash);
+            Assert.Equal("aa", after.Find("mesh:Rock").Hash);
+            Assert.Equal("dd", after.Find("mesh:Gear@Dlc_1#dd").Hash);
+            Assert.Equal("D", after.DlcOf("mesh:Gear@Dlc_1#dd"));
+            Assert.True(Of(E("Gear", "cc", 1, "Dlc_1")).Find("mesh:Gear@Dlc_1#dd") == null, "a mesh that's gone isn't replaced by its namesake");
+        }
+
+        public static void ScanIsCachedPerGameBuild()
+        {
+            string file = Path.Combine(Path.GetTempPath(), "palacemod-scan-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var s = new GameScan { Key = "k1", Unity = "u", Maps = [new() { Scene = "Base" }] };
+                s.Save(file);
+                s.Save(file);
+                Assert.True(GameScan.Load(file, "k1")?.Maps[0].Scene == "Base", "same build");
+                Assert.True(GameScan.Load(file, "k2") == null, "another build");
+                File.WriteAllText(file, "{\"key\":\"k1\",");
+                Assert.True(GameScan.Load(file, "k1") == null, "a damaged file");
+            }
+            finally { File.Delete(file); }
         }
 
         public static void ReadsSyntheticMesh()
@@ -65,45 +200,38 @@ namespace PalaceMod.Tests
             Assert.True(Throws(() => new AssetFileReader(new MemoryStream(bytes))), "format 21 refused");
         }
 
-        public static void ReadsInstalledGame()
+        public static void ReadsInstalledMaterials()
         {
-            string data = Environment.GetEnvironmentVariable("PALACEMOD_GAME_DATA")
-                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    "Library/Application Support/Steam/steamapps/common/Thronefall/Thronefall.app/Contents/Resources/Data");
-            if (!Directory.Exists(data)) { Console.WriteLine("        (game not installed; skipped)"); return; }
             var c = Catalog();
-            int read = 0;
-            foreach (var g in c.Meshes.GroupBy(e => e.File))
+            if (c == null) return;
+            int n = 0;
+            foreach (var g in c.Meshes.SelectMany(m => m.MaterialRefs.Zip(m.Materials, (r, name) => (r, name))).Where(x => x.name != null).GroupBy(x => x.r.File))
             {
-                using var r = new AssetFileReader(Path.Combine(data, g.Key));
-                Assert.Equal(c.Unity, r.UnityVersion);
-                foreach (var e in g)
+                using var f = new AssetFileReader(Path.Combine(GameData(), g.Key));
+                foreach (var (id, name) in g.Select(x => (x.r.PathId, x.name)).Distinct())
                 {
-                    var m = r.ReadMesh(e.PathId);
-                    Assert.Equal(e.Name, m.Name);
-                    Assert.Equal(e.Vertices, m.VertexCount);
-                    Assert.True(m.SubMeshes.Count > 0 && m.IndexBuffer.Length > 0, $"{e.Name}: geometry");
-                    Assert.True(m.Channels.Count > 0 && m.Channels[0].Dimension == 3 && m.Channels[0].Format == 0, $"{e.Name}: float3 positions");
-                    read++;
+                    var m = f.ReadMaterial(id);
+                    Assert.Equal(name, m.Name);
+                    Assert.True(m.ShaderFile != null && m.ShaderId != 0 && m.Colors.ContainsKey("_BaseColor") && m.Floats.Count > 0, $"{name}: {m.Colors.Count} colours, {m.Floats.Count} values");
+                    n++;
                 }
             }
-            Console.WriteLine($"        read {read} meshes from {data}");
+            Console.WriteLine($"        read {n} materials");
         }
 
-        public static void CatalogHasEveryMapsColours()
+        public static void MapColoursByName()
         {
             var c = Catalog();
-            foreach (var map in c.Maps)
-                Assert.True(c.Colorschemes.TryGetValue(map, out var r) && r.File != null && r.PathId != 0 && !string.IsNullOrEmpty(r.Name), $"{map}: colour scheme");
+            if (c == null) return;
             Assert.Equal("Neuland(Tutorial)", c.SchemeMap("Neuland"));
+            Assert.Equal("Neuland", c.ColorsValue("Neuland(Tutorial)"));
+            Assert.Equal("Craaghelm_map02", c.ColorsValue("Craaghelm_map02"));
             Assert.Equal("Frostsee", c.SchemeMap("Frostsee"));
             Assert.True(c.SchemeMap("Nowhere") == null && c.SchemeMap(null) == null, "unknown map");
             var rock = c.Find("mesh:Rock A");
             Assert.Equal(rock.Home, c.DonorOf("mesh:Rock A"));
             Assert.Equal("Totend", c.DonorOf("mesh:Rock A@Totend"));
             Assert.True(c.DonorOf("mesh:Nothing") == null, "unknown mesh");
-            // Every main map's colours are accepted in a level or prop.
-            Assert.True(c.Maps.All(m => PalaceMod.Builder.Model.LevelColors.IsMap(m)), "validator knows every map");
         }
 
         public static void ReadsSyntheticColorscheme()
@@ -114,7 +242,7 @@ namespace PalaceMod.Tests
             int n = 0;
             foreach (var f in RawColorscheme.Fields)
             {
-                if (RawColorscheme.Skipped.TryGetValue(f, out int skip)) { for (; skip > 0; skip -= 4) obj.I32(0); continue; }
+                if (RawColorscheme.Skipped.TryGetValue(f, out int skip)) { for (; skip > 0; skip -= 4) obj.I32(1); continue; }
                 obj.F32(n++ / 100f); obj.F32(0.5f); obj.F32(0.25f); obj.F32(1f);
             }
             var bytes = Wrap(obj.ToArray(), 114, 11);
@@ -138,13 +266,16 @@ namespace PalaceMod.Tests
         public static void ReadsInstalledColorschemes()
         {
             string data = GameData();
-            if (!Directory.Exists(data)) { Console.WriteLine("        (game not installed; skipped)"); return; }
             var c = Catalog();
+            if (c == null) return;
             foreach (var kv in c.Colorschemes)
             {
                 using var r = new AssetFileReader(Path.Combine(data, kv.Value.File));
                 var s = r.ReadColorscheme(kv.Value.PathId, kv.Value.Name);
                 var rock = s.Colors["rockLightColor"];
+                Assert.Equal(3, s.Overrides.Count);
+                if (s.Switches.Values.Any(v => v)) Console.WriteLine($"        {kv.Key}: {string.Join(", ", s.Switches.Where(x => x.Value).Select(x => x.Key))}");
+                Assert.True(s.Overrides.Values.All(o => o["width"][0] is >= 0f and < 20f && o["yaw"][0] is >= 0f and <= 360f && o["sharpness"][0] is >= 0f and <= 10f), $"{kv.Key}: override values");
                 Assert.True(rock[3] > 0f && rock.Take(3).Any(v => v > 0f), $"{kv.Key}: rock colour");
             }
             Console.WriteLine($"        read {c.Colorschemes.Count} colour schemes from {data}");
@@ -154,14 +285,6 @@ namespace PalaceMod.Tests
             Environment.GetEnvironmentVariable("PALACEMOD_GAME_DATA")
                 ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     "Library/Application Support/Steam/steamapps/common/Thronefall/Thronefall.app/Contents/Resources/Data");
-
-        private static SceneryCatalog Catalog()
-        {
-            string dir = AppContext.BaseDirectory;
-            while (dir != null && !File.Exists(Path.Combine(dir, "src/PalaceMod/Assets/scenery.json"))) dir = Path.GetDirectoryName(dir);
-            Assert.True(dir != null, "scenery.json not found above the test binary");
-            return SceneryCatalog.Parse(File.ReadAllText(Path.Combine(dir, "src/PalaceMod/Assets/scenery.json")));
-        }
 
         private static bool Throws(Action a)
         {

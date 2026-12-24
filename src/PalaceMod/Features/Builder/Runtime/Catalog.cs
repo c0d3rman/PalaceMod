@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using PalaceMod.Builder.Library;
 using PalaceMod.Builder.Model;
 using UnityEngine;
 
@@ -20,7 +21,7 @@ using UnityEngine;
 */
 namespace PalaceMod.Builder
 {
-    public sealed class Catalog : ICatalog, ITroopValidationContext, IHostWavesContext, IDlcContext, Model.Logic.ILogicNamesContext
+    public sealed class Catalog : ICatalog, ITroopValidationContext, IHostWavesContext, IDlcContext, IContentContext, Model.Logic.ILogicNamesContext
     {
         /// <summary>Effect names for the validator: only inside a level, where the game's effect prefabs are loaded
         /// (from the menu the list would be short, and a real name would read as unknown).</summary>
@@ -30,8 +31,9 @@ namespace PalaceMod.Builder
         private List<CatalogUnit> units;
         private List<CatalogWeapon> weapons;
         private List<CatalogHost> hosts;
-        private readonly HashSet<string> withheld = new(StringComparer.OrdinalIgnoreCase);
-        private bool builtWithDlc;
+        /// <summary>Map, unit and weapon ids only a DLC has → the DLC, owned or not.</summary>
+        private readonly Dictionary<string, string> needs = new(StringComparer.OrdinalIgnoreCase);
+        private string builtWith;
         private float dlcChecked;
         /// <summary>Set by BuilderManager so validation can see other installed packs.</summary>
         public Func<string, string, bool> PackUnitExists;
@@ -47,14 +49,52 @@ namespace PalaceMod.Builder
 
         public void Invalidate() => units = null;
 
-        private static bool OwnsCraaghelm => DlcConfiguration.IsDlcAvailable(IDlcProvider.DlcId.CRAAGHELM);
-
-        /// <summary>The DLC a map, unit or weapon belongs to when the player doesn't own it, else null.</summary>
+        /// <summary>The DLC that a map, unit or weapon id, or a "mesh:" or "building:" ref, needs when the player
+        /// doesn't have it, else null.</summary>
         public string DlcOf(string id)
         {
-            Build();
-            return id != null && withheld.Contains(id) ? "Craaghelm" : null;
+            string dlc = Needed(id);
+            return dlc != null && !Dlc.IsAvailable(dlc) ? dlc : null;
         }
+
+        private string Needed(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (id.StartsWith(SceneryCatalog.Prefix, StringComparison.Ordinal) || BuildingRefs.IsBuilding(id)) return GameContent.Catalog.DlcOf(id);
+            Build();
+            return needs.TryGetValue(id, out var dlc) ? dlc : GameContent.Catalog.DlcOf(id);
+        }
+
+        // ---- What a level can be built with (Library/GameContent) --------------------------------------------------
+
+        public string NeededDlc(string reference)
+        {
+            var r = ContentRef.Parse(reference ?? "");
+            return Needed(r.Kind == RefKind.Vanilla ? r.Id : reference);
+        }
+
+        public string MapOf(string map) => GameContent.Catalog.MapOf(map);
+
+        public IReadOnlyCollection<string> BuildingKinds
+        {
+            get
+            {
+                var kinds = GameContent.Buildings.Select(b => b.Id).ToList();
+                return kinds.Count > 0 ? kinds : null;   // the files couldn't be read
+            }
+        }
+
+        public IReadOnlyCollection<string> ColorMaps
+        {
+            get
+            {
+                var maps = GameContent.ColorMaps.Select(GameContent.Catalog.ColorsValue).ToList();
+                return maps.Count > 0 ? maps : null;
+            }
+        }
+
+        /// <summary>A map's name in the game's language.</summary>
+        internal static string MapName(LevelInfo info) => SafeTranslate(() => info.LocalizedDisplayName) ?? info.displayName ?? info.sceneName;
 
         public CatalogUnit FindUnit(string id) => Find(Units, u => u.Id, id);
         public CatalogWeapon FindWeapon(string id) => Find(Weapons, w => w.Id, id);
@@ -94,13 +134,13 @@ namespace PalaceMod.Builder
                 // Ownership can be known late (the store's service starts after the menu) or change (bought meanwhile).
                 if (Time.unscaledTime - dlcChecked < 1f) return;
                 dlcChecked = Time.unscaledTime;
-                if (OwnsCraaghelm == builtWithDlc) return;
+                if (Dlc.Owned == builtWith) return;
             }
             if (!GameReady) throw new InvalidOperationException("the game hasn't loaded its level data yet");
             var started = DateTime.UtcNow;
-            builtWithDlc = OwnsCraaghelm;
+            builtWith = Dlc.Owned;
             dlcChecked = Time.unscaledTime;
-            withheld.Clear();
+            needs.Clear();
             var unitList = new List<CatalogUnit>();
             var weaponMap = new Dictionary<Weapon, CatalogWeapon>();
             var seenPrefabs = new HashSet<GameObject>();
@@ -114,7 +154,7 @@ namespace PalaceMod.Builder
             void Enqueue(GameObject go) { if (go != null && !go.scene.IsValid() && go.transform.parent == null && seenPrefabs.Add(go)) queue.Enqueue(go); }
 
             var levelInfos = LevelProgressManager.instance.levelInfos.Where(l => l != null).ToList();
-            static bool IsDlc(LevelInfo l) => DlcConfiguration.IsDlcMap(l.sceneName);
+            static bool IsDlc(LevelInfo l) => Dlc.OfMap(l.sceneName) != null;
             void EnqueueWaves(IEnumerable<LevelInfo> infos)
             {
                 foreach (var info in infos)
@@ -142,16 +182,19 @@ namespace PalaceMod.Builder
 
             Drain(unitList, weaponMap);
             // What only the DLC's maps use, after the base game's so a shared prefab name keeps meaning the base unit.
-            EnqueueWaves(levelInfos.Where(IsDlc));
-            if (builtWithDlc) Drain(unitList, weaponMap);
-            else
+            foreach (var maps in levelInfos.Where(IsDlc).GroupBy(l => Dlc.OfMap(l.sceneName)).ToList())
             {
                 var dlcUnits = new List<CatalogUnit>();
                 var dlcWeapons = new Dictionary<Weapon, CatalogWeapon>();
+                EnqueueWaves(maps);
                 Drain(dlcUnits, dlcWeapons);
-                withheld.UnionWith(dlcUnits.Select(u => u.Id).Except(unitList.Select(u => u.Id)));
-                withheld.UnionWith(dlcWeapons.Values.Select(w => w.Id).Except(weaponMap.Values.Select(w => w.Id)));
-                withheld.UnionWith(levelInfos.Where(IsDlc).Select(l => l.sceneName));
+                var ids = dlcUnits.Select(u => u.Id).Except(unitList.Select(u => u.Id))
+                    .Concat(dlcWeapons.Values.Select(w => w.Id).Except(weaponMap.Values.Select(w => w.Id)))
+                    .Concat(maps.Select(l => l.sceneName));
+                foreach (var id in ids.ToList()) needs[id] = maps.Key;
+                if (!Dlc.IsAvailable(maps.Key)) continue;
+                unitList.AddRange(dlcUnits);
+                foreach (var kv in dlcWeapons) if (!weaponMap.ContainsKey(kv.Key)) weaponMap[kv.Key] = kv.Value;
             }
 
             // Troops are children of building prefabs, named after their troop type.
@@ -200,7 +243,7 @@ namespace PalaceMod.Builder
             units = unitList.OrderBy(u => u.Side).ThenBy(u => u.Id, StringComparer.OrdinalIgnoreCase).ToList();
             weapons = weaponMap.Values.GroupBy(w => w.Id).Select(g => g.First()).OrderBy(w => w.Id, StringComparer.OrdinalIgnoreCase).ToList();
             hosts = levelInfos
-                .Where(l => l.enemySpawner != null && !string.IsNullOrEmpty(l.sceneName) && !l.sceneName.Contains("Tutorial") && (builtWithDlc || !IsDlc(l)) && LevelProgressManager.SceneExists(l.sceneName))
+                .Where(l => l.enemySpawner != null && !string.IsNullOrEmpty(l.sceneName) && !l.sceneName.Contains("Tutorial") && Dlc.IsAvailable(Dlc.OfMap(l.sceneName)) && LevelProgressManager.SceneExists(l.sceneName))
                 .GroupBy(l => l.sceneName).Select(g => DescribeHost(g.First()))
                 .ToList();
             Log.For<BuilderManager>().Debug($"Catalog built: {units.Count} units, {weapons.Count} weapons, {hosts.Count} host maps " +
@@ -295,7 +338,7 @@ namespace PalaceMod.Builder
             var host = new CatalogHost
             {
                 Scene = info.sceneName,
-                DisplayName = SafeTranslate(() => info.LocalizedDisplayName) ?? info.displayName ?? info.sceneName,
+                DisplayName = MapName(info),
                 Info = info,
                 StartingGold = spawner.goldBalanceAtStart,
             };

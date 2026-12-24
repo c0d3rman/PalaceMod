@@ -218,8 +218,7 @@ namespace PalaceMod.Builder.Studio.Entities
             if (meshRef == null || !meshRef.StartsWith(SceneryCatalog.Prefix)) return null;
             try
             {
-                string name = meshRef.Substring(SceneryCatalog.Prefix.Length);
-                var mesh = SceneryLibrary.MeshOf(SceneryLibrary.Available.FirstOrDefault(x => x.Name == name));
+                var mesh = SceneryLibrary.MeshOf(SceneryLibrary.Catalog.Find(meshRef));
                 if (mesh == null) return null;
                 var size = mesh.bounds.size;
                 float big = Mathf.Max(size.x, Mathf.Max(size.y, size.z));

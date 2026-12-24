@@ -31,13 +31,13 @@ namespace PalaceMod.Builder.Library
 
         private static string Host => SceneManager.GetActiveScene().name;
 
-        private static string Key(string host, SceneryEntry e) => host + "/" + e.Name;
+        private static string Key(string host, SceneryEntry e) => host + "/" + e.Ref;
 
         public static string FileOf(string host, SceneryEntry e)
         {
             var bad = Path.GetInvalidFileNameChars();
             string Safe(string s) => new string(s.Select(c => bad.Contains(c) ? '_' : c).ToArray()).Trim();
-            return Path.Combine(Folder, Safe(host), Safe(e.Name) + ".png");
+            return Path.Combine(Folder, Safe(host), (e.Dlc == null ? Safe(e.Name) : Safe($"{e.Name} {e.Hash}")) + ".png");
         }
 
         /// <summary>The picture for this map, or null (it's queued and Rendered fires when it's there).</summary>

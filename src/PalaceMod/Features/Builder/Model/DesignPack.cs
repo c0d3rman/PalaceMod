@@ -59,6 +59,8 @@ namespace PalaceMod.Builder.Model
         [JsonProperty("palaceMod")] public string PalaceMod { get; set; }
         /// <summary>Other packs this one references units from (by pack id).</summary>
         [JsonProperty("packs")] public List<string> Packs { get; set; }
+        /// <summary>The game's DLCs its designs use, by name; written when the pack is shared (PackDlc).</summary>
+        [JsonProperty("dlc", NullValueHandling = NullValueHandling.Ignore)] public List<string> Dlc { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 
