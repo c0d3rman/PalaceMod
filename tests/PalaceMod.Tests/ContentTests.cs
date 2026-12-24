@@ -46,6 +46,16 @@ namespace PalaceMod.Tests
                 Assert.True(e.Any(m => m.EndsWith($": \"{what}\" needs the Craaghelm DLC, which isn't available here")), $"{what}: {string.Join("; ", e)}");
         }
 
+        public static void TemplateModelsNeedTheDlc()
+        {
+            // Every scenery model of a slot template of the pack's own, pointed at a DLC mesh.
+            var fx = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(LogicTests.RepoFile("tests/logic-examples/54-player-trap.json")));
+            string json = System.Text.RegularExpressions.Regex.Replace(fx["pack"].ToString(), "\"mesh:[^\"]*\"", "\"mesh:Gear@Craaghelm_map02\"");
+            var p = PackSerializer.Read(json, []);
+            Assert.True(!Errors(p, owned: true).Any(m => m.Contains("Gear")), "owned");
+            Assert.True(Errors(p, owned: false).Any(m => m.StartsWith("slotTemplates") && m.Contains("needs the Craaghelm DLC")), string.Join("; ", Errors(p, owned: false)));
+        }
+
         public static void UnknownContentIsNamed()
         {
             var e = Errors(Pack(@"""colors"": ""Atlantis"", ""buildSlots"": { ""add"": [ { ""id"": ""b"", ""base"": ""building:igloo"", ""pos"": [0, 0, 0] } ] }"), owned: false);

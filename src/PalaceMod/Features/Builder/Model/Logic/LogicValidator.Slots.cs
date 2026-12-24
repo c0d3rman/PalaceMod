@@ -189,6 +189,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (v.Tint != null && !ParamForms.TryParseColor(v.Tint, out _, out _, out _, out _)) Error(vp + ".tint", "must be a colour: " + ParamForms.ColorHelp);
                     if (ModelRef.Kind(v.Mesh, out string uid) == ModelKind.Invalid) Error(vp + ".mesh", "must be \"asset:<key>\", \"mesh:<scenery mesh>\" or \"vanilla:<unit id>\"");
                     else if (game != null && ModelRef.Kind(v.Mesh) == ModelKind.Unit && !game.HasVanillaUnit(uid, null)) Error(vp + ".mesh", Validator.Unavailable(game, uid, $"no vanilla unit \"{uid}\""));
+                    else if (ModelRef.Kind(v.Mesh) == ModelKind.Scenery && (game as IDlcContext)?.DlcOf(v.Mesh) != null) Error(vp + ".mesh", Validator.Unavailable(game, v.Mesh, null));
                     if (v.MeshOffset != null && v.MeshOffset.Length != 3) Error(vp + ".meshOffset", "must be [x, y, z]");
                     Between(v.MeshScale, 0.001f, 1000, vp + ".meshScale");
                 }
