@@ -82,7 +82,7 @@ namespace PalaceMod
                 var material = new Material(native.material) { name = ModSheet + " Material", hideFlags = HideFlags.HideAndDontSave };
                 material.SetTexture(ShaderUtilities.ID_MainTex, texture);
                 asset.material = material;
-                asset.materialHashCode = TMP_TextUtilities.GetSimpleHashCode(material.name);
+                asset.materialHashCode = TMP_TextUtilities.GetHashCode(material.name);
 
                 var names = new Dictionary<string, string>();
                 var characters = (List<TMP_SpriteCharacter>)AccessTools.Field(typeof(TMP_SpriteAsset), "m_SpriteCharacterTable").GetValue(asset);
@@ -99,7 +99,8 @@ namespace PalaceMod
                     glyphIndex++;
                 }
                 asset.UpdateLookupTables();
-                MaterialReferenceManager.AddSpriteAsset(TMP_TextUtilities.GetSimpleHashCode(ModSheet), asset);
+                // The hash TMP gives the sheet's name in a <sprite> tag (Unity 6's ignores case, unlike GetSimpleHashCode).
+                MaterialReferenceManager.AddSpriteAsset(TMP_TextUtilities.GetHashCode(ModSheet), asset);
                 modGlyphNames = names;
                 modGlyphs = asset;
                 Log.For<KeybindsManager>().Debug($"Loaded {names.Count} key glyphs");
