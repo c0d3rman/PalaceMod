@@ -171,6 +171,9 @@
     "within": 5
    },
    {
+    "cmd": "agent fast off"
+   },
+   {
     "do": [
      {
       "do": "signal",
