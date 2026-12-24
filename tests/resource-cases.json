@@ -11,7 +11,7 @@
       "logic": {
         "resources": [{ "id": "cores", "name": "Core", "plural": "Cores", "icon": "energyCore", "color": "#7fd6ff", "start": 1, "cap": 20 }],
         "rules": [{ "when": "dawn", "if": "$cores < 5", "do": [{ "do": "addVar", "name": "$cores", "value": 1 }] }],
-        "attach": { "castle": { "pay": [{ "var": "$cores", "amount": 1 }], "boosts": [{ "id": "volley", "label": "Volley", "cost": 1, "pay": { "cores": 1 }, "for": "night", "status": "volley" }, { "id": "short", "for": 20, "status": "volley" }] } }
+        "attach": { "castle": { "pay": [{ "var": "$cores", "amount": 1 }], "boosts": [{ "id": "volley", "label": "Volley", "cost": 1, "pay": { "cores": 1 }, "for": "night", "status": "volley" }, { "id": "short", "for": 20, "status": "volley", "icon": "star" }] } }
       }
     }]
   },
@@ -30,7 +30,7 @@
         "resources": [{ "id": "cores", "icon": "nope", "color": "blueish", "cap": 5, "start": 6 }, { "id": "cores" }, { "id": "souls" }, { "id": "gold" }, { "id": "my wood" }, { "id": "pic", "icon": "asset:none", "cap": 0 }],
         "attach": {
           "line:Spawn 1": { "boosts": [] },
-          "castle": { "boosts": [{ "id": "a", "status": "none", "for": "day", "pay": { "wood": 1 } }, { "id": "a", "cost": -1, "for": 0 }] }
+          "castle": { "boosts": [{ "id": "a", "status": "none", "for": "day", "pay": { "wood": 1 } }, { "id": "a", "cost": -1, "for": 0, "icon": "nope" }] }
         }
       }
     }]
@@ -46,6 +46,7 @@
     "levels[0].logic.attach[\"castle\"].boosts[0].status",
     "levels[0].logic.attach[\"castle\"].boosts[1].cost",
     "levels[0].logic.attach[\"castle\"].boosts[1].for",
+    "levels[0].logic.attach[\"castle\"].boosts[1].icon",
     "levels[0].logic.attach[\"castle\"].boosts[1].id",
     "levels[0].logic.attach[\"castle\"].boosts[1].status",
     "levels[0].logic.attach[\"line:Spawn 1\"].boosts",

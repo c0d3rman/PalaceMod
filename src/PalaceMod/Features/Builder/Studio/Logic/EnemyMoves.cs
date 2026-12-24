@@ -30,6 +30,7 @@ namespace PalaceMod.Builder.Studio.Logic
             Attacks(page, owner);
             StudioDock.SmallHeader(page, "The king and attached things");
             PartsPanel.UnitExtras(page, owner, OpenTemplatePicker);
+            ResourcePanels.UnitDrops(page, owner);
         }
 
         // ---- Targeting ----------------------------------------------------------------------------------------------

@@ -88,9 +88,11 @@ namespace PalaceMod.Builder.Logic
             return true;
         }
 
-        private static bool LevelReady =>
+        /// <summary>After a savestate the fight goes on while the clouds still clear, so the world starts at once: an enemy
+        /// that died before it would leave nothing and fire no rules.</summary>
+        private bool LevelReady =>
             TagManager.instance != null && EnemySpawner.instance != null && DayNightCycle.Instance != null && !SaveStates.IsRestoring
-            && SceneTransitionManager.instance != null && !SceneTransitionManager.instance.SceneTransitionIsRunning;
+            && SceneTransitionManager.instance != null && (pendingRestore != null || !SceneTransitionManager.instance.SceneTransitionIsRunning);
 
         public override void Update()
         {
@@ -185,6 +187,9 @@ namespace PalaceMod.Builder.Logic
                         a["_path"] = $"levels[{levelIndex}].logic.attach[\"{prop.Name}\"]";
                         if (MakeAttach(world, prop.Name, a)) attaches++;
                     }
+
+            foreach (var unit in UnityEngine.Object.FindObjectsOfType<BuilderEntity>())
+                if (unit.Entity == null && !UnitFactory.IsTemplateObject(unit.gameObject)) unit.RegisterUnit();
 
             HookGame(world);
             LogicWorld.RaiseStarted(world);

@@ -84,6 +84,7 @@ namespace PalaceMod.Builder.Studio
                                 : slots.All(s => StudioEdits.CostOverride(s, level) == null) ? $"{v}  {Dim("map's")}" : $"{v}",
                             tooltip: () => level == 0 ? "Gold to build it. Empty goes back to the map's." : $"Gold for upgrade {level}. Empty goes back to the map's.",
                             onClear: () => StudioEdits.SetCost(slots, level, null));
+                        Logic.ResourcePanels.SlotLevel(page, slots, level);
                     }
                 }
                 else

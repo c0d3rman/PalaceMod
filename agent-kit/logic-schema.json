@@ -4918,7 +4918,8 @@
         "cost",
         "pay",
         "for",
-        "status"
+        "status",
+        "icon"
       ],
       "children": {}
     },

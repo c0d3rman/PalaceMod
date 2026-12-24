@@ -55,6 +55,21 @@ namespace PalaceMod.Tests
             Assert.Equal("Core Cores wood", $"{ResourceMath.Word(r, 1)} {ResourceMath.Word(r, 2)} {ResourceMath.Word(new ResourceDef { Id = "wood" }, 2)}", "words");
         }
 
+        public static void PricesAndIncomeSurviveTheStudiosTidying()
+        {
+            var lv = new LevelDef { BuildSlots = new BuildSlotOverlay { Edit = [new BuildSlotEdit { Ref = "House", Upgrades = [null, new UpgradeEdit { Pay = new() { ["wood"] = 1 } }] }, new BuildSlotEdit { Ref = "Mill", Upgrades = [new UpgradeEdit()] }] } };
+            PalaceMod.Builder.Studio.StudioMath.Prune(lv);
+            Assert.Equal(1, lv.BuildSlots.Edit.Count, "the empty edit goes, the priced one stays");
+            Assert.Equal(1, lv.BuildSlots.Edit[0].Upgrades[1].Pay["wood"], "its price");
+        }
+
+        public static void TheStudioKeepsAResourcesPicture()
+        {
+            var pack = new DesignPack { Id = "p", Levels = [new LevelDef { Id = "a", Logic = new LogicDef { Resources = [new ResourceDef { Id = "mana", Icon = "asset:gem" }] } }],
+                Assets = new() { ["gem"] = new AssetDef { Path = "assets/gem.png" }, ["other"] = new AssetDef { Path = "assets/other.png" } } };
+            Assert.Equal("gem", string.Join(",", PalaceMod.Builder.Studio.Play.TestPacks.Edit(pack, "a").Assets.Keys), "only the picture the level names");
+        }
+
         public static void AResourceIsALevelVariableWithACap()
         {
             var logic = JObject.Parse(@"{""resources"":[{""id"":""cores"",""start"":3,""cap"":5}],""vars"":{""souls"":0}}");

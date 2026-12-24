@@ -108,7 +108,15 @@ the build, 2 = the first upgrade...; none = every level). The game's build toolt
 a press while any item is short is refused before a coin is filled (a notice, and `interactRefused` on the slot with
 `event.name` = what's short), so nothing is paid; otherwise the items are taken when the build or upgrade happens
 (after the upgrade-choice popup: cancelling it costs nothing). Only the king's own purchase pays: `building` actions,
-`palace.py build` and savestates don't (`Logic/Bodies/SlotPayManager.cs`). Undoing an upgrade refunds its gold only.
+`palace.py build` and savestates don't (`Logic/Bodies/SlotPayManager.cs`). Undoing the purchase gives them back.
+
+**Level resources** (`logic.resources`, docs/builder-primitives.md section 2) are level variables with a name, icon and
+cap (`Model/Logic/ResourceDefs.cs`; `LogicWorld.Resources`, clamped in `SetVar`). `Logic/Bodies/World/`: `LevelResources`
+(amounts, icons as TMP sprites, drops on the ground, the flying icons), `LevelResourcesManager` (enemy drops, dawn
+income after the harvests, boosts on `BuildingInteractor`) and `SlotResources` (a slot's `upgrades[i].income`/`pay`
+maps; `SetBranchIncome` for one upgrade branch). Income is computed from the slot's level, and a boost is on offer when
+its status is absent, so neither needs state of its own; the save part `resources` holds what lies on the ground, and a
+wave group's drops ride on each enemy's savestate entry.
 
 ### Templates
 
@@ -1261,7 +1269,8 @@ Where the build settles what the text above leaves open:
   adds 0; the night's wave gold (enemies' coins, sent to the king at dawn) isn't income.
 - **Wave clones of Builder units** carry `BuilderEntity.TemplateId` (set on the template by `UnitFactory`), so they
   register in `Start` with the template's rules. They aren't "spawned" for the caps or savestates (the game restores
-  them as its own enemies).
+  them as its own enemies; `EnemyData.logicId` keeps their entity id, and `LogicManager` registers them before it
+  restores the world, so their rules, variables and timers continue).
 - **Night numbers.** `night` is the running night from the first spawn to dawn, else the coming one; `dusk` carries
   the coming night, `dawn` the night that ended.
 - **Caps** come from `logic.caps` (`entities`, `units`, `projectiles`, `perTemplate`, `firingsPerFrame`,
@@ -1336,7 +1345,7 @@ New ops (JSON, as the existing ones):
 | `remove_rule` | `on`, `id` |
 | `wire` | `from`, `event`, `to`, `input` (a built-in input or a signal name), `value`, `delay`: writes both rules |
 | `var` | `name`, `value` (level) or `on` + `name` + `value` (entity default) |
-| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (slots); any other field is an error |
+| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (slots), `boosts` (buildings); any other field is an error |
 | `king_action` | `id`, `name`, `when`, `cooldown`, `uses` |
 | `remove_unit` / `_entity` / `_status` / `_preset` | `id`, `force`: refuses while anything names it (lists the users) |
 | `rename_unit` / `_entity` / `_status` / `_preset` | `from`, `to`: rewrites every reference, or refuses listing what it can't rewrite |

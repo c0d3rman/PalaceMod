@@ -249,7 +249,8 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
       "delay": 0,                  // seconds after nightfall before the first
       "line": "north",             // spawn line (host line name or a level's added id)
       "gold": 6,                   // coins the whole group drops (not per enemy)
-      "elite": false }]
+      "elite": false,
+      "drops": [{ "resource": "cores", "amount": 1, "chance": 0.5 }] }]  // optional: each enemy of the group leaves a level resource (12.9)
   }],
   "troops": [{ "unit": "my-knight", "building": "Barracks" }]   // optional: custom player units replace vanilla troops
 }
@@ -368,9 +369,9 @@ library's Enemies tab, or from a level in the Studio), so keep them in the libra
 | Op | Fields |
 |---|---|
 | `level` | `name`, `description`, `base` (`cleared`/`flat`/null), `waveSet`, `host`, `colors` |
-| `add_slot` | `id`, `kind` (e.g. `"House"`, `"Defense Tower"`, `"Barracks"`; copies the host's slot of that kind, or places the game's standard one, base `building:<kind>`, when the host has none; with a DLC also its buildings, e.g. `"dwarf-brewery"`, on any host) or `from` (a host slot name), `at` [x,z] or `pos`, `rotY`, `requires` (shorthand), `upgradeCap`, `costs` [per level, null keeps], `pay` (item costs on its build prompt, below "Item costs on a build slot") |
+| `add_slot` | `id`, `kind` (e.g. `"House"`, `"Defense Tower"`, `"Barracks"`; copies the host's slot of that kind, or places the game's standard one, base `building:<kind>`, when the host has none; with a DLC also its buildings, e.g. `"dwarf-brewery"`, on any host) or `from` (a host slot name), `at` [x,z] or `pos`, `rotY`, `requires` (shorthand), `upgradeCap`, `costs` [per level, null keeps], `pay` and `income` [per level: maps of level resources] (12.9, "Level resources"); `pay` also takes a list of variables (below "Item costs on a build slot") |
 | `move_slot` | `slot` (added id, host name, `castle` can't move), `at`/`pos`, `rotY` |
-| `set_slot` | `slot` (or `castle`), `requires` (null = back to the map's), `upgradeCap`, `costs` |
+| `set_slot` | `slot` (or `castle`), `requires` (null = back to the map's), `upgradeCap`, `costs`, `pay` / `income` [per level: `{"cores": 2}` or null]; each list given replaces that field on every level |
 | `set_units` | `slot`, `units` [[x,z] in the slot's frame, null keeps that one] or `at` [[x,z] world points]; `units: null` = back to the map's |
 | `remove_slot` | `slot` |
 | `chain` | `slots` [ids/names], `mode` `tree`\|`nearest`\|`order`, `first` (requirement of the root(s), default `"castle"`), `every` N (order/nearest: every N-th link needs one more castle level instead) |
@@ -1114,6 +1115,32 @@ linked parts or group either (an immune body stays immune), while a hit on a par
   rule firings and 4000 actions per frame, chain depth 12, `every` ≥ 0.1 s, `wait` ≥ 0.05 s, `repeat` ≤ 100, sets ≤ 256.
   Over a cap the extra spawn or firing is skipped (the trace shows it). `logic.caps` raises them per level (warning).
 
+**Level resources** (wood, mana, energy cores): declare one and the king collects it like gold. The `resource` op:
+
+```jsonc
+{"op": "resource", "id": "cores", "name": "Energy core", "plural": "Energy cores", "icon": "bolt",
+ "color": "#7fd6ff", "start": 0, "cap": 20}
+```
+
+- It *is* the level variable `$cores` (conditions, `addVar`, `interact.pay`, HUD text all work); don't also put it in
+  `vars`. It gets a HUD counter by itself, and its name and icon in every prompt. It never goes below 0 or above `cap`.
+- `icon`: `wood`, `ore`, `mana`, `flask`, `oil`, `frost`, `bolt`, `food`, `scroll`, `feather`, `chest`, `skull`, `star`,
+  `crown`, `medal`, `anchor`, or `asset:<key>` (a .png in the pack's assets). `energyCore` and `mithril` are the
+  Craaghelm DLC's icons; players without the DLC see `bolt` and `ore`.
+- **Drops**: `"drops": [{"resource": "cores", "amount": 2, "chance": 0.5}]` on a unit (wherever it spawns) or on a
+  spawn group (each of its enemies). They lie on the ground until the king comes near; the rest comes in at dawn.
+- **Income and prices per slot level**: `set_slot`/`add_slot` `"income": [{"cores": 1}, {"cores": 1}]` and
+  `"pay": [null, {"cores": 3}]`; the first entry is the build. Income is what the level *adds*, like the game's gold
+  (this pays 1 at level 1, 2 at level 2). It comes at dawn; a building knocked out that night pays none.
+- **Boosts**: `attach` a building with `"boosts": [{"id": "volley", "label": "Volley", "description": "Shoots twice as
+  fast.", "pay": {"cores": 1}, "cost": 0, "for": "night", "status": "volley"}]`: the king buys the status there by day.
+  Offered only while nothing more can be built on that slot (its last level, or `upgradeCap` holds it back), and not
+  while the building still has the status. `for`: `"night"` (until dawn, the default) or seconds. Up to 4; with
+  several the king picks one, each shown with its `icon` (as for resources; default: the paying resource's). Buying fires `interact` on the building with `event.choice` = the boost's id.
+- Undo gives prices back. `economy` and the in-game planner count gold only and say so.
+- `game cmd resources` lists amounts, drops on the ground and income; `game cmd "resources give cores 5"` for tests;
+  `game cmd "hold <building name>"` buys as the king does (free `build` doesn't charge resources).
+
 **Game rules** (`logic.game`, op `{"op": "logic", "game": {...}}`; Studio: Level panel > Game rules) change the
 game's own rules. Leave a rule out for vanilla. Each value is a literal or an expression the level reads again every
 frame, so rules switch with a variable (`"combat": "isNight or $flipped"`); enum rules take the word or `"=expr"`.
@@ -1168,12 +1195,13 @@ number). Errors in a preset's rules are reported at the place that uses it.
 | `remove_rule` | `on`, `id` |
 | `wire` | `from` (an `on` value), `event` (default `interact`), `to` (a place id/name or attach name), `input` (signal), `value`, `delay`, `do` (the target's listener, for an input that isn't built in) |
 | `var` | `name`, `value` (a level variable), or `on` + `name` + `value` (an entity default) |
-| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (a build slot's item costs); any other field is an error (rules: the `rule` op with `on` = the key) |
+| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (a build slot's item costs), `boosts` (a building's paid boosts, 12.9); any other field is an error (rules: the `rule` op with `on` = the key) |
+| `resource` | `id`, `name`, `plural`, `icon`, `color`, `start`, `cap` (12.9); `"remove": true` takes it away |
 | `king_action` | `id`, `name`, `when`, `cooldown`, `uses` |
 | `hud` | `id`, `text`, `icon`, `visible` |
 | `logic` | `seed`, `caps`, `game` (merged rule by rule; `null` puts one back to vanilla) |
 
-Units take `rules`, `vars`, `labels`, `targeting`, `movement`, `attacks`, `statuses` in the `unit` op, or rules later
+Units take `rules`, `vars`, `labels`, `targeting`, `movement`, `attacks`, `statuses`, `drops` in the `unit` op, or rules later
 with `{"op": "rule", "on": "unit:<id>", ...}`.
 
 ### 12.12 Checking and testing behaviour

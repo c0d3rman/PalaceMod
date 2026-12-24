@@ -92,6 +92,9 @@ namespace PalaceMod.Builder.Model
         /// income per level): resource id → amount.</summary>
         [JsonProperty("income")] public Dictionary<string, int> Income { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
+
+        /// <summary>Nothing set, so the entry can go.</summary>
+        [JsonIgnore] public bool IsEmpty => Cost == null && (Pay?.Count ?? 0) == 0 && (Income?.Count ?? 0) == 0 && (Extra?.Count ?? 0) == 0;
     }
 
     public sealed class BuildSlotAdd

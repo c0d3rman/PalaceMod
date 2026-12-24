@@ -3646,6 +3646,17 @@ def validate_resources(pack: dict, issues: list, icons):
 
     statuses = {s.get("id") for _, s in _dicts(pack.get("statuses"))}
     assets = pack.get("assets") if isinstance(pack.get("assets"), dict) else {}
+
+    def picture(icon, p):
+        if isinstance(icon, str) and icon.startswith("asset:"):
+            a = assets.get(icon[6:])
+            if a is None:
+                error(p, f'no asset "{icon[6:]}" in this pack\'s "assets"')
+            elif isinstance(a, dict) and a.get("path") and not str(a["path"]).lower().endswith(".png"):
+                error(p, f'asset "{icon[6:]}" ({a["path"]}) must be a .png file')
+        elif icon is not None and icons and icon not in icons:
+            error(p, f'no icon "{icon}" (built in: {", ".join(icons)}; or "asset:<key>")')
+
     for i, l in levels:
         p, logic, ids = f"levels[{i}]", l.get("logic") if isinstance(l.get("logic"), dict) else {}, set()
         for r, res in enumerate(logic.get("resources") or []):
@@ -3664,15 +3675,7 @@ def validate_resources(pack: dict, issues: list, icons):
                 ids.add(rid)
                 if rid in (logic.get("vars") or {}):
                     error(rp + ".id", f'"{rid}" is also in logic.vars; a resource is its own variable (its start value is `start`)')
-            icon = res.get("icon")
-            if isinstance(icon, str) and icon.startswith("asset:"):
-                a = assets.get(icon[6:])
-                if a is None:
-                    error(rp + ".icon", f'no asset "{icon[6:]}" in this pack\'s "assets"')
-                elif isinstance(a, dict) and a.get("path") and not str(a["path"]).lower().endswith(".png"):
-                    error(rp + ".icon", f'asset "{icon[6:]}" ({a["path"]}) must be a .png file')
-            elif icon is not None and icons and icon not in icons:
-                error(rp + ".icon", f'no icon "{icon}" (built in: {", ".join(icons)}; or "asset:<key>")')
+            picture(res.get("icon"), rp + ".icon")
             if res.get("color") is not None and not parse_color(res["color"]):
                 error(rp + ".color", f'"{res["color"]}" isn\'t a colour (use {COLOR_HELP})')
             whole(res.get("cap"), 1, 1000000, rp + ".cap")
@@ -3718,6 +3721,7 @@ def validate_resources(pack: dict, issues: list, icons):
                     error(xp + ".status", f'no status "{x["status"]}" in this pack')
                 whole(x.get("cost"), 0, 10000, xp + ".cost")
                 amounts(x.get("pay"), xp + ".pay", 1, "gold goes in `cost`")
+                picture(x.get("icon"), xp + ".icon")
                 f = x.get("for")
                 if f is not None and f != "night" and not (_number(f) and 1 <= f <= 3600):
                     error(xp + ".for", 'must be "night" or 1 to 3600 seconds')

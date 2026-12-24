@@ -203,7 +203,7 @@ namespace PalaceMod
                 var boosts = Boosts(slot);
                 if (boosts.Count == 0) return true;
                 if (boosts.Count == 1) Buy(slot, boosts[0], player);
-                else BodyChoices.Pick(slot, boosts.Select(b => (b.Id, $"{Label(b)} ({CostLine(b)})", b.Description ?? $"Lasts {Lasts(b)}.")).ToList(),
+                else BodyChoices.Pick(slot, boosts.Select(b => (b.Id, $"{Label(b)} ({CostLine(b)})", b.Description ?? $"Lasts {Lasts(b)}.", LevelResources.Sprite(b))).ToList(),
                     id => { if (slot != null && boosts.Find(b => b.Id == id) is { } b) Buy(slot, b, player); });
                 return false;
             }

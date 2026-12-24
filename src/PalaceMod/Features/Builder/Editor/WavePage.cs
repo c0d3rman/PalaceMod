@@ -406,6 +406,16 @@ namespace PalaceMod.Builder.Editor
             Number(page, Schema.Gold, sp + ".gold", () => Spawn(n, s)?.Gold, (p, v) => p.WaveSets[Index].Nights[n].Spawns[s].Gold = Mathf.RoundToInt(v ?? 0), nullable: false, label: I + "Gold");
             Toggle(page, I + "Elite", sp + ".elite", () => Spawn(n, s)?.Elite == true, (p, v) => p.WaveSets[Index].Nights[n].Spawns[s].Elite = v,
                 "Elite enemies are tougher and look golden, like the game's elites.");
+            Studio.Logic.ResourcePanels.Drops(page, Pack, I, () => Spawn(n, s)?.Drops, (label, change) =>
+            {
+                Edit(label, w =>
+                {
+                    var g = w.Nights[n].Spawns[s];
+                    change(g.Drops ??= []);
+                    if (g.Drops.Count == 0) g.Drops = null;
+                }, structural: true);
+                Rebuild();
+            });
             var count = Set.Nights[n].Spawns.Count;
             if (s > 0) page.Button(I + "Move left", () => MoveSpawn(n, s, -1), "Moves the group earlier in the night's list (timing is set by Delay).");
             if (s < count - 1) page.Button(I + "Move right", () => MoveSpawn(n, s, 1), "Moves the group later in the night's list.");

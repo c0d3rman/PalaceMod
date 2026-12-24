@@ -505,6 +505,7 @@ namespace PalaceMod
                 }
                 restored++;
                 LevelResourcesManager.Carry(go, saved.drops);
+                if (saved.logicId != null && go.GetComponent<Builder.Logic.BuilderEntity>() is { } unit) unit.RestoredId = saved.logicId;
 
                 var attacks = go.GetComponentsInChildren<AutoAttack>(true);
                 for (int i = 0; i < attacks.Length; i++)

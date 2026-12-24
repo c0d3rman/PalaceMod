@@ -804,7 +804,8 @@ namespace PalaceMod
             return parts.Count > 0 ? $" ({string.Join(", ", parts)})" : "";
         }
 
-        private static string Amount(UndoAction a) => (a.Cores > 0 ? $"{a.Cores} cores" : a.Cost.ToString()) + string.Concat(a.Resources.Select(p => $" + {p.Amount:0.##} {p.Label}"));
+        private static string Amount(UndoAction a) => string.Join(" + ", a.Resources.Select(p => $"{p.Amount:0.##} {p.Label}")
+            .Prepend(a.Cores > 0 ? $"{a.Cores} cores" : a.Cost > 0 || a.Resources.Count == 0 ? a.Cost.ToString() : null).Where(x => x != null));
 
         /// <summary>SlotPayManager took these for <paramref name="slot"/>'s build or upgrade: undoing it gives them back.
         /// The purchase may still be waiting for its postfix, or already be recorded.</summary>
@@ -1343,7 +1344,7 @@ namespace PalaceMod
             });
             DevCommands.Register("undo-status", "undo-status            list today's undoable actions, newest last", _ =>
                 stack.Count == 0 ? "nothing to undo" : string.Join("\n", stack.Select(a =>
-                    $"{a.Label}: +{Amount(a)}{(a.Cores > 0 ? "" : " gold")}, {a.Changes.Count} fields, {a.NewObjects.Count} new objects, {a.Recreate.Count} to recreate" +
+                    $"{a.Label}: +{Amount(a)}{(a.Cores > 0 || a.Resources.Count > 0 ? "" : " gold")}, {a.Changes.Count} fields, {a.NewObjects.Count} new objects, {a.Recreate.Count} to recreate" +
                     (a.Unrevertible != null ? $" [not undoable: {a.Unrevertible}]" : a.Settled ? "" : " [settling]"))));
             DevCommands.Register("buy", "buy [name] [branch]    pay for and build/upgrade the nearest slot matching name (no name: list slots)", Buy);
             DevCommands.Register("slot", "slot <name>            level, branches, gold income, hp, units and cost of the nearest matching building", args =>
@@ -1435,7 +1436,7 @@ namespace PalaceMod
         {
             var player = PlayerInteraction.instance ?? throw new InvalidOperationException("not in a level");
             return Slots()
-                .Where(s => s.buildingName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 && (!buyable || s.CanBeUpgraded || boost && (s.IsBoostAvailable || CanPowerUp(s))))
+                .Where(s => s.buildingName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 && (!buyable || s.CanBeUpgraded || boost && (s.IsBoostAvailable || CanPowerUp(s) || s.Interactor != null && s.Interactor.CanBeInteractedWith)))
                 .OrderBy(s => Vector3.Distance(s.transform.position, player.transform.position))
                 .FirstOrDefault() ?? throw new InvalidOperationException($"no {(buyable ? "upgradable " : "")}building matching '{name}'");
         }
@@ -1465,7 +1466,7 @@ namespace PalaceMod
             int level = interactor.targetBuilding.Level;
             bool boosted = interactor.targetBuilding.isBoosted;
             bool powering = CanPowerUp(interactor.targetBuilding);
-            while (Time.time < end && interactor.targetBuilding.Level == level && powering == CanPowerUp(interactor.targetBuilding) && interactor.targetBuilding.isBoosted == boosted && !interactor.IsWaitingForChoice)
+            while (Time.time < end && interactor.targetBuilding.Level == level && powering == CanPowerUp(interactor.targetBuilding) && interactor.targetBuilding.isBoosted == boosted && interactor.CanBeInteractedWith && !interactor.IsWaitingForChoice)
             {
                 interactor.InteractionHold(player);
                 yield return null;
