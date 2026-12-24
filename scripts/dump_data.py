@@ -29,7 +29,10 @@ TAGS = {0: "PlayerOwned", 1: "EnemyOwned", 2: "Player", 3: "CastleCenter", 4: "M
         29: "UselessWallThatDoesNotBlockPath", 30: "Healer", 31: "MagicProjectile",
         32: "NaturallyVulnerableToSplash", 33: "NaturallyHighHealthTarget",
         34: "UnreachableForBigEnemiesDueToLevelDesign", 35: "PlayerShrine", 36: "VodooCursed",
-        37: "PlayerHeroUnit", 39: "NONE"}
+        37: "PlayerHeroUnit", 38: "FireAndExplosionResistant", 39: "NONE", 40: "Humanoid", 41: "LargeUnit",
+        42: "Exploding", 43: "TrainingFacility", 44: "Bridge", 45: "Group1", 46: "Group2", 47: "Group3",
+        48: "OnDeathEnemySpawner", 51: "AUTO_Hidden", 55: "AUTO_Locked", 57: "ResistantToKnockback", 58: "PathPoint",
+        59: "ArmoredAgainstFire", 60: "ArmoredAgainstExplosion"}
 BLACKSMITH = {0: None, 1: "MultiplyBy_MeleeDamage", 2: "MultiplyBy_RangedDamage", 3: "DivideBy_MeleeResistance",
               4: "DivideBy_RangedResistance"}
 
