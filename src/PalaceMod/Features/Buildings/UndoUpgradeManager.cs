@@ -968,6 +968,13 @@ namespace PalaceMod
                     s.Hp.OnHpChange.Invoke();
                 }
                 if (slot.Interactor != null) harvestedToday(slot.Interactor) = s.Harvested;
+                // Some objects a step switches on destroy themselves the first time (a perk's attack without the perk).
+                // The step can be taken again now, and the game's upgrade preview fails on a dead entry every frame.
+                foreach (var branch in slot.OwnUpgrades.SelectMany(u => u.upgradeBranches))
+                {
+                    branch.objectsToActivate.RemoveAll(o => o == null);
+                    branch.objectsToDisable.RemoveAll(o => o == null);
+                }
             }
             foreach (var d in action.Dependents)
                 if (d.Slot != null) slotActivated(d.Slot) = d.Activated;
