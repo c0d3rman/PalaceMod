@@ -139,6 +139,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             }
             MakeRails();
             SetPose(At);
+            SlotsOnto(At);
             foreach (var o in All)
                 if (o != this && o.At != null && At != null && Shares(o.At, At))
                     Log.For<LogicBodiesManager>().Warn($"{Entity?.Id} and {o.Entity?.Id} both start at the same dock ({At.Name})");
@@ -581,6 +582,20 @@ namespace PalaceMod.Builder.Logic.Bodies
                 }
         }
 
+        /// <summary>Slots placed where the deck starts stand on it: the level put them on the ground there, which is the
+        /// river bed or the shaft under the deck.</summary>
+        private void SlotsOnto(Dock d)
+        {
+            foreach (var root in SlotRoots())
+            {
+                var p = root.position;
+                if (!d.Top.Inside(p.x, p.z) || p.y > d.Y - 0.05f || p.y < d.Y - 6f) continue;
+                if (freed.Add(root)) BuildingMover.Uncombine(root.gameObject, moving: true);
+                root.position = new Vector3(p.x, d.Y, p.z);
+            }
+            Physics.SyncTransforms();
+        }
+
         private static IEnumerable<Transform> SlotRoots()
         {
             var seen = new HashSet<Transform>();
@@ -699,7 +714,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             string where = At != null ? "@" + At.Name + (At.Away ? " (off the graphs)" : "") : $"{from?.Name}->{to?.Name} {(duration > 0 ? elapsed / duration : 1f):0%}";
             string gates = string.Join(" ", Docks.Select(d => $"{d.Name}:{(d.Away ? "away" : $"{d.Gates.Count(g => g.Closed)}/{d.Gates.Count} shut")},{d.Cuts.Count} cuts"));
             var p = transform.position;
-            return $"{Entity?.Id} {where}{(wanted != null ? " waits for " + wanted.Name : "")}{(Paused ? " paused" : "")}{(Rides ? " rides" : "")}{(KingAboard() != null ? " king aboard" : "")} at ({p.x:0.0},{p.y:0.0},{p.z:0.0}) aboard {(deck != null ? DeckCarrier.OnDeck(deck.Proxy.transform).Count : 0)} units {cargo.Count} things [{gates}]";
+            return $"{Entity?.Id} {where}{(wanted != null ? " waits for " + wanted.Name : "")}{(Paused ? " paused" : "")}{(Rides ? " rides" : "")}{(KingAboard() != null ? " king aboard" : "")} at ({p.x:0.0},{p.y:0.0},{p.z:0.0}) aboard {(deck != null ? DeckCarrier.OnDeck(deck.Proxy.transform).Count(m => !Rides || DeckCarrier.Riding.Contains(m.gameObject.GetInstanceID())) : 0)} units {cargo.Count} things [{gates}]";
         }
     }
 }

@@ -210,10 +210,16 @@ namespace PalaceMod
         {
             // Before Start copies the seeker's graphs into its masks and snaps to the navmesh: a unit spawned in a
             // space must be able to snap there.
-            private static void Prefix(Component __instance) { if (LogicWorld.Current != null && Spaces.Any) Spaces.ApplySeeker(__instance.gameObject); }
-
-            private static void Postfix(PathfindMovementEnemy __instance)
+            private static void Prefix(Component __instance, out Vector3 __state)
             {
+                __state = __instance.transform.position;
+                if (LogicWorld.Current != null && Spaces.Any) Spaces.ApplySeeker(__instance.gameObject);
+            }
+
+            private static void Postfix(PathfindMovementEnemy __instance, Vector3 __state)
+            {
+                // Put back by a savestate: it may have stood on a deck in mid-river, which isn't there yet.
+                if (LogicManager.Restoring) __instance.transform.position = __state;
                 if (LogicWorld.Current == null) return;
                 if (Spaces.Any) Spaces.Apply(__instance.gameObject);
                 if (Surfaces.Any) Surfaces.Apply(__instance.gameObject);
