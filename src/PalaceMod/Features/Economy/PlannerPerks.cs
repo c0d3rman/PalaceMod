@@ -140,7 +140,7 @@ namespace PalaceMod
             int delta = P.Result.EndGold - runLoadout.EndGold;
             int count = m.PerkCount(P), max = EconomyPlannerManager.MaxPerks;
             Words(root, $"<size=125%><color=#{(count > max ? EconomyPlannerManager.RedHex : ModStyle.Hex(ModStyle.Bright))}>{count}/{max}</color></size>  <color=#{Dim}>perks</color>" +
-                $"      <size=125%><b>{EconomyPlannerManager.Coin(P.Result.EndGold)}</b></size> <color=#{Dim}>at the end</color>" +
+                $"      <size=125%><b>{EconomyPlannerManager.Coin(P.Result.EndGold)}{(P.World.HasCores ? " " + EconomyPlannerManager.Core(P.Result.EndCores) : "")}</b></size> <color=#{Dim}>at the end</color>" +
                 (delta != 0 ? $"  {EconomyPlannerManager.Signed(delta)} <color=#{Dim}>vs your run's loadout</color>" : ""),
                 0f, 0f, size.x - Pad, 34f, 22f, ModStyle.Gold, TextAlignmentOptions.MidlineLeft, ModStyle.BoldFont);
 
@@ -252,7 +252,7 @@ namespace PalaceMod
             lines.Add((on ? "On" : "Off") + (on != equipped ? $" <color=#{ModStyle.Hex(ModStyle.Accent)}>({(equipped ? "on" : "off")} in your run)</color>" : ""));
             if (perk != null && perk.Kind != EconPerkKind.Building && string.IsNullOrEmpty(description)) lines.Add(EconomyPlannerManager.PerkText(perk, P.World));
             if (change != 0) lines.Add($"{(on ? "Off" : "On")}: {EconomyPlannerManager.Signed(change)} at the end");
-            else if (perk == null) lines.Add($"<color=#{Dim}>No effect on gold</color>");
+            else if (perk == null) lines.Add($"<color=#{Dim}>No effect on {Currency.Name}{(P.World.HasCores ? " or energy cores" : "")}</color>");
             detail.text = string.Join("\n", lines);
         }
 

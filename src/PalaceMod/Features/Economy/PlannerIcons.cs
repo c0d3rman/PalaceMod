@@ -16,7 +16,6 @@ namespace PalaceMod.Economy
 {
     internal static class PlannerIcons
     {
-        // Building kind (a word in its name) -> the game sprites that picture it, best first.
         // Building kind (a word in its name) -> the sprites that picture it, best first ("mod:" = the mod's own).
         // First match wins, so the longer names go before the words they contain ("royal forge" before "forge").
         private static readonly (string Word, string[] Sprites)[] Kinds =

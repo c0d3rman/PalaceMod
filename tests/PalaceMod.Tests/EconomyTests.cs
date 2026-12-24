@@ -272,6 +272,96 @@ namespace PalaceMod.Tests
             Assert.Equal(1 + 2 + 2, r.Days[0].Buildings, "dawn 1 pays both upgraded houses");
         }
 
+        public static void BuildersGuildSkipsAHouseThatCantBeUpgraded()
+        {
+            var w = World(gold: 100);
+            w.GuildActive = w.GuildUsed = true;
+            var stuck = Slot(w, "House", 1, 1, Step(2, 1));
+            var free = Slot(w, "House", 1, 1, Step(2, 1), Step(4, 1));
+            stuck.IsHouse = free.IsHouse = true;
+            w.HouseOrder = [stuck.Index, free.Index];
+            var r = EconSim.Run(w, []);
+            Assert.Equal(2, r.Final.Slots[free.Index].Level, "the next house is upgraded instead");
+        }
+
+        // ---- Craaghelm ----------------------------------------------------------------------------------------
+
+        private static EconWorld CoreWorld(int cores)
+        {
+            var w = World(gold: 100);
+            w.HasCores = true;
+            w.Cores = cores;
+            w.WaveCores = [0, 2, 0, 1, 0];
+            return w;
+        }
+
+        public static void CoresAreABalanceOfTheirOwn()
+        {
+            var w = CoreWorld(cores: 1);
+            var pole = Slot(w, "Energy Pole", 0, 0, Step(6), Step(12));
+            pole.PaysCores = true;
+            pole.Steps[0].Branches[0].CoreChange = 1;
+            var shop = Slot(w, "Workshop", 1, 0, Step(6), Step(0));
+            shop.Steps[1].Cores = 2;
+            shop.Steps[1].Cost = 7;
+            var r = EconSim.Run(w, [Do(1, pole, 1), Do(2, shop, 2)]);
+            Assert.Equal(1, r.Actions[0].CoreDelta, "the pole's cores per dawn");
+            Assert.Equal(2, r.Days[1].StartCores, "1 + the pole's 1");
+            Assert.Equal(ActionStatus.Planned, r.Actions[1].Status, "2 cores are there on day 2");
+            Assert.Equal(0, r.Actions[1].Cost, "a step in cores takes no gold");
+            // 0 left, then night 2's 2 and the pole's 1; nights 3 to 5: 1, 2, 1.
+            Assert.Equal(3, r.Days[1].AtDawnCores, "dawn 2");
+            Assert.Equal(7, r.EndCores, "end");
+            Assert.Equal(100 - 6 + 5 * 4, r.EndGold, "gold is only the pole's price and the usual income");
+            var early = EconSim.Run(w, [Do(1, shop, 2)]);
+            Assert.Equal(ActionStatus.Short, early.Actions[0].Status, "1 core isn't enough on day 1");
+            Assert.Equal(1, early.Actions[0].CoreShortfall, "short by a core");
+            Assert.Equal(0, early.Actions[0].Shortfall, "not short of gold");
+        }
+
+        public static void CoresSetAsideAreSpent()
+        {
+            var w = CoreWorld(cores: 1);
+            var r = EconSim.Run(w, [new EconAction { Kind = EconActionKind.Cores, Day = 1, Amount = 1 }, new EconAction { Kind = EconActionKind.Cores, Day = 2, Amount = 1 }]);
+            Assert.Equal(ActionStatus.Planned, r.Actions[0].Status, "day 1");
+            Assert.Equal(ActionStatus.Short, r.Actions[1].Status, "none left on day 2");
+        }
+
+        public static void EnergyCrazeHalvesGoldAndAddsACore()
+        {
+            var w = CoreWorld(cores: 0);
+            var house = Slot(w, "House", 1, 3, Step(2, 1));
+            var one = Slot(w, "Kegs", 1, 1, Step(1, 1));
+            foreach (var s in new[] { house, one })
+            {
+                s.PaysCores = true;
+                s.MutatorKey = "craze";
+                s.MutatorGold = 0.5f;
+                s.MutatorCores = 1;
+            }
+            w.Perks.Add(new EconPerk { Key = "craze", Name = "Energy Craze", Kind = EconPerkKind.Mutator });
+            Assert.Equal(1 + 3 + 1, EconSim.Run(w, []).Days[0].Buildings, "off");
+            var on = EconSim.Run(EconPerks.Apply(w, new Dictionary<string, bool> { ["craze"] = true }), []);
+            Assert.Equal(1 + 1 + 1, on.Days[0].Buildings, "floor(3 / 2), and never under 1");
+            Assert.Equal(2, on.Days[0].BuildingCores, "a core each");
+        }
+
+        public static void RoyalInterestPaysPerWholeBatch()
+        {
+            var w = World(gold: 14);
+            w.Royal = true;
+            Assert.Equal(2, EconSim.Run(w, []).Days[0].Interest, "14 gold: two whole fives");
+            w.Gold = 1000;
+            Assert.Equal(20, EconSim.Run(w, []).Days[0].Interest, "at most 20");
+        }
+
+        public static void WavesInCoresAreCountedApart()
+        {
+            var gold = EconPerks.WaveGold([[4, 2], [3]], null, 0, [[false, true], [false]], out var cores);
+            Assert.Equal("4,3", string.Join(",", gold), "gold");
+            Assert.Equal("2,0", string.Join(",", cores), "cores");
+        }
+
         public static void TreasureHunterPaysBeforeTheLastNights()
         {
             var w = World(nights: 6, gold: 0);

@@ -19,7 +19,7 @@ namespace PalaceMod
     {
         private string confirm;
 
-        private static string DayWord(EconAction a) => a.IsStep ? "Day" : "Night";
+        private static string DayWord(EconAction a) => a.ByDay ? "Day" : "Night";
 
         internal void ChipPopup(PlannerBoard b, PlanGroup g, ModTile near)
         {
@@ -97,13 +97,15 @@ namespace PalaceMod
             var branch = step != null && step.Branches.Count > 0 ? step.Branches[EconSim.BranchIndex(step, a.Choice)] : null;
             if (branch != null && branch.IsWisdom)
             {
-                page.Number("Wisdom gold", () => a.Amount ?? r.Wisdom, v => Edit(() => a.Amount = v, a.Id), 0, 9999,
+                page.Number($"Wisdom {Currency.Name}", () => a.Amount ?? r.Wisdom, v => Edit(() => a.Amount = v, a.Id), 0, 9999,
                     format: v => a.Amount == null ? $"{v}  <color=#{DimHex}>{(branch.WisdomGold > 0 ? v / branch.WisdomGold : 0)} lost × {branch.WisdomGold}</color>" : $"{v}  <color=#{DimHex}>typed</color>",
                     tooltip: () => $"{branch.WisdomGold} per building destroyed that night. Empty: count the buildings marked lost.",
                     onClear: () => Edit(() => a.Amount = null, a.Id));
             }
             if (a.Kind == EconActionKind.Gold)
-                page.Number("Gold", () => a.Amount ?? 0, v => Edit(() => a.Amount = v, a.Id), 0, 99999);
+                page.Number(Currency.Title, () => a.Amount ?? 0, v => Edit(() => a.Amount = v, a.Id), 0, 99999);
+            if (a.Kind == EconActionKind.Cores)
+                page.Number("Cores", () => a.Amount ?? 0, v => Edit(() => a.Amount = v, a.Id), 0, 999);
 
             if (a.IsStep && holder.Actions.Count(x => x.Day == a.Day && x.IsStep && !members.Contains(x)) > 0)
             {
@@ -254,17 +256,17 @@ namespace PalaceMod
             if (FirstShort(p.Result) is not int day)
             {
                 ModPopup.Current?.SetTitle("Every day can pay");
-                page.Text($"<color=#{DimHex}>Every day has the gold for its builds now.</color>");
+                page.Text($"<color=#{DimHex}>Every day has the {Currency.Name}{(p.World.HasCores ? " and energy cores" : "")} for its builds now.</color>");
                 return;
             }
             ModPopup.Current?.SetTitle($"Short on day {day}");
-            page.Text($"{Coin(ShortOn(p.Result, day))} short on day {day}");
-            var groups = PlanGroup.Build(p).Where(g => g.First.IsStep && g.First.Day == day && g.R.Status == ActionStatus.Short && !p.IsFixed(g.First)).ToList();
+            page.Text($"{Total(ShortOn(p.Result, day), ShortCoresOn(p.Result, day))} short on day {day}");
+            var groups = PlanGroup.Build(p).Where(g => g.First.ByDay && g.First.Day == day && g.R.Status == ActionStatus.Short && !p.IsFixed(g.First)).ToList();
             foreach (var g in groups)
             {
                 var members = g.Members.ToList();
                 var a0 = g.First;
-                string what = PlannerIcons.Short(g.R.Slot?.TypeName) + (a0.Level > 1 ? " " + PlannerIcons.Roman(a0.Level) : "") + (members.Count > 1 ? $" ×{members.Count}" : "");
+                string what = a0.Kind == EconActionKind.Cores ? "boosts" : PlannerIcons.Short(g.R.Slot?.TypeName) + (a0.Level > 1 ? " " + PlannerIcons.Roman(a0.Level) : "") + (members.Count > 1 ? $" ×{members.Count}" : "");
                 int? to = null;
                 for (int d = day + 1; d <= p.World.LastNight && to == null; d++)
                 {
@@ -297,7 +299,7 @@ namespace PalaceMod
                 var p = Project();
                 if (p == null) return;
                 var w = p.World;
-                var old = p.Plan.Actions.Where(a => a.IsStep ? a.Day < w.FirstDay : a.Day < (w.DawnPending ? w.FirstDay - 1 : w.FirstDay)).ToList();
+                var old = p.Plan.Actions.Where(a => a.ByDay ? a.Day < w.FirstDay : a.Day < (w.DawnPending ? w.FirstDay - 1 : w.FirstDay)).ToList();
                 if (old.Count == 0) { page.Text($"<color=#{DimHex}>Nothing left from earlier days</color>"); return; }
                 page.Button($"Remove them · {old.Count}", () =>
                 {
@@ -432,7 +434,7 @@ namespace PalaceMod
         {
             ModPopup.Open("More", page =>
             {
-                page.Stepper("Gold on a day", () => Moment == GoldMoment.AfterBuilding ? "After building" : "At sunrise",
+                page.Stepper($"{Currency.Title} on a day", () => Moment == GoldMoment.AfterBuilding ? "After building" : "At sunrise",
                     _ => goldMoment.Value = Moment == GoldMoment.AfterBuilding ? GoldMoment.AtSunrise : GoldMoment.AfterBuilding,
                     () => goldMoment.Value = Moment == GoldMoment.AfterBuilding ? GoldMoment.AtSunrise : GoldMoment.AfterBuilding);
                 var analytics = Feature<AnalyticsManager>.Instance;

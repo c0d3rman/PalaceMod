@@ -64,8 +64,10 @@ namespace PalaceMod
                         Cost = e.Cost, Earned = e.Earned,
                         Note = string.Join(" · ", new[]
                         {
-                            e.PaybackDawn is int d ? $"back by dawn {d}" : "never pays back",
-                            e.FirstDawn == e.LastDawn ? $"{e.FirstDawn}/night" : $"{e.FirstDawn}→{e.LastDawn}/night",
+                            e.CoreCost > 0 ? $"costs {Core(e.CoreCost)}" : null,
+                            e.EarnedCores != 0 ? $"{Core(e.EarnedCores)} by the end, {e.FirstDawnCores}/night" : null,
+                            e.Cost <= 0 || e.Earned <= 0 && e.EarnedCores > 0 ? null : e.PaybackDawn is int d ? $"back by dawn {d}" : "never pays back",
+                            e.FirstDawn == 0 && e.LastDawn == 0 ? null : e.FirstDawn == e.LastDawn ? $"{e.FirstDawn}/night" : $"{e.FirstDawn}→{e.LastDawn}/night",
                             e.Blocked?.ToLowerInvariant(),
                             e == src.Levels[0] ? src.Note : null,
                         }.Where(x => !string.IsNullOrEmpty(x))),
@@ -86,11 +88,14 @@ namespace PalaceMod
             var r = p.Result;
             V.AsideBackdrop(aside);
             float width = V.AsideWidth(aside);
-            var lines = new List<string> { "<size=120%><b>Other gold</b></size>" };
+            var lines = new List<string> { $"<size=120%><b>Other {Currency.Name}</b></size>" };
             lines.Add($"Enemies: {r.Days.Sum(d => d.Drops) + r.PendingDrops} more by the end ({string.Join(", ", r.Days.Select(d => d.Drops))}).");
+            if (w.HasCores) lines.Add($"Energy cores from enemies: {r.Days.Sum(d => d.DropCores) + r.PendingDropCores} more by the end ({string.Join(", ", r.Days.Select(d => d.DropCores))}).");
             var interest = w.Perks.FirstOrDefault(x => x.Kind == EconPerkKind.Interest);
-            if (w.Interest) lines.Add($"Interest: {r.Days.Sum(d => d.Interest)} by the end with this plan; holding {w.InterestEach * w.InterestMax} gold at dusk pays the most, {w.InterestMax}.");
-            else if (interest != null) lines.Add($"Interest (not in this plan): up to {interest.Max} a night, for holding {interest.Each * interest.Max} gold at dusk.");
+            if (w.Interest) lines.Add($"Interest: {r.Days.Sum(d => d.Interest)} by the end with this plan; holding {w.InterestEach * w.InterestMax} {Currency.Name} at dusk pays the most, {w.InterestMax}.");
+            else if (interest != null) lines.Add($"Interest (not in this plan): up to {interest.Max} a night, for holding {interest.Each * interest.Max} {Currency.Name} at dusk.");
+            var royal = w.Perks.FirstOrDefault(x => x.Kind == EconPerkKind.RoyalInterest);
+            if (royal != null) lines.Add($"{royal.Name}{(w.Royal ? "" : " (not in this plan)")}: {PerkText(royal, w)}");
             var th = w.Perks.FirstOrDefault(x => x.Kind == EconPerkKind.TreasureHunter);
             if (w.TreasureHunter) lines.Add($"Treasure Hunter: {r.Days.Sum(d => d.Treasure) + r.PendingTreasure} still to come.");
             else if (th != null) lines.Add($"Treasure Hunter (not in this plan): {th.T1 + th.T2 + th.T3} over the last nights.");
@@ -104,7 +109,7 @@ namespace PalaceMod
                 lines.Add($"Outposts{(w.Outpost ? "" : " (with the Outpost perk)")}: build {outposts.Sum(o => o.OutpostTowers)} towers for free, worth {value}.");
             }
             if (w.Slots.Any(s => s.Steps.Any(st => st.Branches.Any(b => b.IsWisdom))))
-                lines.Add("Temple wisdom: gold for each building destroyed that night (mark them lost on that day's Lost layer).");
+                lines.Add($"Temple wisdom: {Currency.Name} for each building destroyed that night (mark them lost on that day's Lost layer).");
             V.Text(aside, string.Join("\n", lines), 0f, width, 23f);
         }
     }

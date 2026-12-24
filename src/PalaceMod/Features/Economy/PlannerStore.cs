@@ -145,7 +145,7 @@ namespace PalaceMod.Economy
             foreach (var s in Scenarios)
             {
                 s.Actions ??= [];
-                s.Actions.RemoveAll(a => a == null || (a.Kind != EconActionKind.Gold && string.IsNullOrEmpty(a.Slot))
+                s.Actions.RemoveAll(a => a == null || (a.Kind is not (EconActionKind.Gold or EconActionKind.Cores) && string.IsNullOrEmpty(a.Slot))
                     || (CastleId != null && a.IsStep && a.Slot == CastleId && a.Level == 1));
                 s.Name = string.IsNullOrWhiteSpace(s.Name) ? FreeName("Plan") : s.Name;
                 if (string.IsNullOrEmpty(s.Id)) s.Id = Guid.NewGuid().ToString("N").Substring(0, 8);

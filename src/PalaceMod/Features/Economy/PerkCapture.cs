@@ -6,7 +6,7 @@ using UnityEngine;
 /*
     Perk numbers the planner needs for loadout what-ifs but the game throws away at level load: PerkCostModifyer,
     PerkIncomeModifyer, PerkUnrestrictedUpgrading, ReduceChildrensBuildRequirementIfPerk and InterestPerk destroy themselves once they've run (whether or not
-    their perk is equipped), and EnemySpawner bakes Rat God and Loan into the waves' coins. EconomyPlannerManager's
+    their perk is equipped), as does PerkInterestPerCycle when its perk isn't, and EnemySpawner bakes Rat God and Loan into the waves' coins. EconomyPlannerManager's
     patches record them here as they run, read-only; EconomySnapshot reads them back. Values are the ones serialized in
     the level (never the code's defaults).
 */
@@ -49,8 +49,10 @@ namespace PalaceMod.Economy
             neverDeny[slot] = perk;
         }
         private static Interest interest;
+        private static (PerkInterestPerCycleData Data, UnityEngine.SceneManagement.Scene Scene) royal;
         private static Object spawnOwner;
         private static int[][] spawnGold;
+        private static bool[][] spawnIsCores;
 
         public static IEnumerable<SlotMod> SlotMods(UnityEngine.SceneManagement.Scene scene)
         {
@@ -63,20 +65,43 @@ namespace PalaceMod.Economy
 
         public static int[][] SpawnGold(EnemySpawner spawner) => spawnOwner != null && spawnOwner == spawner ? spawnGold : null;
 
+        /// <summary>Which of the recorded spawns' coins are energy cores.</summary>
+        public static bool[][] SpawnIsCores(EnemySpawner spawner) => spawnOwner != null && spawnOwner == spawner ? spawnIsCores : null;
+
+        /// <summary>The spawn's enemies carry energy cores instead of coins (as EnemySpawner.GetWaveInfoByNumber tells).</summary>
+        public static bool CarriesCores(Spawn spawn)
+        {
+            var hp = spawn.enemyPrefab != null ? spawn.enemyPrefab.GetComponentInChildren<Hp>(true) : null;
+            return CarriesCores(hp);
+        }
+
+        public static bool CarriesCores(Hp hp) => hp != null && hp.coin != null && hp.coin.GetComponent<EnergyCore>() != null;
+
         // ---- Recorders (called from the patches) --------------------------------------------------------------
 
         public static void Cost(PerkCostModifyer c)
         {
             var slot = c.GetComponentInParent<BuildSlot>();
             if (slot == null) return;
-            var upgrades = slot.Upgrades;
             slotMods.Add(new SlotMod
             {
                 Slot = slot, Perk = c.requiredPerk, Cost = (int[])c.upgradeCostChange.Clone(),
-                CostSkip = upgrades.Select(u => slot.UpgradesWithCostsLoadedFromSave.Contains(u)).ToArray(),
+                CostSkip = SkipsCost(slot),
                 Applied = PerkManager.IsEquipped(c.requiredPerk),
             });
         }
+
+        /// <summary>The steps PerkCostModifyer leaves alone: prices already loaded from the save, and those in energy cores.</summary>
+        public static bool[] SkipsCost(BuildSlot slot) =>
+            slot.Upgrades.Select(u => u.energyCoreCost > 0 || slot.UpgradesWithCostsLoadedFromSave.Contains(u)).ToArray();
+
+        public static void RoyalInterest(PerkInterestPerCycle c)
+        {
+            if (c.data != null) royal = (c.data, c.gameObject.scene);
+        }
+
+        public static PerkInterestPerCycleData RoyalInterestFor(UnityEngine.SceneManagement.Scene scene) =>
+            royal.Data != null && royal.Scene == scene ? royal.Data : null;
 
         public static void Income(PerkIncomeModifyer c)
         {
@@ -121,6 +146,7 @@ namespace PalaceMod.Economy
         public static void Spawns(EnemySpawner spawner)
         {
             spawnOwner = spawner;
+            spawnIsCores = spawner.waves.Select(w => w.spawns.Select(CarriesCores).ToArray()).ToArray();
             spawnGold = spawner.waves.Select(w => w.spawns.Select(s => s.goldCoins).ToArray()).ToArray();
         }
     }
