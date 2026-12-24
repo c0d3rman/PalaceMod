@@ -355,7 +355,7 @@ namespace PalaceMod
                     // Buy the cheapest unbuilt slots you can afford, paying like the player does (to exercise spending).
                     int want = args.Length > 1 ? int.Parse(args[1]) : 1, built = 0;
                     var player = PlayerInteraction.instance;
-                    var slots = UnityEngine.Object.FindObjectsOfType<BuildSlot>()
+                    var slots = LiveSlots.All()
                         .Where(s => s.Level == 0 && !s.ActivatorUpgradesThis && s.CanBeUpgraded && s.gameObject.activeInHierarchy
                             && s.upgrades[0].upgradeBranches.Count == 1) // a choice of branches needs the choice screen
                         .OrderBy(s => s.NextUpgradeOrBuildCost).ToList();

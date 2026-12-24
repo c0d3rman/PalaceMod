@@ -45,8 +45,8 @@ namespace PalaceMod.Economy
             var w = new EconWorld { Level = snap.Scene.name };
             snap.World = w;
 
-            var slots = Object.FindObjectsOfType<BuildSlot>(true).Where(s => s != null && s.gameObject.scene == snap.Scene).ToList();
-            Vector3 castle = CastleCenter.instance != null ? CastleCenter.instance.transform.position : CastleCenter.CastleCenterPosition;
+            var slots = LiveSlots.All(includeInactive: true).Where(s => s != null && s.gameObject.scene == snap.Scene).ToList();
+            Vector3 castle = SpawnLocations.CastlePosition();
             Orientation(out var right, out var up);
             string Name(BuildSlot s) => Translate(s.LOCIDENTIFIER_NAME, s.buildingName);
             // Stable order: by type, then nearest the castle first.
@@ -504,7 +504,7 @@ namespace PalaceMod.Economy
         {
             var guild = UpgradeBuildersGuild.Instance != null ? UpgradeBuildersGuild.Instance
                 : Object.FindObjectsOfType<UpgradeBuildersGuild>(true).FirstOrDefault(g => g.gameObject.scene == snap.Scene);
-            Vector3 from = guild != null ? guild.transform.position : CastleCenter.CastleCenterPosition;
+            Vector3 from = guild != null ? guild.transform.position : SpawnLocations.CastlePosition();
             float Distance(EconSlot s)
             {
                 var slot = snap.Objects[s.Index];

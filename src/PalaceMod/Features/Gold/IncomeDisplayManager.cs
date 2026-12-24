@@ -176,7 +176,7 @@ namespace PalaceMod
                     int passes = args.Length > 1 ? int.Parse(args[1]) : 1, built = 0;
                     var failed = new List<string>();
                     for (int pass = 0; pass < passes; pass++)
-                        foreach (var slot in UnityEngine.Object.FindObjectsOfType<BuildSlot>())
+                        foreach (var slot in LiveSlots.All())
                         {
                             if (!slot.CanBeUpgraded || slot.ActivatorUpgradesThis) continue;
                             int level = slot.Level;
