@@ -246,6 +246,10 @@ namespace PalaceMod.Builder.Model.Logic
             Ev("impact", "Projectiles", "(projectiles) It hit something or the ground. `other` is what it hit (none for ground).", other: "hit entity", pos: true, owners: ["projectile"]);
             Ev("expire", "Time", "Its lifetime (or projectile range) ran out; it's destroyed after its rules run.");
             Ev("arrive", "Movement", "(movers, path followers, moveTo) It reached a point.", value: LType.Number, valueMeaning: "the point index");
+            Ev("phase", "Combat", "One of its phases (a unit's `phases`) starts, or the last one ends. event.name is the phase's id, 'none' when it's back to its normal self.",
+                value: LType.Number, valueMeaning: "hpPct", ps: [P("name", "text", "Only this phase ('none': the end of the last).")], owners: ["unit"], fields: new() { ["name"] = LType.Text },
+                example: "{ \"when\": { \"on\": \"phase\", \"of\": \"is:warlord\", \"name\": \"rage\" }, \"do\": [{ \"do\": \"message\", \"text\": \"It's furious!\" }] }");
+            Ev("land", "Movement", "It came down from a leap (the leap action). Not if it died in the air.", value: LType.Number, valueMeaning: "how far it leapt (m)", pos: true);
             Ev("bump", "Movement", "A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped.",
                 other: "obstacle", value: LType.Number, valueMeaning: "the push distance left (metres)", pos: true, owners: ["unit"], aliases: A("obstacle", "other"),
                 example: "{ \"when\": \"bump\", \"if\": \"event.value > 1\", \"do\": [{ \"do\": \"applyStatus\", \"status\": \"flipped\" }] }");
@@ -373,6 +377,11 @@ namespace PalaceMod.Builder.Model.Logic
                 P("keepLook", "bool", "Keep its look.", def: true), P("hpPct", "number", "Hit points as a fraction of max.", min: 0, max: 1),
             ], targeted: true, example: "{ \"do\": \"convert\", \"target\": \"other\", \"team\": \"=self.team\", \"hpPct\": 0.5 }");
             Act("teleport", "Move", "Moves it instantly. A building or the castle moves with its whole build slot (colliders, navmesh cut, add-ons) onto the ground at `at`; enemies repath to it, and the castle still loses the level when it falls.", [P("at", "position", "Where.", req: true)], targeted: true);
+            Act("leap", "Move", "A unit or the king jumps in an arc to a point, over walls, water and buildings, then goes back to its path or orders. In the air it doesn't attack and isn't pushed, but it can be hit. It lands on the nearest free ground to `to`; fires land there (not if it died in the air).",
+            [
+                P("to", "position", "Where it comes down (the nearest free walkable ground to it).", req: true), P("height", "number", "How high the arc rises, m.", def: 6, min: 0),
+                P("seconds", "number", "Time in the air.", def: 1.2, min: 0.1), P("then", "actions", "Run when it lands."),
+            ], targeted: true, example: "{ \"do\": \"leap\", \"to\": \"nearest('foe and building', 40)\", \"then\": [ { \"do\": \"damage\", \"target\": \"all('foe', 4)\", \"amount\": 20 } ] }");
             Act("push", "Move", "A one-off shove (the game's knockback), on units (flyers included).",
             [
                 P("from", "position", "Push away from here (default self)."), P("toward", "position", "Pull toward here instead."),
@@ -508,6 +517,15 @@ namespace PalaceMod.Builder.Model.Logic
             Act("hud", "Show", "Changes a level HUD line (logic.hud).",
                 [P("id", "text", "The HUD line's id.", req: true), P("text", "text", "New text."), P("icon", "text", "New icon."), P("visible", "bool", "Shown or hidden.")]);
             Act("shake", "Show", "Shakes the camera.", [P("strength", "number", "How hard.", def: 1), P("seconds", "number", "How long.", def: 0.5)]);
+            Act("camera", "Show", "Moves the camera to a point or an entity (followed while it lives), holds, and returns. The player can skip it with the interact or back key, which also drops the cues waiting behind it. Cues queue and go straight from one to the next.",
+            [
+                P("at", "position", "What to show: a position or an entity (default self)."),
+                P("zoom", "number", "How close: 1 = the normal view, 2 = twice as close, 0.5 = twice as far.", def: 1.4, min: 0.25, max: 5),
+                P("seconds", "number", "How long it holds there, in game time.", def: 3, min: 0, max: 60),
+                P("in", "number", "Seconds to move there (0 = a cut).", def: 0.6, min: 0, max: 10),
+                P("out", "number", "Seconds to return.", def: 0.6, min: 0, max: 10),
+                P("freeze", "bool", "Keep the king still and unhurt until the camera is back (the rest goes on).", def: true),
+            ], example: "{ \"do\": \"camera\", \"at\": \"@gate\", \"zoom\": 1.6, \"seconds\": 2 }");
             Act("marker", "Show", "A screen-edge marker like the game's wave markers.",
                 [P("on", "entity", "What it points at.", req: true), P("icon", "text", "Icon."), P("for", "number", "Seconds (omit: until it's gone).")]);
 
@@ -608,6 +626,7 @@ namespace PalaceMod.Builder.Model.Logic
             Prop(LType.Entity, "maxHp", LType.Number, "Maximum hit points.");
             Prop(LType.Entity, "hpPct", LType.Number, "hp / maxHp, 0..1.");
             Prop(LType.Entity, "alive", LType.Bool, "Not dead (a knocked-out building is not alive).");
+            Prop(LType.Entity, "phase", LType.Text, "The boss phase it is in (a unit's `phases`), 'none' outside them.");
             Prop(LType.Entity, "elite", LType.Bool, "An elite enemy (the game's elite flag).");
             Prop(LType.Entity, "pos", LType.Position, "Its position.");
             Prop(LType.Entity, "x", LType.Number, "Its x."); Prop(LType.Entity, "y", LType.Number, "Its y (height)."); Prop(LType.Entity, "z", LType.Number, "Its z.");
@@ -842,7 +861,11 @@ namespace PalaceMod.Builder.Model.Logic
             var template = new[] { ("visual", "visual"), ("body", "body"), ("projectile", "projectile"), ("mover", "mover"), ("area", "area"),
                 ("pickup", "pickup"), ("interact", "interact"), ("attacks[]", "attack"), ("movement", "movement"), ("parts[]", "part"), ("light", "light") };
             C("pack", typeof(DesignPack), ("units[]", "unit"), ("entities[]", "entity"), ("statuses[]", "status"), ("presets[]", "preset"), ("levels[]", "level"), ("slotTemplates[]", "slotTemplate"));
-            C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"), ("drops[]", "drop"));
+            C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"), ("drops[]", "drop"),
+                ("phases[]", "phase"), ("bossBar", "bossBar"));
+            C("phase", typeof(PhaseDef), ("attacks[]", "attack"), ("movement", "movement"), ("visual", "statusVisual"), ("until", "phaseUntil"));
+            C("phaseUntil", typeof(PhaseUntilDef));
+            C("bossBar", typeof(BossBarDef));
             C("drop", typeof(DropDef));
             C("level", typeof(LevelDef), ("logic", "logic"));
             C("entity", typeof(EntityDef), template);

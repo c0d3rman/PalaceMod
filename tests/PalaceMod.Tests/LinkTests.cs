@@ -217,5 +217,25 @@ namespace PalaceMod.Tests
             Assert.Equal(2.0, a2.Link.ToParent, "with its damage share");
             Assert.Equal(new Vec(1, 2, 3), a2.Link.Offset, "and its offset");
         }
+
+        public static void SnapshotRemembersPartsThatCameOff()
+        {
+            var w = NewWorld();
+            var head = Place(w, "head", new Vec(0, 0, 0));
+            head.Def = JObject.Parse("""{ "parts": [ { "entity": "a" }, { "entity": "b" } ] }""");
+            var a = Place(w, "a", new Vec(1, 0, 0));
+            var b = Place(w, "b", new Vec(2, 0, 0));
+            w.LinkTo(a, head, new LinkSpec { FromParts = true, PartIndex = 0 });
+            w.LinkTo(b, head, new LinkSpec { FromParts = true, PartIndex = 1 });
+            head.PartsBuilt = true;
+            Assert.True(w.Capture()["entities"]["head"]["partsGone"] == null, "all there");
+            w.Unlink(b, null);
+            var snap = w.Capture();
+
+            var w2 = NewWorld();
+            var head2 = Place(w2, "head", new Vec(0, 0, 0));
+            w2.Restore(snap);
+            Assert.True(head2.PartsGone is { Count: 1 } gone && gone.Contains(1), "the part that came off isn't made again");
+        }
     }
 }

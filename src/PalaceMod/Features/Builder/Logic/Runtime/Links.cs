@@ -36,6 +36,8 @@ namespace PalaceMod.Builder.Logic
         public double ToParent, ToGroup, Kept = 1;
         /// <summary>Made by its parent template's `parts` (rebuilt with the parent, not saved by savestates).</summary>
         public bool FromParts;
+        /// <summary>Its index in the parent template's `parts`.</summary>
+        public int PartIndex = -1;
 
         public bool Moves => Follow != None;
         public bool SharesDamage => ToParent > 0 || ToGroup > 0 || Kept != 1;

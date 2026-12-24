@@ -689,6 +689,8 @@ keep rules readable.
 | `impact` / `expire` | | (projectiles, anything with a lifetime, or spawned with `for` when its time is up) | hit entity / — |
 | `arrive` / `end` | | (movers, path followers, `moveTo`) | — / point index |
 | `bump` | | (units) a knockback (`push`, or the game's own) was stopped short by something solid: a wall, a building, a solid body, a cliff, the map's edge | the building or body it hit (none for terrain) / metres of push left; `event.pos` where it stopped |
+| `land` | | (units, the king) a `leap` came down (not if it died in the air) | — / metres covered; `event.pos` |
+| `phase` | `name` | (units) one of its phases starts, or the last one ends (`event.name`: the phase's id, `none` back to normal). See docs/builder-primitives.md, section 5; `Runtime/Phases.cs`, `Bodies/Phases/` | — / hpPct |
 | `pickup` / `interact` | | (pickups, interactables) | collector / king |
 | `interactRefused` | | (interactables) the king tried to use it without enough gold or `pay` items (`event.name`: what was short) | king / the gold cost |
 | `linked` / `unlinked` | | it became a part of a parent / stopped being one (`unlink`, or its parent died with `drop`/`stay`) | the parent |
@@ -810,6 +812,7 @@ which accepts an entity or a position.
 | | `push` | `from` (or `toward` for a pull; entity or position), `force` (metres of travel), `up` (arc), `stun`: a one-off shove on units (flyers included, not buildings), through the game's knockback |
 | | `drift` | `dir` (a vector) or `toward`/`from` (an expression; `other`/`self` work in a status), `speed` (m/s), `for`, `key`: a continuous velocity added to movement (units and Builder projectiles): a pull, a current, wind. Drifts with different keys add up; the same key replaces |
 | | `moveTo` | `at`, `speed`, `then` (`resume`/`hold`): fires `arrive` when there |
+| | `leap` | `to`, `height` (6), `seconds` (1.2), `then` (actions on landing): an arc over walls to the nearest free ground, for units and the king; fires `land`. No attacks, pushes or steering in the air; it can be hit. `Bodies/Steering/Leaps.cs` |
 | | `setMovement` / `setTargeting` | a movement block / a targeting list, or `prepend`, `remove`, `for` (seconds; reverts after) |
 | | `taunt` | `toward` (an entity), `for`: forces the targets' aggro onto it (the game's agro mechanism) |
 | | `turn` | `facing` \| `by` \| `toward`, `speed` (deg/s): turns it (a body with its area, cut and collider; a unit's model; the king's mesh). See "Turning and reshaping" |
@@ -841,6 +844,7 @@ which accepts an entity or a position.
 | | `setVisual` | `tint`, `scale`, `mesh`, `visible`, `glow`, `for` |
 | | `hud` | `id`, `text`, `icon`, `visible`: a level HUD line (the `logic.hud` defaults, changed at runtime) |
 | | `shake` | `strength`, `seconds` |
+| | `camera` | `at` (position or entity, followed), `zoom` (1.4), `seconds` (3), `in`/`out` (0.6), `freeze` (true: the king is held still and unhurt): shows a spot and returns; the player can skip it; cues queue. `Bodies/World/CameraCues.cs` |
 | | `marker` | `on`, `icon`, `for`: a screen-edge marker like the game's wave markers |
 | | `lighting` | `brightness`, `color`, `phase` (auto/day/sunset/night), `fade`, `for`, `reset`: the level's light (an eclipse, a red dusk, day made night). See "Light" |
 | | `setLight` | the `light` fields, `remove`, `for`: a light that follows the target (a torch on the king, a lantern, a beam) |
@@ -1798,7 +1802,8 @@ three (projectiles in flight, surfaces and spaces above), with no feature coded 
 - **King actions:** 3 keys. The day phase has no timer in Thronefall; `logic.game.dayLength` adds one.
 - **No arbitrary code**, by design. A missing verb needs a mod update; the registry's `since` makes that explicit.
 - **Savestates** don't keep pending `wait`s or Builder projectiles in flight. A template's parts come back rebuilt
-  (full hp), not as they were.
+  (full hp), not as they were; parts that had died or come off stay off. Enemies the game made (waves, `spawnGroup`)
+  keep their entity (`GameRestoredEnemies.cs`).
 - **Links.** A rigid part is placed, not simulated: it passes through walls with its parent, and a solid part re-cuts
   the navmesh as it moves (keep moving parts not `solid`). Standing on a moving part is E2's riding (`Links.Moved`
   fires after parts are placed each frame).

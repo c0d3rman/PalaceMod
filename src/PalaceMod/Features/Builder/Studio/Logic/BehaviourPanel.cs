@@ -54,7 +54,10 @@ namespace PalaceMod.Builder.Studio.Logic
         private static void Badge(ModPage page, JObject node)
         {
             var rules = (node["rules"] as JArray)?.ToObject<List<PalaceMod.Builder.Model.Logic.RuleDef>>() ?? [];
-            var effects = PalaceMod.Builder.Model.Logic.LevelEffects.Of(rules);
+            var effects = PalaceMod.Builder.Model.Logic.LevelEffects.Of(new PalaceMod.Builder.Model.UnitDef
+            {
+                Rules = rules, Phases = (node["phases"] as JArray)?.ToObject<List<PalaceMod.Builder.Model.Logic.PhaseDef>>(),
+            });
             if (effects.Count == 0) return;
             var row = page.Row(LogicFields.Tint("! Affects the level", LogicFields.WarnColor), null,
                 () => "Its rules reach beyond itself: " + string.Join(", ", effects) + ".\nShared with others, it does this in their levels too.");

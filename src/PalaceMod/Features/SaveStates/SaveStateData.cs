@@ -217,7 +217,7 @@ namespace PalaceMod
         public int thiefStolen;
         /// <summary>Custom levels: what its wave group leaves in level resources (JSON), or empty.</summary>
         public string drops;
-        /// <summary>Custom levels: its behaviour entity's id, which its saved variables and timers are kept under.</summary>
+        /// <summary>Its entity in a custom level's behaviour (Builder RestoredEnemies); null without one, and in older states.</summary>
         public string logicId;
     }
 

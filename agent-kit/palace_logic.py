@@ -2050,7 +2050,8 @@ def has_logic(pack: dict) -> bool:
     if count("entities") > 0 or count("statuses") > 0 or count("presets") > 0 or count("slotTemplates") > 0:
         return True
     for u in _list(pack.get("units")) or []:
-        if isinstance(u, dict) and any(u.get(k) is not None for k in ("rules", "vars", "labels", "targeting", "movement", "attacks", "statuses", "counterpart")):
+        if isinstance(u, dict) and any(u.get(k) is not None for k in ("rules", "vars", "labels", "targeting", "movement", "attacks", "statuses", "counterpart",
+                                                                     "phases", "bossBar")):
             return True
     return any(isinstance(l, dict) and l.get("logic") is not None for l in _list(pack.get("levels")) or [])
 
@@ -2148,6 +2149,7 @@ class _Walker:
             self.check_movement(_dict(u.get("movement")), p + ".movement", owner)
             self.check_attacks(_list(u.get("attacks")), p + ".attacks", owner)
             self.check_status_refs(u.get("statuses"), p + ".statuses")
+            self.check_phases(u, p, owner)
             if _dict(u.get("interact")) is not None:
                 self.check_interact(_dict(u.get("interact")), p + ".interact", self.scope(owner, None))
             self.check_parts(_list(u.get("parts")), p + ".parts", self.scope(owner, None))
@@ -3155,6 +3157,68 @@ class _Walker:
                     self.error(ap + ".weapon", 'must be "inherit" or "vanilla:<weapon>"')
             if do is not None:
                 self.actions(do, ap + ".do", self.scope(owner, self.schema.events["attack"]), owner, set())
+
+    def check_phases(self, u: dict, unit: str, owner):
+        """LogicValidator.CheckPhases: a unit's boss phases and boss bar."""
+        bar = u.get("bossBar")
+        if bar is not None and not isinstance(bar, (bool, dict)):
+            self.error(unit + ".bossBar", 'must be true, false or {"name": "..."}')
+        phases = _list(u.get("phases"))
+        if phases is None:
+            return
+        scope = self.scope(owner, self.schema.events["phase"])
+        ids = [_s(x, "id") for x in phases if isinstance(x, dict) and _s(x, "id") is not None]
+        belows = [x.get("below") if isinstance(x, dict) else None for x in phases]
+
+        def fraction(v, path):
+            if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0 or v > 1):
+                self.error(path, "must be above 0 and at most 1 (a health fraction)")
+
+        for i, ph in enumerate(phases):
+            p = f"{unit}.phases[{i}]"
+            if not isinstance(ph, dict):
+                self.error(p, "is empty")
+                continue
+            pid, below, until, nxt = _s(ph, "id"), ph.get("below"), _dict(ph.get("until")), _s(ph, "next")
+            if not ids_is_valid(pid):
+                self.error(p + ".id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'")
+            elif pid == "none":
+                self.error(p + ".id", '"none" means no phase; pick another id')
+            elif any(pid in x for x in self.schema.inputs.values()):
+                self.error(p + ".id", f'"{pid}" is a built-in input, so the signal that starts it would do that too; pick another id')
+            elif any(isinstance(x, dict) and _s(x, "id") == pid for x in phases[:i]):
+                self.error(p + ".id", f'"{pid}" is used twice')
+            fraction(below, p + ".below")
+            if below is not None and belows.index(below) < i:
+                self.warn(p + ".below", f'"{_s(phases[belows.index(below)], "id")}" starts at the same mark: both start, in list order, and this one is what stays')
+            if ph.get("repeat") is True and below is None:
+                self.warn(p + ".repeat", "repeat only applies to a health mark (below)")
+            self.check_status_refs(ph.get("statuses"), p + ".statuses")
+            self.check_attacks(_list(ph.get("attacks")), p + ".attacks", owner)
+            self.check_movement(_dict(ph.get("movement")), p + ".movement", owner)
+            tint = _s(_dict(ph.get("visual")) or {}, "tint")
+            if tint is not None and not parse_color(tint):
+                self.error(p + ".visual.tint", "must be a colour: " + COLOR_HELP)
+            if until is not None:
+                if until.get("seconds") is None and until.get("hp") is None and until.get("signal") is None:
+                    self.error(p + ".until", "needs seconds, hp or signal")
+                self.num(_lnum(until.get("seconds")), p + ".until.seconds", scope, 0, 3600)
+                fraction(until.get("hp"), p + ".until.hp")
+                if until.get("signal") in ids:
+                    self.warn(p + ".until.signal", f'"{until["signal"]}" is a phase: the signal starts it, whatever phase it\'s in')
+            if nxt is not None:
+                if nxt not in ids:
+                    self.error(p + ".next", f'no phase "{nxt}"' + suggest(nxt, ids))
+                elif nxt == pid:
+                    self.error(p + ".next", "is the phase itself; leave until out to stay in it")
+                if until is None:
+                    self.warn(p + ".next", "never follows: the phase has no until")
+            sends: Set[str] = set()
+            self.actions(_list(ph.get("do")), p + ".do", scope, owner, sends)
+            self.actions(_list(ph.get("exit")), p + ".exit", scope, owner, set())
+            self.signal_edges.append((p, pid, sends))
+        if phases and all(b is None for b in belows):
+            self.warn(unit + ".phases", "no phase has a health mark (below): they only start by a signal of their id")
 
     def check_hidden_interact(self, pl: dict, p: str, ent: Optional[str], pkind: Optional[str]):
         """A place the king must walk up to and use, with nothing to see: the game draws a plain post for it."""

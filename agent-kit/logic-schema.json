@@ -350,6 +350,41 @@
       "since": "1.0.0"
     },
     {
+      "name": "phase",
+      "group": "Combat",
+      "description": "One of its phases (a unit's `phases`) starts, or the last one ends. event.name is the phase's id, 'none' when it's back to its normal self.",
+      "params": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Only this phase ('none': the end of the last)."
+        }
+      ],
+      "value": "number",
+      "valueMeaning": "hpPct",
+      "fields": {
+        "name": "text"
+      },
+      "owners": [
+        "unit"
+      ],
+      "example": "{ \"when\": { \"on\": \"phase\", \"of\": \"is:warlord\", \"name\": \"rage\" }, \"do\": [{ \"do\": \"message\", \"text\": \"It's furious!\" }] }",
+      "since": "1.0.0"
+    },
+    {
+      "name": "land",
+      "group": "Movement",
+      "description": "It came down from a leap (the leap action). Not if it died in the air.",
+      "params": [],
+      "value": "number",
+      "valueMeaning": "how far it leapt (m)",
+      "pos": true,
+      "owners": [
+        "any"
+      ],
+      "since": "1.0.0"
+    },
+    {
       "name": "bump",
       "group": "Movement",
       "description": "A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped.",
@@ -1429,6 +1464,46 @@
           "description": "Where."
         }
       ],
+      "since": "1.0.0"
+    },
+    {
+      "name": "leap",
+      "group": "Move",
+      "description": "A unit or the king jumps in an arc to a point, over walls, water and buildings, then goes back to its path or orders. In the air it doesn't attack and isn't pushed, but it can be hit. It lands on the nearest free ground to `to`; fires land there (not if it died in the air).",
+      "params": [
+        {
+          "name": "target",
+          "type": "entities",
+          "default": "self",
+          "description": "Who it acts on: a selector (one entity or a set; each member in turn, with `it` bound). Default self."
+        },
+        {
+          "name": "to",
+          "type": "position",
+          "required": true,
+          "description": "Where it comes down (the nearest free walkable ground to it)."
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "default": 6,
+          "min": 0.0,
+          "description": "How high the arc rises, m."
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "default": 1.2,
+          "min": 0.1,
+          "description": "Time in the air."
+        },
+        {
+          "name": "then",
+          "type": "actions",
+          "description": "Run when it lands."
+        }
+      ],
+      "example": "{ \"do\": \"leap\", \"to\": \"nearest('foe and building', 40)\", \"then\": [ { \"do\": \"damage\", \"target\": \"all('foe', 4)\", \"amount\": 20 } ] }",
       "since": "1.0.0"
     },
     {
@@ -2680,6 +2755,58 @@
       "since": "1.0.0"
     },
     {
+      "name": "camera",
+      "group": "Show",
+      "description": "Moves the camera to a point or an entity (followed while it lives), holds, and returns. The player can skip it with the interact or back key, which also drops the cues waiting behind it. Cues queue and go straight from one to the next.",
+      "params": [
+        {
+          "name": "at",
+          "type": "position",
+          "description": "What to show: a position or an entity (default self)."
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "default": 1.4,
+          "min": 0.25,
+          "max": 5.0,
+          "description": "How close: 1 = the normal view, 2 = twice as close, 0.5 = twice as far."
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "default": 3,
+          "min": 0.0,
+          "max": 60.0,
+          "description": "How long it holds there, in game time."
+        },
+        {
+          "name": "in",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 10.0,
+          "description": "Seconds to move there (0 = a cut)."
+        },
+        {
+          "name": "out",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 10.0,
+          "description": "Seconds to return."
+        },
+        {
+          "name": "freeze",
+          "type": "bool",
+          "default": true,
+          "description": "Keep the king still and unhurt until the camera is back (the rest goes on)."
+        }
+      ],
+      "example": "{ \"do\": \"camera\", \"at\": \"@gate\", \"zoom\": 1.6, \"seconds\": 2 }",
+      "since": "1.0.0"
+    },
+    {
       "name": "marker",
       "group": "Show",
       "description": "A screen-edge marker like the game's wave markers.",
@@ -3446,6 +3573,12 @@
       "name": "alive",
       "returns": "bool",
       "description": "Not dead (a knocked-out building is not alive)."
+    },
+    {
+      "on": "entity",
+      "name": "phase",
+      "returns": "text",
+      "description": "The boss phase it is in (a unit's `phases`), 'none' outside them."
     },
     {
       "on": "entity",
@@ -4277,6 +4410,8 @@
         "interact",
         "parts",
         "drops",
+        "phases",
+        "bossBar",
         "counterpart",
         "light",
         "rules",
@@ -4288,8 +4423,46 @@
         "interact": "interact",
         "parts[]": "part",
         "light": "light",
-        "drops[]": "drop"
+        "drops[]": "drop",
+        "phases[]": "phase",
+        "bossBar": "bossBar"
       }
+    },
+    "phase": {
+      "fields": [
+        "id",
+        "name",
+        "below",
+        "repeat",
+        "statuses",
+        "attacks",
+        "movement",
+        "visual",
+        "until",
+        "next",
+        "do",
+        "exit"
+      ],
+      "children": {
+        "attacks[]": "attack",
+        "movement": "movement",
+        "visual": "statusVisual",
+        "until": "phaseUntil"
+      }
+    },
+    "phaseUntil": {
+      "fields": [
+        "seconds",
+        "hp",
+        "signal"
+      ],
+      "children": {}
+    },
+    "bossBar": {
+      "fields": [
+        "name"
+      ],
+      "children": {}
     },
     "drop": {
       "fields": [

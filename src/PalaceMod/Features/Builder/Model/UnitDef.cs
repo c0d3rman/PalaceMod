@@ -51,6 +51,11 @@ namespace PalaceMod.Builder.Model
         [JsonProperty("parts")] public List<PartDef> Parts { get; set; }
         /// <summary>Level resources it leaves behind when it dies (levels that don't declare them ignore it).</summary>
         [JsonProperty("drops")] public List<DropDef> Drops { get; set; }
+        /// <summary>The stages of a boss fight: each with its own statuses, attacks, movement and look, started by a
+        /// health mark, a signal or the phase before it (docs/builder-primitives.md, section 5).</summary>
+        [JsonProperty("phases")] public List<PhaseDef> Phases { get; set; }
+        /// <summary>A big health bar at the top of the screen with a mark per phase: true, or {"name": "..."}.</summary>
+        [JsonProperty("bossBar")] public JToken BossBar { get; set; }
         /// <summary>The template `convert` turns it into (default: the other side's unit with the same role).</summary>
         [JsonProperty("counterpart")] public string Counterpart { get; set; }
         /// <summary>A light that follows the unit (docs/builder-engine.md, "Light").</summary>

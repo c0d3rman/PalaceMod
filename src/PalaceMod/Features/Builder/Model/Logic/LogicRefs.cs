@@ -40,7 +40,7 @@ namespace PalaceMod.Builder.Model.Logic
                         yield break;
                     }
                     if (o["launch"] is JObject launch && launch["entity"] is JValue le && le.Type == JTokenType.String && !((string)le).StartsWith("=")) yield return le;
-                    foreach (var key in new[] { "do", "undo", "rules", "attacks", "places", "attach", "logic", "slotTemplates", "levels", "choices" })
+                    foreach (var key in new[] { "do", "undo", "exit", "rules", "attacks", "phases", "places", "attach", "logic", "slotTemplates", "levels", "choices" })
                         if (o[key] is JToken child && child.Type != JTokenType.String)
                             foreach (var v in TemplateValues(child is JObject attach && key == "attach" ? new JArray(attach.Properties().Select(x => x.Value)) : child)) yield return v;
                     break;
@@ -48,13 +48,14 @@ namespace PalaceMod.Builder.Model.Logic
             }
         }
 
-        /// <summary>Template refs in a unit's rules and attacks.</summary>
+        /// <summary>Template refs in a unit's rules, attacks and phases.</summary>
         public static IEnumerable<string> TemplateRefs(UnitDef u)
         {
-            if (u == null || u.Rules == null && u.Attacks == null) return [];
+            if (u == null || u.Rules == null && u.Attacks == null && u.Phases == null) return [];
             var o = new JObject();
             if (u.Rules != null) o["rules"] = JArray.FromObject(u.Rules, Serializer);
             if (u.Attacks != null) o["attacks"] = JArray.FromObject(u.Attacks, Serializer);
+            if (u.Phases != null) o["phases"] = JArray.FromObject(u.Phases, Serializer);
             return TemplateValues(o).Select(v => (string)v).ToList();
         }
 
@@ -101,6 +102,13 @@ namespace PalaceMod.Builder.Model.Logic
             if (u == null) return;
             u.Rules = Rewrite(u.Rules, map);
             u.Attacks = Rewrite(u.Attacks, map);
+            foreach (var ph in u.Phases ?? [])
+            {
+                if (ph == null) continue;
+                ph.Attacks = Rewrite(ph.Attacks, map);
+                if (ph.Do != null) ph.Do = RewriteActions(ph.Do, map);
+                if (ph.Exit != null) ph.Exit = RewriteActions(ph.Exit, map);
+            }
         }
 
         public static void Rewrite(TemplateFields e, Func<string, string> map)
@@ -137,7 +145,8 @@ namespace PalaceMod.Builder.Model.Logic
             return found.Distinct().ToList();
         }
 
-        public static List<string> Of(UnitDef u) => Of(u?.Rules);
+        public static List<string> Of(UnitDef u) => Of((u?.Rules ?? []).Concat((u?.Phases ?? []).Where(p => p != null)
+            .SelectMany(p => new[] { new RuleDef { Do = p.Do }, new RuleDef { Do = p.Exit } })));
         public static List<string> Of(TemplateFields e) => Of(e?.Rules);
     }
 

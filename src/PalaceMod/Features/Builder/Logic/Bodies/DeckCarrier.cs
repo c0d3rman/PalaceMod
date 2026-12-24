@@ -63,7 +63,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             KingAvoidance(kingAboard);
             // Units that left a riding deck walk again, from the ground under them.
             foreach (var kv in aboard)
-                if (!stillAboard.ContainsKey(kv.Key) && kv.Value != null && kv.Value.isActiveAndEnabled) Land(kv.Value);
+                if (!stillAboard.ContainsKey(kv.Key) && kv.Value != null && kv.Value.isActiveAndEnabled && !Steering.Leaps.Flying(kv.Value.gameObject)) Land(kv.Value);
             aboard.Clear();
             Riding.Clear();
             foreach (var kv in stillAboard) { aboard[kv.Key] = kv.Value; Riding.Add(kv.Key); }
@@ -81,7 +81,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             for (int i = 0; i < n; i++)
             {
                 var m = overlap[i].GetComponentInParent<PathfindMovement>();
-                if (m == null || !OnTop(inv, m.transform.position)) continue;
+                if (m == null || !OnTop(inv, m.transform.position) || Steering.Leaps.Flying(m.gameObject)) continue;
                 int id = m.gameObject.GetInstanceID();
                 if (!stillAboard.ContainsKey(id) && !aboard.ContainsKey(id))
                 {
@@ -92,7 +92,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             }
             // Riders found by where they stand, not only by their colliders (a unit's hit collider may be missing or off).
             foreach (var kv in aboard)
-                if (kv.Value != null && !stillAboard.ContainsKey(kv.Key) && OnTop(inv, kv.Value.transform.position)) stillAboard[kv.Key] = kv.Value;
+                if (kv.Value != null && !stillAboard.ContainsKey(kv.Key) && OnTop(inv, kv.Value.transform.position) && !Steering.Leaps.Flying(kv.Value.gameObject)) stillAboard[kv.Key] = kv.Value;
         }
 
         /// <summary>A unit put on a riding deck's top (teleport) rides from this frame on: its movement must not run
@@ -165,6 +165,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             var turn = Quaternion.LookRotation(now.GetColumn(2), now.GetColumn(1)) * Quaternion.Inverse(rot);
             foreach (var r in riders)
             {
+                if (Steering.Leaps.Flying(r.gameObject)) continue;
                 var local = inv.MultiplyPoint3x4(r.position);
                 var to = now.MultiplyPoint3x4(local);
                 // Riders end on the top (one that stood a little under it, on the ground below a low deck, steps up).

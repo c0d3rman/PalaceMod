@@ -54,7 +54,7 @@ namespace PalaceMod.Builder.Model.Logic
         /// <summary>Whether the pack uses the behaviour engine at all (rules, logic, templates, statuses or presets).</summary>
         public static bool HasLogic(DesignPack pack) =>
             (pack.Entities?.Count ?? 0) > 0 || (pack.Statuses?.Count ?? 0) > 0 || (pack.Presets?.Count ?? 0) > 0 || (pack.SlotTemplates?.Count ?? 0) > 0 ||
-            (pack.Units ?? []).Any(u => u != null && (u.Rules != null || u.Vars != null || u.Labels != null || u.Targeting != null || u.Movement != null || u.Attacks != null || u.Statuses != null || u.Counterpart != null)) ||
+            (pack.Units ?? []).Any(u => u != null && (u.Rules != null || u.Vars != null || u.Labels != null || u.Targeting != null || u.Movement != null || u.Attacks != null || u.Statuses != null || u.Counterpart != null || u.Phases != null || u.BossBar != null)) ||
             (pack.Levels ?? []).Any(l => l?.Logic != null);
 
         private static readonly Regex VarName = new("^[A-Za-z_][A-Za-z0-9_]*$");
@@ -122,6 +122,7 @@ namespace PalaceMod.Builder.Model.Logic
                     CheckMovement(u.Movement, p + ".movement", owner);
                     CheckAttacks(u.Attacks, p + ".attacks", owner);
                     CheckStatusRefs(u.Statuses, p + ".statuses");
+                    CheckPhases(u, p, owner);
                     if (u.Interact != null) CheckInteract(u.Interact, p + ".interact", Scope(owner, null));
                     CheckParts(u.Parts, p + ".parts", Scope(owner, null));
                     if (u.Counterpart != null) CheckTemplate(u.Counterpart, p + ".counterpart", Scope(owner, null));
@@ -825,6 +826,54 @@ namespace PalaceMod.Builder.Model.Logic
                         Actions(a.Do, ap + ".do", Scope(owner, ev), owner, new HashSet<string>());
                     }
                 }
+            }
+
+            private void CheckPhases(UnitDef u, string unit, Owner owner)
+            {
+                if (u.BossBar is { Type: not JTokenType.Null and not JTokenType.Boolean and not JTokenType.Object }) Error(unit + ".bossBar", "must be true, false or {\"name\": \"...\"}");
+                if (u.Phases == null) return;
+                var scope = Scope(owner, LogicSchema.Events["phase"]);
+                var ids = u.Phases.Where(x => x?.Id != null).Select(x => x.Id).ToList();
+                bool heard = u.Phases.Any(x => x?.Below != null);
+                for (int i = 0; i < u.Phases.Count; i++)
+                {
+                    var ph = u.Phases[i];
+                    string p = $"{unit}.phases[{i}]";
+                    if (ph == null) { Error(p, "is empty"); continue; }
+                    if (!Ids.IsValid(ph.Id)) Error(p + ".id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'");
+                    else if (ph.Id == PhaseDef.None) Error(p + ".id", $"\"{PhaseDef.None}\" means no phase; pick another id");
+                    else if (LogicSchema.Inputs.Values.Any(x => x.Contains(ph.Id))) Error(p + ".id", $"\"{ph.Id}\" is a built-in input, so the signal that starts it would do that too; pick another id");
+                    else if (ids.IndexOf(ph.Id) != ids.LastIndexOf(ph.Id) && u.Phases.FindIndex(x => x?.Id == ph.Id) != i) Error(p + ".id", $"\"{ph.Id}\" is used twice");
+                    if (ph.Below is double b)
+                    {
+                        if (b <= 0 || b > 1) Error(p + ".below", "must be above 0 and at most 1 (a health fraction)");
+                        int same = u.Phases.FindIndex(x => x?.Below == b);
+                        if (same < i) Warn(p + ".below", $"\"{u.Phases[same].Id}\" starts at the same mark: both start, in list order, and this one is what stays");
+                    }
+                    if (ph.Repeat == true && ph.Below == null) Warn(p + ".repeat", "repeat only applies to a health mark (below)");
+                    CheckStatusRefs(ph.Statuses, p + ".statuses");
+                    CheckAttacks(ph.Attacks, p + ".attacks", owner);
+                    CheckMovement(ph.Movement, p + ".movement", owner);
+                    if (ph.Visual?.Tint != null && !ParamForms.TryParseColor(ph.Visual.Tint, out _, out _, out _, out _)) Error(p + ".visual.tint", "must be a colour: " + ParamForms.ColorHelp);
+                    if (ph.Until is { } until)
+                    {
+                        if (until.Seconds == null && until.Hp == null && until.Signal == null) Error(p + ".until", "needs seconds, hp or signal");
+                        Num(until.Seconds, p + ".until.seconds", scope, 0, 3600);
+                        if (until.Hp is double h && (h <= 0 || h > 1)) Error(p + ".until.hp", "must be above 0 and at most 1 (a health fraction)");
+                        if (until.Signal != null && ids.Contains(until.Signal)) Warn(p + ".until.signal", $"\"{until.Signal}\" is a phase: the signal starts it, whatever phase it's in");
+                    }
+                    if (ph.Next != null)
+                    {
+                        if (!ids.Contains(ph.Next)) Error(p + ".next", $"no phase \"{ph.Next}\"" + ExprChecker.Suggest(ph.Next, ids));
+                        else if (ph.Next == ph.Id) Error(p + ".next", "is the phase itself; leave until out to stay in it");
+                        if (ph.Until == null) Warn(p + ".next", "never follows: the phase has no until");
+                    }
+                    var sends = new HashSet<string>(StringComparer.Ordinal);
+                    Actions(ph.Do, p + ".do", scope, owner, sends);
+                    Actions(ph.Exit, p + ".exit", scope, owner, new HashSet<string>());
+                    signalEdges.Add((p, ph.Id, sends));
+                }
+                if (u.Phases.Count > 0 && !heard) Warn(unit + ".phases", "no phase has a health mark (below): they only start by a signal of their id");
             }
 
             private void CheckTemplateFields(TemplateFields e, string p, ISet<string> vars, LevelCtx level, bool place)

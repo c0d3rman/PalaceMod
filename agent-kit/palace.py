@@ -1900,6 +1900,38 @@ class Ops:
         self.edited.add(u["id"])
         return f"unit {u['id']}"
 
+    def op_phase(self, op):
+        """{"op":"phase","unit":"warlord","id":"rage","below":0.25,"statuses":["furious"],"attacks":[...],"movement":{...},
+        "visual":{...},"until":{"seconds":8},"next":"...","do":[...],"exit":[...]}: adds or replaces one boss phase of a
+        unit in the library. "bossBar": true | {"name":"..."} | false here sets the unit's boss bar too."""
+        unit = self._phased_unit(op)
+        d = {k: v for k, v in op.items() if k not in ("op", "level", "unit", "bossBar")}
+        if not ID_RE.match(str(d.get("id", ""))):
+            raise Fail("phase needs an \"id\" (1-64 of a-z 0-9 . _ -)")
+        if "bossBar" in op:
+            unit["bossBar"] = op["bossBar"]
+        return f"unit {unit['id']}: phase {d['id']} " + self._upsert(ensure(unit, "phases", []), d)
+
+    def op_remove_phase(self, op):
+        """{"op":"remove_phase","unit":"warlord","id":"rage"}"""
+        unit = self._phased_unit(op)
+        phases = unit.get("phases") or []
+        left = [x for x in phases if x.get("id") != op["id"]]
+        if len(left) == len(phases):
+            raise Fail(f"unit {unit['id']} has no phase {op['id']!r} ({', '.join(str(x.get('id')) for x in phases) or 'it has none'})")
+        unit["phases"] = left
+        if not left:
+            del unit["phases"]
+        followed = [x["id"] for x in left if x.get("next") == op["id"]]
+        return f"unit {unit['id']}: removed phase {op['id']}" + (f" (still the `next` of {', '.join(followed)})" if followed else "")
+
+    def _phased_unit(self, op):
+        unit = next((x for x in self.data.get("units") or [] if x.get("id") == op.get("unit")), None)
+        if unit is None:
+            raise Fail(f"no unit {op.get('unit')!r}: \"unit\" is a custom unit's id (add it first with the unit op)")
+        self.edited.add(unit["id"])
+        return unit
+
     # ---- behaviour engine (level-building.md, "Behaviour"; logic-schema.json) -------------------------------------
 
     def logic(self, op):
@@ -1942,8 +1974,9 @@ class Ops:
     # ---- shared items: delete and rename ---------------------------------------------------------------------------
 
     _SHARED_OPS = {"unit": "units", "entity": "entities", "status": "statuses", "preset": "presets", "slot_template": "slotTemplates"}
-    # Fields whose whole value is a name or prose, never a reference: a rename doesn't touch them.
-    _PROSE = {"id", "name", "description", "labels", "label"}
+    # Fields whose whole value is a name or prose, never a reference to a shared item (a boss phase's `next` and
+    # `until.signal` name phases and signals): a rename doesn't touch them.
+    _PROSE = {"id", "name", "description", "labels", "label", "next", "signal"}
 
     def _containers(self):
         """(label, json) for every level (with its nights) and shared item."""

@@ -16,6 +16,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
         public static void Register()
         {
             LogicActions.Register("teleport", Teleport, ActionFlags.PerTarget);
+            LogicActions.Register("leap", Leaps.Act, ActionFlags.PerTarget);
             LogicActions.Register("push", Push, ActionFlags.PerTarget);
             LogicActions.Register("drift", Drift, ActionFlags.PerTarget);
             LogicActions.Register("moveTo", MoveTo, ActionFlags.PerTarget);
@@ -46,6 +47,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
             var go = e.Go();
             if (go == null || !e.Exists) return;
             if (e.Kind is "building" or "castle") { BuildingMover.Move(go, at); return; }   // the whole slot moves
+            Leaps.End(e, settle: false);   // a teleport in the air ends the leap there
             if (go.GetComponent<PlayerMovement>() is { } king) { king.TeleportTo(at); return; }
             var pm = go.GetComponent<PathfindMovement>();
             // Onto a riding deck (off the graphs): stand on it as given, and ride it (DeckCarrier).
@@ -53,13 +55,16 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
             if (pm is PathfindMovementEnemy en) at = Flyer(go) ? new Vector3(en.GetNearestGroundPosition(at).x, at.y, en.GetNearestGroundPosition(at).z) : en.GetNearestGroundPosition(at);
             else if (pm is PathfindMovementPlayerunit pu) at = Flyer(go) ? at : pu.GetNearestGroundPosition(at);
             go.transform.position = at;
-            if (pm != null)
-            {
-                pm.ClearCurrentPath();
-                if (LogicSteeringManager.Get(go) is { } st) { st.HoldPoint = null; st.WanderPoint = null; SteerMovement.Repath(st); }
-                else if (pm is PathfindMovementEnemy en2) SteerMovement.E_repath(en2) = 0;
-                else if (pm is PathfindMovementPlayerunit pu2) SteerMovement.P_repath(pu2) = 0;
-            }
+            if (pm != null) Resume(go, pm);
+        }
+
+        /// <summary>A unit put somewhere else (teleport, leap) finds its way again from where it stands.</summary>
+        internal static void Resume(GameObject go, PathfindMovement pm)
+        {
+            pm.ClearCurrentPath();
+            if (LogicSteeringManager.Get(go) is { } st) { st.HoldPoint = null; st.WanderPoint = null; SteerMovement.Repath(st); }
+            else if (pm is PathfindMovementEnemy en2) SteerMovement.E_repath(en2) = 0;
+            else if (pm is PathfindMovementPlayerunit pu2) SteerMovement.P_repath(pu2) = 0;
         }
 
         private static bool Flyer(GameObject go) => go.GetComponent<TaggedObject>()?.Tags.Contains(TagManager.ETag.Flying) ?? false;
@@ -75,6 +80,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
             var go = e.Go();
             if (go == null || !e.Alive) return;
             if (e.Kind is "building" or "castle") return;   // buildings don't move
+            if (Leaps.Flying(go)) return;   // in the air: nothing to push it off
             var hp = go.GetComponent<Hp>();
             var pm = go.GetComponent<PathfindMovement>();
             if (hp == null || pm == null || pm.RVO == null) return;   // the king and bodies without the game's movement
@@ -156,7 +162,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
             };
             if (order.Then is not ("resume" or "hold")) throw new LogicError($"moveTo then \"{order.Then}\": expected resume or hold");
             // a hold left by an earlier moveTo ends with a new order
-            if (st.MovementOverlays.RemoveAll(o => o.fields.Count == 1 && (string)o.fields["mode"] == "hold" && double.IsPositiveInfinity(o.until)) > 0) st.MovementChanged();
+            if (st.MovementOverlays.RemoveAll(o => o.fields != st.PhaseMovement && o.fields.Count == 1 && (string)o.fields["mode"] == "hold" && double.IsPositiveInfinity(o.until)) > 0) st.MovementChanged();
             st.MoveTo = order;
             SteerMovement.Repath(st);
         }
@@ -177,7 +183,7 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
                 // numbers may be expressions; the rest are written as JSON
                 fields[name] = name is "speed" or "keepDistance" && raw.Type == JTokenType.String ? p.Number(name) : raw.DeepClone();
             }
-            if (p.Bool("reset", false)) st.MovementOverlays.Clear();
+            if (p.Bool("reset", false)) st.MovementOverlays.RemoveAll(o => o.fields != st.PhaseMovement);
             MovementDef.Parse(fields);   // check before applying
             double seconds = p.Number("for", 0);
             if (fields.Count > 0) st.MovementOverlays.Add((fields, seconds > 0 ? ctx.World.Time + seconds : double.PositiveInfinity));

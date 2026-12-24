@@ -67,6 +67,11 @@ Common rules:
 Action `leap`: `{ "do": "leap", "to": <position>, "height": 6, "seconds": 1.2, "then": [actions on landing] }`,
 targeted. It carries a unit (or the king) over walls and returns it to its path or orders. Event: `land`.
 
+- It lands on the nearest free walkable ground to `to`, checked again on landing. A flyer keeps its height.
+- In the air it doesn't attack and isn't pushed or steered, but it can be hit (a status with `invulnerable` or
+  `untargetable` changes that). Dying in the air: no `land`, no `then`. A leap during a knockback waits for its end.
+- Its own parts ride along; a part that leaps comes off its parent first.
+
 ## 5. Phases
 
 `phases` on a unit:
@@ -76,7 +81,20 @@ targeted. It carries a unit (or the king) over walls and returns it to its path 
         "exit": [actions] } ]
 
 - One phase is active at a time; a phase starts at its health mark, by a signal of its id, or as another's `next`.
-- `bossBar: true | { "name": "..." }` on the unit shows a boss bar with a mark at each `below`. Event: `phase`.
+- `bossBar: true | { "name": "..." }` on the unit shows a boss bar with a mark at each `below`. Event: `phase`
+  (`event.name` the phase's id, `'none'` back to normal). Property: `self.phase`.
+- A mark works once in the unit's life, also after it's healed back above it; `"repeat": true` makes it work each time.
+  `below: 1` is from the start.
+- A hit that crosses several marks goes through each phase in order (its `do`, then its `exit`), and the last one stays.
+  A hit that kills starts none.
+- A phase that starts takes over from the one running, whose `exit` runs first. When `until` is met (whichever of its
+  ends comes first) `next` follows, or its normal self. Without `until` it lasts until another starts.
+- `until.hp` is met from either side: falling to it, or healing up to it if the phase began below it.
+- Statuses, attacks (`replace` rests all the others), movement and look last exactly as long as the phase.
+- Dying ends it with no `exit`, and drops actions of the phase that were still waiting (`wait`, `repeat`, a leap's `then`).
+- Each unit has its own phases, and savestates keep them. Bars stack: up to three, then "+N more".
+- `name` is optional and shown on the bar. An id can't be `none` or a built-in input (`enable`, `open`...).
+- Studio: the Enemy Studio's Phases tab. Click the health bar to add a phase, drag its mark, click a mark to edit it.
 
 ## 6. Slot templates
 
@@ -117,3 +135,9 @@ it for the running game). Nothing is listed by hand, so a game update or a later
 
 Action `camera`: `{ "do": "camera", "at": <position or entity>, "zoom": 1.4, "seconds": 3, "in": 0.6, "out": 0.6,
 "freeze": true }`. The player can skip it with the interact or back key. Cues queue.
+
+- `zoom` is how close: 1 is the normal view, 2 twice as close. An entity is followed while it lives; default `self`.
+- A queued cue follows straight on, and only the last one returns. A skip drops the cues waiting behind it too.
+- `freeze` holds the king still and unhurt until the camera is back; everything else goes on. A pause holds the cue,
+  the end of the level ends it, and savestates keep it.
+- It lies over the game's own camera, so zoom keys, the minigun's zoom and shakes go on underneath.

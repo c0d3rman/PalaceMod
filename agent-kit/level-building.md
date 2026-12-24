@@ -804,6 +804,7 @@ log warns by file). Delete or rename shared items with the `remove_*` / `rename_
 - `bump` (units): a shove (`push`, or the game's own knockback) was stopped short by something solid: a wall, a
   building, a solid body, a cliff or the map's edge. `other` is the building or body it hit (none for terrain),
   `event.value` the metres of push it didn't travel, `event.pos` where it stopped.
+- `land` (units, the king): a `leap` came down; `event.value` is the metres it covered. Not if it died in the air.
 - Rules run one frame after the event, in order; actions that raise events queue them after. Waits resume later.
 
 ### 12.4 Expressions (the one formula language)
@@ -894,12 +895,47 @@ runs once per member and the other params are evaluated per member with `it` bou
 | Make | `spawn` (any template; `then` runs with `spawned`; `for` makes them temporary, below), `launch` (a projectile template toward a target; `onImpact`), `spawnGroup` (a wave-style group that counts toward the night), `replace` (morph into another template) |
 | Health | `damage` (`amount`, `source` credited, `types` like `["fire"]`), `heal`, `kill`, `revive`, `setHp` |
 | Stats | `setStat` (`stat`, one of `value`/`add`/`mult`, `for` seconds or `"night"`/`"day"`), `applyStatus`, `removeStatus`, `setWeapon` (below) |
-| Team, move | `convert` (switch side), `teleport`, `push` (knockback), `drift` (continuous pull/wind), `moveTo`, `setMovement`, `setTargeting` (`prepend`, `remove`, `for`), `taunt`, `command` (player units: follow/hold/home), `turn` (`facing`/`by`/`toward`, `speed`: aim a beam, a turret, an area), `setShape` (an area's shape or size, a body's footprint, at runtime) |
+| Team, move | `convert` (switch side), `teleport`, `push` (knockback), `drift` (continuous pull/wind), `moveTo`, `setMovement`, `setTargeting` (`prepend`, `remove`, `for`), `taunt`, `command` (player units: follow/hold/home), `leap` (a jump over walls, below), `turn` (`facing`/`by`/`toward`, `speed`: aim a beam, a turret, an area), `setShape` (an area's shape or size, a body's footprint, at runtime) |
 | Links | `link` (`to` a parent, `offset`, `follow`, `onParentDeath`, `damageToParent`, `damageToGroup`, `damageKept`), `unlink` (`release` drop/stay, `children`) |
 | Logic | `signal`, `setVar`, `addVar`, `listAdd`/`listRemove`/`listClear`, `addLabel`/`removeLabel`, `enableRule`/`disableRule`, `enable`/`disable`/`toggle`, `wait`, `if` (`cond`, `then`, `else`), `repeat` (`times`, `every`, `actions`), `forEach` (`in`, `actions`, `limit`), `choose` (`options: [{weight, do}]`), `stop` |
 | World | `terrain` (change the ground during play, below), `gold` (give/take), `dropCoins`, `building` (build, upgrade, knockOut, repair, demolish, lock, unlock, setCost, setIncome a slot: `slot` is any expression giving a building or slot entity, `@name`, `it`, `$var`, `it.$slot`, `nearest('unbuilt and type:House')`, or a Studio key `"add:h1"`; without `slot` it acts on each `target`), `waves` (addSpawn, removeUnit, scaleCount, scaleHp, clearRemaining, startNight, endNight, skipNight), `endLevel` |
-| Show | `effect`, `sound`, `message`, `floatText`, `setVisual`, `hud`, `shake`, `marker`, `lighting` (darken or tint the level: an eclipse, day made night), `setLight` (a light that follows anything: a torch on the king) |
+| Show | `effect`, `sound`, `message`, `floatText`, `setVisual`, `hud`, `shake`, `camera` (show a spot, below), `marker`, `lighting` (darken or tint the level: an eclipse, day made night), `setLight` (a light that follows anything: a torch on the king) |
 | End | `destroy` (`drops`, `effects`, `silent`): removes anything; a unit the logic spawned is removed outright, one of the game's own player troops is knocked out for good (no revive at dawn); buildings, the castle and the king are only knocked out |
+
+`leap`: `{ "do": "leap", "to": "nearest('foe and building', 40)", "height": 6, "seconds": 1.2, "then": [...] }` carries
+a unit (or the king) through the air over walls, water and buildings. It lands on the nearest free walkable ground to
+`to`, fires `land`, runs `then`, and goes on with its path or orders (a path walker skips waypoints it jumped past). In
+the air it doesn't attack, can't be pushed or steered, and **can be hit**: apply a status with `invulnerable` or
+`untargetable` for the same seconds to change that. If it dies in the air, `then` doesn't run. Its parts ride along; a
+part that leaps comes off its parent. Buildings and props are skipped. It's kept by savestates mid-air.
+
+`camera`: `{ "do": "camera", "at": "@gate", "zoom": 1.4, "seconds": 3, "in": 0.6, "out": 0.6 }` shows the player a spot
+or an entity (followed while it lives; default `self`), then returns. `zoom` is how close (1 = normal, 2 = twice as
+close). Cues queue: several in one list play one after the other. The king is held still and can't be hurt meanwhile
+(`"freeze": false` leaves him to the player), but the rest of the level goes on, so keep cues short at night. The
+player can skip them all with the interact or back key: never put anything they must see only there.
+
+**Boss phases.** `phases` on a unit replaces a web of `hpBelow` rules, and `"bossBar": true` (or `{"name": "The Warden"}`)
+shows its health at the top of the screen with a mark for each phase:
+
+```json
+{"op": "phase", "unit": "warden", "id": "shell", "name": "Shelled", "below": 0.5, "bossBar": true,
+ "statuses": ["armoured"], "attacks": [{"weapon": "inherit", "every": 3, "replace": true}], "movement": {"mode": "hold"},
+ "until": {"seconds": 8}, "next": "rage",
+ "do": [{"do": "leap", "to": "pointNear(castle, 12)"}, {"do": "spawnGroup", "unit": "imp", "count": 6, "at": "self"}],
+ "exit": [{"do": "heal", "amount": "self.maxHp * 0.1"}]}
+```
+
+- A phase starts when health drops below `below` (1 = from the start), when the unit gets a signal of its id, or as
+  another's `next`. One at a time: a new one takes over, after the old one's `exit`.
+- `until` ends it: `seconds`, `hp` (falling to it, or healed up to it if it began lower) or `signal`, whichever comes
+  first; then `next`, or its normal self. Without `until` it lasts until another phase starts.
+- `statuses`, `attacks`, `movement` and `visual` last as long as the phase. An attack with `replace` rests all its others.
+- A mark works once per life, even after healing (`"repeat": true`: every time). A hit past two marks runs both phases'
+  actions in order and stays in the last; a killing hit starts none.
+- Dying ends the phase without `exit` and drops its waiting actions. Use a `death` rule for what must happen then.
+- Rules can read `self.phase == 'rage'` (`'none'` outside) and hear `{"on": "phase", "name": "rage"}`.
+- `remove_phase` (`unit`, `id`) takes one out.
 
 **How long spawned things stay.** What `spawn` makes stays until something removes it, so units the level hands out
 build up night after night. Add `"for"` to make them temporary: seconds, `"night"` (until the next dawn) or `"day"`

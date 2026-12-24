@@ -125,6 +125,12 @@ namespace PalaceMod.Builder.Logic
         public LinkSpec Link;
         /// <summary>Entities linked to this one, in link order.</summary>
         public readonly List<LogicEntity> Children = [];
+        /// <summary>Its template's `parts` were made (so one that isn't linked any more died or came off).</summary>
+        public bool PartsBuilt;
+        /// <summary>Indices of `parts` not to make again after a savestate load: they had died or come off by then.</summary>
+        public HashSet<int> PartsGone;
+        /// <summary>Its boss phases (a template's `phases`), or null. See Runtime/Phases.cs.</summary>
+        public PhaseRun Phases;
 
         /// <summary>The entity's rules with their per-owner state (the world's own).</summary>
         internal List<RuleInstance> Rules = [];
@@ -271,6 +277,7 @@ namespace PalaceMod.Builder.Logic
         /// <summary>Extra named roles (e.g. a status's `attacker`/`victim`, a param binding); null if none.</summary>
         public Dictionary<string, Value> Locals;
         internal bool Stopped;               // `stop` ran
+        internal LogicEntity WhileAlive;     // what still waits is dropped once this one is dead (a phase's actions)
         internal ActionCursor Cursor;        // internal: where a `wait` resumes
 
         public LogicContext With(LogicEntity spawned = null, LogicEntity it = null, LogicEntity other = null)

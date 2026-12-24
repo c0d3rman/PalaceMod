@@ -19,7 +19,7 @@ using PalaceMod.Builder.Model.Logic;
       level            levels[i].logic.rules (the level script; self is the level)
       attach:<key>     levels[i].logic.attach[<Studio key>]   (slot:…, add:…, prop:…, line:…, castle)
       place:<id>       levels[i].logic.places[id == <id>]
-      unit             units[i] (rules, vars, labels, targeting, movement, attacks, statuses)
+      unit             units[i] (rules, vars, labels, targeting, movement, attacks, statuses, phases, bossBar)
       entity           entities[i] (a non-unit template: the whole EntityDef)
       status           statuses[i] (a status: its mods, flags, look and rules)
       slot             slotTemplates[i] (a building defined from scratch: the whole SlotTemplateDef)
@@ -32,7 +32,7 @@ namespace PalaceMod.Builder.Studio.Logic
     internal static class LogicDoc
     {
         /// <summary>The fields a unit's behaviour uses (UnitDef, docs "Templates").</summary>
-        public static readonly string[] UnitFields = ["labels", "vars", "rules", "targeting", "movement", "attacks", "statuses", "interact", "parts", "drops"];
+        public static readonly string[] UnitFields = ["labels", "vars", "rules", "targeting", "movement", "attacks", "statuses", "interact", "parts", "drops", "phases", "bossBar"];
 
         // ---- Def field access (typed property by JSON name, else Extra) -------------------------------------------
 

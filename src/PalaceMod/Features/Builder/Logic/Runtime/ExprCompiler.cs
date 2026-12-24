@@ -290,6 +290,7 @@ namespace PalaceMod.Builder.Logic
                 case "id": return Value.Text(e.Id);
                 case "name": return Value.Text(e.Name ?? e.Id);
                 case "enabled": return Value.Bool(e.Enabled);
+                case "phase": return Value.Text(e.Phases?.Id ?? "none");
                 case "elite": return Value.Bool(LogicServices.IsElite?.Invoke(e) ?? false);
                 case "light": return Value.Number(LogicLighting.LightAt(e.Position));
                 case "lit": return Value.Bool(LogicLighting.Lit(e.Position));
