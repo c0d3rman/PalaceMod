@@ -281,6 +281,46 @@ namespace PalaceMod.Tests
             Console.WriteLine($"        read {c.Colorschemes.Count} colour schemes from {data}");
         }
 
+        /// <summary>A DLC map's scheme names the map's own materials; a base map's is its colours alone.</summary>
+        public static void LooksOfInstalledMaps()
+        {
+            string data = GameData();
+            var c = Catalog();
+            if (c == null) return;
+            foreach (var (scene, scheme) in c.Colorschemes)
+            {
+                if (!c.MapDlc.ContainsKey(scene)) { Assert.True(scheme.Look == null, $"{scene}: a base map has no look"); continue; }
+                Assert.True(scheme.Look != null, $"{scene}: no look");
+                foreach (string role in new[] { MapLook.Ground, MapLook.Low, MapLook.Rock, MapLook.Earth, MapLook.Road, MapLook.Sand }) Assert.True(scheme.Look.ContainsKey(role), $"{scene}: no {role}");
+                Console.WriteLine($"        {scene}: " + string.Join(", ", scheme.Look.Select(kv =>
+                {
+                    using var r = new AssetFileReader(Path.Combine(data, kv.Value.File));
+                    var m = r.ReadMaterial(kv.Value.PathId);
+                    Assert.True(m.Colors.ContainsKey("_BaseColor") && m.Floats.ContainsKey("_LightContribution"), $"{scene}: {kv.Key} isn't a toon material");
+                    return $"{kv.Key}={m.Name}";
+                })));
+            }
+        }
+
+        public static void LookOfAnUnknownMap()
+        {
+            MapLook.Drawn D(int id, string name, double ground = 0, double obstacle = 0, double other = 0, bool shared = false) =>
+                new() { At = new AssetRef { File = "f", PathId = id }, Name = name, Ground = ground, Obstacle = obstacle, Other = other, Shared = shared };
+            var look = MapLook.Of("NewDlc_map01", [D(1, "Floor", 50, 5), D(2, "Plaza", 10), D(3, "Wall", 0, 40), D(4, "Lava pool", 80), D(5, "Gem", 0, 3)]);
+            Assert.Equal(1L, look[MapLook.Ground].PathId);
+            Assert.Equal(2L, look[MapLook.Low].PathId);
+            Assert.Equal(3L, look[MapLook.Rock].PathId);
+            Assert.Equal(4L, look[MapLook.Water].PathId);
+            Assert.Equal(3L, look[MapLook.Earth].PathId);
+            Assert.True(!look.ContainsKey(MapLook.Tree), "trees keep the scheme's colours");
+            // A map drawn with the shared materials is its scheme.
+            Assert.True(MapLook.Of("NewDlc_map02", [D(1, "Ground", 50, shared: true), D(2, "Mountain", 0, 40, shared: true)]) == null, "shared materials");
+            // A known map whose materials an update renamed falls back to the guess.
+            look = MapLook.Of("Craaghelm_map02", [D(1, "Renamed", 50), D(2, "Fungal_Stalagmite", 0, 40), D(3, "Moss", 0, 60)]);
+            Assert.Equal(1L, look[MapLook.Ground].PathId);
+            Assert.Equal(3L, look[MapLook.Rock].PathId);
+        }
+
         private static string GameData() =>
             Environment.GetEnvironmentVariable("PALACEMOD_GAME_DATA")
                 ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),

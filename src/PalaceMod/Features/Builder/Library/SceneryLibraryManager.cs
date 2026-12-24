@@ -56,6 +56,13 @@ namespace PalaceMod
                 string rest = string.Join(" ", args.Skip(1));
                 switch (sub)
                 {
+                    case "look":   // look [file]: the loaded map's lights, post-processing and materials
+                    {
+                        string look = LookDump.Describe().ToString();
+                        if (args.Length < 2) return look;
+                        System.IO.File.WriteAllText(string.Join(" ", args.Skip(1)), look);
+                        return "written";
+                    }
                     case "status":
                     {
                         var ok = SceneryLibrary.Available.ToList();
