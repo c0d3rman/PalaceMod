@@ -3343,14 +3343,9 @@ def offline_routes(ref, data, level, slots, castle, night=1):
 
 def mesh_sizes(ref):
     """name -> (width, depth) in metres of an upright scenery mesh as the game shows it, or None."""
-    meshes = {m.get("name"): m for m in (getattr(ref, "scenery", None) or {}).get("meshes", [])}
-
     def size(mesh):
-        m = meshes.get(mesh.partition(":")[2].split("@")[0]) if mesh.startswith("mesh:") else None
-        if not m or not m.get("size"):
-            return None
-        s, k = m["size"], m.get("scale") or [1, 1, 1]
-        return s[0] * k[0], s[1] * k[1]   # mesh space, z up
+        m = find_mesh(getattr(ref, "scenery", None) or {}, mesh) if mesh.startswith("mesh:") else None
+        return (m["size"][0], m["size"][1]) if m and m.get("size") else None   # z up; the file has its scale in it
     return size
 
 
@@ -3934,8 +3929,9 @@ def _check_pack(ref, data, issues):
                     if not r["reachable"]:
                         warn(f"{p}.spawnLines", f"night {c['night']}: {line} has no route to the castle ({r['why']}; offline estimate"
                              + (", if every schedule condition holds" if c["conditional"] else "") + ", confirm with `palace.py paths --night all`)")
-                    elif r.get("largeReachable") is False:
-                        warn(f"{p}.spawnLines", f"night {c['night']}: large enemies from {line} can't reach the castle, small ones can (offline estimate)")
+                large = [str(c["night"]) for c, r in rows if r["reachable"] and r.get("largeReachable") is False]
+                if large:
+                    warn(f"{p}.spawnLines", f"night {', '.join(large)}: large enemies from {line} can't reach the castle, small ones can (offline estimate)")
         elif castle in slots:
             decks = _has_deck(data, lv)
             for r in offline_routes(ref, data, lv, slots, castle):
