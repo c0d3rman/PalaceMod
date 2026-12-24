@@ -8,9 +8,10 @@ using System.Text;
     copy a Mesh's buffers out of the player's install: the file header and object table of serialized format 22 (Unity
     2022.3 to 6000.3), and the Mesh layout up to m_VertexData (the same in both). Thronefall's builds carry no type trees,
     so the layout is fixed here (from Unity's Mesh type tree) and every read is checked: the Unity version in the header must be
-    the catalog's, the object must be a Mesh with the expected name and vertex count, and anything unexpected (blend
-    shapes, compressed or streamed vertex data, type trees) is refused rather than guessed at. It also reads the maps'
-    Colorscheme assets (ReadColorscheme), checked by name and exact size.
+    the game's, the object must be a Mesh, and anything unexpected (blend
+    shapes, compressed vertex data, type trees) is refused rather than guessed at. It also reads the maps'
+    Colorscheme assets (ReadColorscheme), checked by name and exact size, and Materials. GameScan uses the object table,
+    externals and primitives to walk whole scenes.
 
     Pure C# (no UnityEngine) so it's unit-testable; SceneryLibrary turns a RawMesh into a UnityEngine.Mesh.
 */
@@ -38,6 +39,22 @@ namespace PalaceMod.Builder.Library
         public byte[] IndexBuffer, VertexData;
         public List<RawChannel> Channels = [];
         public List<RawSubMesh> SubMeshes = [];
+
+        /// <summary>Half the size of the box around the submeshes.</summary>
+        public float[] Extent
+        {
+            get
+            {
+                float[] low = [float.MaxValue, float.MaxValue, float.MaxValue], high = [float.MinValue, float.MinValue, float.MinValue];
+                foreach (var s in SubMeshes)
+                    for (int i = 0; i < 3; i++)
+                    {
+                        low[i] = Math.Min(low[i], s.Center[i] - s.Extent[i]);
+                        high[i] = Math.Max(high[i], s.Center[i] + s.Extent[i]);
+                    }
+                return SubMeshes.Count == 0 ? new float[3] : [(high[0] - low[0]) / 2, (high[1] - low[1]) / 2, (high[2] - low[2]) / 2];
+            }
+        }
 
         /// <summary>Byte size of one component of a vertex format (UnityEngine.Rendering.VertexAttributeFormat order).</summary>
         public static int FormatSize(int format) => format switch
@@ -86,8 +103,7 @@ namespace PalaceMod.Builder.Library
         public const string Particles = "particlesToAttachToPlayer";
 
         /// <summary>Fields that aren't Colors, with their size in bytes: a prefab reference, and the per-scheme shading
-        /// overrides added for the DLC's maps (a switch and a ColorschemeOverride-shaped block each). Their values are
-        /// skipped: every base map has the switches off.</summary>
+        /// overrides (a switch and a ColorschemeOverride-shaped block each), which only the DLC's maps switch on.</summary>
         public static readonly Dictionary<string, int> Skipped = new(StringComparer.Ordinal)
         {
             [Particles] = 12,
@@ -129,7 +145,35 @@ namespace PalaceMod.Builder.Library
             }
         }
 
+        /// <summary>An override block's fields in order: a float (f), a switch or whole number (i), a colour (c). They
+        /// are named the same in ColorschemeOverride and, for the building block, on Colorscheme itself.</summary>
+        public static readonly (string Name, char Kind)[] OverrideFields =
+        [
+            ("selfShadingSize", 'f'), ("shadowEndgeSize", 'f'), ("localizedShading", 'f'),
+            ("enableExtraCelLayer", 'i'), ("extraCelColorShaded", 'c'), ("extraCelselfShadingSize", 'f'), ("extraCelshadowEndgeSize", 'f'), ("extraCellocalizedShading", 'f'),
+            ("enableOutline", 'i'), ("width", 'f'), ("colorShaded", 'c'), ("scale", 'f'), ("depthOffset", 'f'), ("cameraDistanceImpact", 'f'),
+            ("lightColorContribution", 'f'), ("lightEdgeWidth", 'f'), ("overrideLightDirection", 'i'), ("pitch", 'i'), ("yaw", 'i'),
+            ("mode", 'i'), ("modePower", 'f'), ("modeColor", 'c'), ("sharpness", 'f'), ("shadowOcclusion", 'i'),
+        ];
+
         public string Name;
+        public Dictionary<string, float[]> Colors = new(StringComparer.Ordinal);
+        /// <summary>needToOverride...: whether the block after it applies.</summary>
+        public Dictionary<string, bool> Switches = new(StringComparer.Ordinal);
+        /// <summary>The override blocks, by their name in Fields.</summary>
+        public Dictionary<string, Dictionary<string, float[]>> Overrides = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>A Material as stored, without its textures.</summary>
+    internal sealed class RawMaterial
+    {
+        public string Name, ShaderFile;
+        public long ShaderId;
+        public bool Instancing;
+        public int Queue;
+        public List<string> Keywords = [], DisabledPasses = [];
+        public Dictionary<string, int> Ints = new(StringComparer.Ordinal);
+        public Dictionary<string, float> Floats = new(StringComparer.Ordinal);
         public Dictionary<string, float[]> Colors = new(StringComparer.Ordinal);
     }
 
@@ -140,78 +184,171 @@ namespace PalaceMod.Builder.Library
         public string UnityVersion { get; private set; }
         public int Format { get; private set; }
 
+        /// <summary>One object of the file: where its bytes are and what it is. For a MonoBehaviour, Script says which
+        /// MonoScript its class is.</summary>
+        internal struct Obj
+        {
+            public long PathId, Start;
+            public int Size, ClassId, Script;
+        }
+
         private readonly Stream stream;
-        private readonly BinaryReader reader;
+        private byte[] buf;
+        private int pos, limit;
         private bool bigEndian;
         private long dataOffset;
-        private readonly Dictionary<long, (long start, uint size, int classId)> objects = [];
+        private int whole;             // where the objects' data starts in buf when the whole file is in memory, else 0
+        private readonly Dictionary<long, int> index = [];
 
-        public AssetFileReader(string path) : this(File.OpenRead(path)) { }
+        /// <summary>Every object, in file order.</summary>
+        public Obj[] Objects { get; private set; } = [];
+        /// <summary>The files this one refers to (file names only); a reference's file id 1 is the first.</summary>
+        public List<string> Externals { get; } = [];
+        /// <summary>The MonoScripts of the file's MonoBehaviours (Obj.Script indexes it).</summary>
+        public List<(int file, long pathId)> Scripts { get; } = [];
+        public string Name { get; }
 
-        public AssetFileReader(Stream stream)
+        public AssetFileReader(string path) : this(File.OpenRead(path), Path.GetFileName(path)) => folder = Path.GetDirectoryName(path);
+
+        private readonly string folder;
+
+        public AssetFileReader(Stream stream, string name = null)
         {
             this.stream = stream;
-            reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
+            Name = name;
             ReadHeader();
         }
 
-        public void Dispose() => reader.Dispose();
+        public void Dispose() => stream.Dispose();
 
-        public bool Has(long pathId) => objects.ContainsKey(pathId);
+        public bool Has(long pathId) => index.ContainsKey(pathId);
 
-        public int ClassOf(long pathId) => objects.TryGetValue(pathId, out var o) ? o.classId : -1;
+        public int ClassOf(long pathId) => index.TryGetValue(pathId, out int i) ? Objects[i].ClassId : -1;
+
+        /// <summary>Reads the whole file into a buffer (grown if it's too small), so every later object read is a
+        /// lookup in it. For the maps' files, whose objects are read by the ten thousand.</summary>
+        public void LoadAll(ref byte[] shared)
+        {
+            int length = checked((int)stream.Length);
+            if (shared == null || shared.Length < length) shared = new byte[length];
+            stream.Position = 0;
+            Fill(shared, length);
+            buf = shared;
+            limit = length;
+            whole = checked((int)dataOffset);
+        }
+
+        private void Fill(byte[] into, int count)
+        {
+            for (int n = 0; n < count;)
+            {
+                int got = stream.Read(into, n, count - n);
+                if (got <= 0) throw new EndOfStreamException();
+                n += got;
+            }
+        }
 
         private void ReadHeader()
         {
+            buf = new byte[48];
+            limit = (int)Math.Min(48, stream.Length);
+            Fill(buf, limit);
             bigEndian = true;
             U32();                     // legacy metadata size
             U32();                     // legacy file size
             Format = (int)U32();
             U32();                     // legacy data offset
             if (Format < 22) throw new InvalidDataException($"serialized format {Format}, expected 22 or newer");
-            bool littleMeta = reader.ReadByte() == 0;
-            reader.ReadBytes(3);
-            U32();                     // metadata size
+            bool littleMeta = U8() == 0;
+            Move(3);
+            uint metaSize = U32();
             I64();                     // file size
             dataOffset = I64();
             I64();                     // reserved
             bigEndian = !littleMeta;
 
+            // The metadata starts at 48, which is aligned, so aligning within the buffer aligns within the file.
+            if (metaSize > stream.Length - 48) throw new InvalidDataException("the file's header is cut short");
+            buf = new byte[metaSize];
+            limit = buf.Length;
+            pos = 0;
+            Fill(buf, limit);
             UnityVersion = CString();
             I32();                     // target platform
-            bool typeTrees = reader.ReadByte() != 0;
-            if (typeTrees) throw new InvalidDataException("the file has type trees; this reader only handles stripped builds");
-            int typeCount = I32();
-            var classes = new int[typeCount];
+            if (U8() != 0) throw new InvalidDataException("the file has type trees; this reader only handles stripped builds");
+            int typeCount = Count(19);
+            var types = new (int classId, int script)[typeCount];
             for (int i = 0; i < typeCount; i++)
             {
                 int classId = I32();
-                reader.ReadByte();     // isStrippedType
+                U8();                  // isStrippedType
                 short scriptIndex = I16();
-                if (classId == 114 || scriptIndex >= 0) reader.ReadBytes(16);   // script id
-                reader.ReadBytes(16);  // old type hash
-                classes[i] = classId;
+                if (classId == MonoBehaviourClassId || scriptIndex >= 0) Move(16);   // script id
+                Move(16);              // old type hash
+                types[i] = (classId, scriptIndex);
             }
-            int objectCount = I32();
-            for (int i = 0; i < objectCount; i++)
+            var list = new Obj[Count(24)];
+            for (int i = 0; i < list.Length; i++)
             {
                 Align();
-                long pathId = I64();
-                long start = I64();
-                uint size = U32();
+                var o = new Obj { PathId = I64(), Start = I64(), Size = checked((int)U32()) };
                 int type = I32();
-                objects[pathId] = (start, size, type >= 0 && type < classes.Length ? classes[type] : -1);
+                (o.ClassId, o.Script) = type >= 0 && type < typeCount ? types[type] : (-1, -1);
+                list[i] = o;
+                index[o.PathId] = i;
+            }
+            Objects = list;
+            if (pos >= limit) return;  // a cut-down file (tests)
+            for (int n = Count(12); n > 0; n--)
+            {
+                int file = I32();
+                Align();
+                Scripts.Add((file, I64()));
+            }
+            for (int n = Count(22); n > 0; n--)
+            {
+                CString();
+                Move(16 + 4);          // guid, type
+                string path = CString();
+                Externals.Add(path.Substring(path.LastIndexOfAny(['/', '\\']) + 1));
             }
         }
+
+        /// <summary>Goes to an object's bytes: the reads that follow come from it, and end where it ends.</summary>
+        internal void Open(in Obj o)
+        {
+            if (whole > 0)
+            {
+                pos = checked(whole + (int)o.Start);
+                limit = pos + o.Size;
+                if (limit > buf.Length) throw new InvalidDataException($"object {o.PathId} is outside the file");
+                return;
+            }
+            if (dataOffset + o.Start + o.Size > stream.Length) throw new InvalidDataException($"object {o.PathId} is outside the file");
+            if (buf.Length < o.Size) buf = new byte[o.Size];
+            stream.Position = dataOffset + o.Start;
+            Fill(buf, o.Size);
+            pos = 0;
+            limit = o.Size;
+        }
+
+        internal Obj Open(long pathId, int classId, string what)
+        {
+            if (!index.TryGetValue(pathId, out int i)) throw new InvalidDataException($"no object {pathId}");
+            var o = Objects[i];
+            if (o.ClassId != classId) throw new InvalidDataException($"object {pathId} is class {o.ClassId}, not a {what}");
+            Open(o);
+            return o;
+        }
+
+        /// <summary>The file a reference's file id means: this one (0) or an external.</summary>
+        internal string FileOf(int fileId) => fileId == 0 ? Name : fileId > 0 && fileId <= Externals.Count ? Externals[fileId - 1] : null;
 
         /// <summary>Reads a Mesh object. Throws InvalidDataException if it isn't one or uses something this reader
         /// doesn't handle.</summary>
         public RawMesh ReadMesh(long pathId)
         {
-            if (!objects.TryGetValue(pathId, out var obj)) throw new InvalidDataException($"no object {pathId}");
-            if (obj.classId != MeshClassId) throw new InvalidDataException($"object {pathId} is class {obj.classId}, not a Mesh");
-            stream.Position = dataOffset + obj.start;
-            long end = stream.Position + obj.size;
+            Open(pathId, MeshClassId, "Mesh");
             var m = new RawMesh { Name = AlignedString() };
 
             int subCount = Count(48);
@@ -233,10 +370,8 @@ namespace PalaceMod.Builder.Library
             U32();                     // m_RootBoneNameHash
             Skip(Count(24), 24);       // m_BonesAABB
             Skip(Count(4), 4);         // m_VariableBoneCountWeights
-            int compression = reader.ReadByte();
-            reader.ReadByte();         // m_IsReadable
-            reader.ReadByte();         // m_KeepVertices
-            reader.ReadByte();         // m_KeepIndices
+            int compression = U8();
+            Move(3);                   // m_IsReadable, m_KeepVertices, m_KeepIndices
             Align();
             if (compression != 0) throw new InvalidDataException($"the mesh is compressed ({compression})");
             m.Index32 = I32() == 1;
@@ -246,15 +381,48 @@ namespace PalaceMod.Builder.Library
             m.VertexCount = (int)U32();
             int channels = Count(4);
             for (int i = 0; i < channels; i++)
-                m.Channels.Add(new RawChannel { Stream = reader.ReadByte(), Offset = reader.ReadByte(), Format = reader.ReadByte(), Dimension = reader.ReadByte() & 0xF });
+                m.Channels.Add(new RawChannel { Stream = U8(), Offset = U8(), Format = U8(), Dimension = U8() & 0xF });
             m.VertexData = Bytes();
             Align();
-            if (stream.Position > end) throw new InvalidDataException("the mesh ran past its object");
-            if (m.VertexCount > 0 && m.VertexData.Length == 0) throw new InvalidDataException("the mesh's vertex data is streamed from another file");
+            if (m.VertexCount > 0 && m.VertexData.Length == 0) m.VertexData = StreamedVertices();
             var streams = m.Streams();
             int needed = streams.Length == 0 ? 0 : streams[^1].offset + streams[^1].stride * m.VertexCount;
             if (m.VertexData.Length < needed) throw new InvalidDataException($"vertex data is {m.VertexData.Length} bytes, the channels need {needed}");
             return m;
+        }
+
+        /// <summary>A mesh's vertex data when it's kept in the file's .resS file: where is said after the fields that
+        /// follow the empty m_VertexData.</summary>
+        private byte[] StreamedVertices()
+        {
+            // m_CompressedMesh: positions, UVs, normals, tangents (with a range), weights and two sign sets, colours
+            // (with a range), bone indices and triangles.
+            foreach (bool ranged in new[] { true, true, true, true, false, false, false, true, false, false })
+            {
+                Move(ranged ? 12 : 4);
+                Skip(Count(1), 1);
+                Align();
+                U8();
+                Align();
+            }
+            Move(4 + 24 + 4 + 4);      // m_UVInfo, m_LocalAABB, m_MeshUsageFlags, m_CookingOptions
+            for (int i = 0; i < 2; i++) { Skip(Count(1), 1); Align(); }   // baked collision meshes
+            Move(8);                   // m_MeshMetrics
+            long offset = I64();
+            int size = checked((int)U32());
+            string path = AlignedString();
+            if (size == 0 || folder == null || path.Length == 0) throw new InvalidDataException("the mesh has no vertex data");
+            using var data = File.OpenRead(Path.Combine(folder, path.Substring(path.LastIndexOfAny(['/', '\\']) + 1)));
+            if (offset < 0 || offset + size > data.Length) throw new InvalidDataException("the mesh's vertex data is outside its file");
+            var bytes = new byte[size];
+            data.Position = offset;
+            for (int n = 0; n < size;)
+            {
+                int got = data.Read(bytes, n, size - n);
+                if (got <= 0) throw new EndOfStreamException();
+                n += got;
+            }
+            return bytes;
         }
 
         /// <summary>Reads a Colorscheme asset (a ScriptableObject, class 114): its name and every colour field. The
@@ -262,21 +430,21 @@ namespace PalaceMod.Builder.Library
         /// expectedName (the catalog's), else InvalidDataException.</summary>
         public RawColorscheme ReadColorscheme(long pathId, string expectedName)
         {
-            if (!objects.TryGetValue(pathId, out var obj)) throw new InvalidDataException($"no object {pathId}");
-            if (obj.classId != MonoBehaviourClassId) throw new InvalidDataException($"object {pathId} is class {obj.classId}, not a MonoBehaviour");
-            stream.Position = dataOffset + obj.start;
-            long end = stream.Position + obj.size;
-            reader.ReadBytes(12);      // m_GameObject
-            reader.ReadByte();         // m_Enabled
-            Align();
-            reader.ReadBytes(12);      // m_Script
+            Open(pathId, MonoBehaviourClassId, "MonoBehaviour");
+            SkipBehaviourHeader();
             var scheme = new RawColorscheme { Name = AlignedString() };
             if (scheme.Name != expectedName) throw new InvalidDataException($"object {pathId} is \"{scheme.Name}\", expected \"{expectedName}\"");
             long need = RawColorscheme.Size;
-            if (end - stream.Position != need) throw new InvalidDataException($"the colour scheme has {end - stream.Position} bytes of fields; the layout needs {need}");
+            if (limit - pos != need) throw new InvalidDataException($"the colour scheme has {limit - pos} bytes of fields; the layout needs {need}");
             foreach (var field in RawColorscheme.Fields)
             {
-                if (RawColorscheme.Skipped.TryGetValue(field, out int skip)) { reader.ReadBytes(skip); continue; }
+                if (RawColorscheme.Skipped.TryGetValue(field, out int skip))
+                {
+                    if (skip == 4) scheme.Switches[field] = I32() != 0;
+                    else if (skip == 12) Move(skip);
+                    else scheme.Overrides[field] = ReadOverride();
+                    continue;
+                }
                 scheme.Colors[field] = [F32(), F32(), F32(), F32()];
             }
             return scheme;
@@ -284,48 +452,137 @@ namespace PalaceMod.Builder.Library
 
         public const int MonoBehaviourClassId = 114;
 
-        // ---- Primitives (the endianness of the part being read) ------------------------------------------------
+        /// <summary>A shading override block (ColorschemeOverride's fields in order; a map's own building block has the
+        /// same ones): floats, switches and whole numbers as numbers, colours as four of them.</summary>
+        private Dictionary<string, float[]> ReadOverride()
+        {
+            var block = new Dictionary<string, float[]>(StringComparer.Ordinal);
+            foreach (var (name, kind) in RawColorscheme.OverrideFields)
+                block[name] = kind switch { 'c' => [F32(), F32(), F32(), F32()], 'f' => [F32()], _ => [I32()] };
+            return block;
+        }
 
-        private int Count(int elementSize)
+        /// <summary>A MonoBehaviour's m_GameObject, m_Enabled and m_Script; m_Name and its own fields follow.</summary>
+        internal void SkipBehaviourHeader() => Move(12 + 4 + 12);
+
+        /// <summary>An asset's own name (the first field of materials, meshes, scripts, ...).</summary>
+        public string ReadName(long pathId)
+        {
+            if (!index.TryGetValue(pathId, out int i)) throw new InvalidDataException($"no object {pathId}");
+            Open(Objects[i]);
+            return AlignedString();
+        }
+
+        /// <summary>A Material's shader reference, keywords and values. Textures aren't followed: the maps' scenery is
+        /// drawn with flat colours.</summary>
+        public RawMaterial ReadMaterial(long pathId)
+        {
+            Open(pathId, MaterialClassId, "Material");
+            var m = new RawMaterial { Name = AlignedString() };
+            int file = I32();
+            m.ShaderFile = FileOf(file);
+            m.ShaderId = I64();
+            for (int n = Count(4); n > 0; n--) m.Keywords.Add(AlignedString());
+            for (int n = Count(4); n > 0; n--) AlignedString();   // invalid keywords
+            U32();                     // m_LightmapFlags
+            m.Instancing = U8() != 0;
+            U8();                      // m_DoubleSidedGI
+            Align();
+            m.Queue = I32();
+            for (int n = Count(8); n > 0; n--) { AlignedString(); AlignedString(); }   // tags
+            for (int n = Count(4); n > 0; n--) m.DisabledPasses.Add(AlignedString());
+            for (int n = Count(32); n > 0; n--) { AlignedString(); Move(12 + 16); }     // textures: reference, scale, offset
+            for (int n = Count(8); n > 0; n--) { string k = AlignedString(); m.Ints[k] = I32(); }
+            for (int n = Count(8); n > 0; n--) { string k = AlignedString(); m.Floats[k] = F32(); }
+            for (int n = Count(20); n > 0; n--) { string k = AlignedString(); m.Colors[k] = [F32(), F32(), F32(), F32()]; }
+            return m;
+        }
+
+        public const int MaterialClassId = 21;
+
+        // ---- Primitives, over the bytes at hand (the header, the object table or one object) ---------------------
+
+        internal bool AtEnd => pos >= limit;
+
+        internal int Count(int elementSize)
         {
             int n = I32();
-            long left = stream.Length - stream.Position;
-            if (n < 0 || (long)n * elementSize > left) throw new InvalidDataException($"bad array length {n}");
+            if (n < 0 || (long)n * elementSize > limit - pos) throw new InvalidDataException($"bad array length {n}");
             return n;
         }
 
-        private void Skip(int count, int size) => stream.Position += (long)count * size;
+        private void Skip(int count, int size) => Move(checked(count * size));
 
-        private byte[] Bytes() => reader.ReadBytes(Count(1));
-
-        private string AlignedString()
+        internal void Move(int bytes)
         {
-            var s = Encoding.UTF8.GetString(Bytes());
+            if (bytes > limit - pos) throw new InvalidDataException("the data ends early");
+            pos += bytes;
+        }
+
+        private byte[] Bytes()
+        {
+            var b = new byte[Count(1)];
+            Buffer.BlockCopy(buf, pos, b, 0, b.Length);
+            pos += b.Length;
+            return b;
+        }
+
+        internal string AlignedString()
+        {
+            int n = Count(1);
+            var s = Encoding.UTF8.GetString(buf, pos, n);
+            pos += n;
             Align();
             return s;
         }
 
         private string CString()
         {
-            var bytes = new List<byte>();
-            for (int b; (b = reader.ReadByte()) != 0;) bytes.Add((byte)b);
-            return Encoding.UTF8.GetString(bytes.ToArray());
+            int from = pos;
+            while (U8() != 0) { }
+            return Encoding.UTF8.GetString(buf, from, pos - 1 - from);
         }
 
-        private void Align() => stream.Position = (stream.Position + 3) & ~3L;
+        /// <summary>Objects and the metadata start aligned, so aligning in the buffer is enough.</summary>
+        internal void Align() => pos = Math.Min(limit, (pos + 3) & ~3);
 
-        private byte[] Raw(int n)
+        internal byte U8()
         {
-            var b = reader.ReadBytes(n);
-            if (b.Length != n) throw new EndOfStreamException();
-            if (bigEndian == BitConverter.IsLittleEndian) Array.Reverse(b);
-            return b;
+            Need(1);
+            return buf[pos++];
         }
 
-        private uint U32() => BitConverter.ToUInt32(Raw(4), 0);
-        private int I32() => BitConverter.ToInt32(Raw(4), 0);
-        private short I16() => BitConverter.ToInt16(Raw(2), 0);
-        private long I64() => BitConverter.ToInt64(Raw(8), 0);
-        private float F32() => BitConverter.ToSingle(Raw(4), 0);
+        private void Need(int n)
+        {
+            if (limit - pos < n) throw new InvalidDataException("the data ends early");
+        }
+
+        internal uint U32()
+        {
+            Need(4);
+            uint v = bigEndian
+                ? (uint)(buf[pos] << 24 | buf[pos + 1] << 16 | buf[pos + 2] << 8 | buf[pos + 3])
+                : (uint)(buf[pos] | buf[pos + 1] << 8 | buf[pos + 2] << 16 | buf[pos + 3] << 24);
+            pos += 4;
+            return v;
+        }
+
+        internal int I32() => (int)U32();
+
+        private short I16()
+        {
+            Need(2);
+            int v = bigEndian ? buf[pos] << 8 | buf[pos + 1] : buf[pos] | buf[pos + 1] << 8;
+            pos += 2;
+            return (short)v;
+        }
+
+        internal long I64()
+        {
+            ulong a = U32(), b = U32();
+            return (long)(bigEndian ? a << 32 | b : b << 32 | a);
+        }
+
+        internal float F32() => BitConverter.Int32BitsToSingle(I32());
     }
 }

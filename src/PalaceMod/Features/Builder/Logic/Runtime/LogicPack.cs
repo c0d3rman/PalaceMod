@@ -15,6 +15,7 @@ namespace PalaceMod.Builder.Logic
         {
             var found = new List<ValidationIssue>();
             Model.Logic.Presets.ExpandJson(json, pack, found);
+            SlotTemplates.Compile(json);
             issues = found.Select(i => i.ToString()).ToList();
 
             var isUnit = LogicLowering.IsUnitIn(pack);

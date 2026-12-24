@@ -71,8 +71,9 @@ namespace PalaceMod.Builder.Model
     {
         public const string Prefix = "building:";
 
-        /// <summary>Kind id and Resources path. Ids are the kind's English name, lower case with dashes.</summary>
-        public static readonly (string Id, string Path)[] Kinds =
+        /// <summary>The ids given out before kinds were read from the game (Library/GameScan), with their Resources
+        /// paths: saved levels use them. Every other kind's id comes from its path (IdOf).</summary>
+        private static readonly (string Id, string Path)[] Published =
         [
             ("archery-range", "archer hut"),
             ("barracks", "swordsmen hut"),
@@ -95,11 +96,24 @@ namespace PalaceMod.Builder.Model
         public static string Ref(string id) => Prefix + id;
         public static bool IsBuilding(string baseRef) => baseRef != null && baseRef.StartsWith(Prefix, StringComparison.Ordinal);
 
-        /// <summary>The Resources path of a kind id, or null when there's no such kind.</summary>
+        /// <summary>The Resources path of a published kind id, or null: what a kind is without the game's own list.</summary>
         public static string PathOf(string id)
         {
-            foreach (var (k, path) in Kinds) if (k == id) return path;
+            foreach (var (k, path) in Published) if (k == id) return path;
             return null;
+        }
+
+        /// <summary>The kind id of a building prefab's Resources path: "dlc_craaghelm/dwarf brewery variant [mill]" is
+        /// "dwarf-brewery".</summary>
+        public static string IdOf(string path)
+        {
+            foreach (var (k, p) in Published) if (p == path) return k;
+            string leaf = path.Substring(path.LastIndexOf('/') + 1);
+            int bracket = leaf.IndexOf('[');
+            if (bracket > 0) leaf = leaf.Substring(0, bracket);
+            leaf = leaf.Trim();
+            if (leaf.EndsWith(" variant", StringComparison.Ordinal)) leaf = leaf.Substring(0, leaf.Length - 8);
+            return Ids.FromName(leaf);
         }
     }
 

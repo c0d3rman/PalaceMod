@@ -20,7 +20,7 @@ namespace PalaceMod.Builder.Studio.Requirements
         [
             ("castle", SlotKind.Castle),
             ("house", SlotKind.Economy), ("mill", SlotKind.Economy), ("field", SlotKind.Economy), ("mine", SlotKind.Economy),
-            ("harb", SlotKind.Economy), ("treasur", SlotKind.Economy), ("farm", SlotKind.Economy), ("fish", SlotKind.Economy),
+            ("harb", SlotKind.Economy), ("treasur", SlotKind.Economy), ("farm", SlotKind.Economy), ("fish", SlotKind.Economy), ("brewer", SlotKind.Economy), ("kegs", SlotKind.Economy),
             ("gate", SlotKind.Wall), ("wall", SlotKind.Wall), ("barricade", SlotKind.Wall), ("bridge", SlotKind.Wall),
             ("tower", SlotKind.Military), ("outpost", SlotKind.Military), ("archer", SlotKind.Military), ("barrack", SlotKind.Military),
             ("hero", SlotKind.Military), ("knight", SlotKind.Military), ("stable", SlotKind.Military),

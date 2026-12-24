@@ -464,6 +464,9 @@ namespace PalaceMod.Builder.Logic
 
         private static Spawn currentSpawn;
 
+        /// <summary>The wave group spawning right now (inside Spawn.Update), or null.</summary>
+        internal static Spawn CurrentSpawn => currentSpawn;
+
         [HarmonyPatch(typeof(Spawn), nameof(Spawn.Update))]
         private static class SpawnUpdate_Patch
         {

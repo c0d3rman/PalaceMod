@@ -202,7 +202,7 @@ namespace PalaceMod.Builder.Studio.Enemies
             var d = EnemyStudio.Draft;
             int at = Entities.EntityStudio.Active ? Entities.EntityStudio.Index : EnemyStudio.UnitIndex;
             if (d == null || at < 0) return [];
-            string prefix = Entities.EntityStudio.Active ? $"entities[{at}]" : $"units[{at}]";
+            string prefix = Buildings.BuildingStudio.On ? $"slotTemplates[{at}]" : Entities.EntityStudio.Active ? $"entities[{at}]" : $"units[{at}]";
             return d.Issues.Where(i => i.Path != null && (i.Path == prefix || i.Path.StartsWith(prefix + "."))).ToList();
         }
 
@@ -218,7 +218,9 @@ namespace PalaceMod.Builder.Studio.Enemies
             if (Entities.EntityStudio.Active)
             {
                 var e = Entities.EntityStudio.Entity;
-                title.text = e == null ? $"New thing {Dim("· " + Esc(d?.Pack.Name ?? d?.Pack.Id ?? ""))}{dot}"
+                if (Buildings.BuildingStudio.On)
+                    title.text = $"{Esc(Buildings.BuildingStudio.Building is { } b ? b.Name ?? b.Id : "New building")} {Dim("· Building · " + Esc(d?.Pack.Name ?? d?.Pack.Id ?? ""))}{dot}";
+                else title.text = e == null ? $"New thing {Dim("· " + Esc(d?.Pack.Name ?? d?.Pack.Id ?? ""))}{dot}"
                     : $"{Esc(e.Name ?? e.Id)} {Dim("· " + Entities.ThingKinds.Label(Entities.EntityStudio.Kind) + " · " + Esc(d?.Pack.Name ?? d?.Pack.Id ?? ""))}{dot}";
             }
             else title.text = $"{Esc(u?.Name ?? u?.Id ?? "")} {Dim("· " + Esc(d?.Pack.Name ?? d?.Pack.Id ?? ""))}{dot}";
@@ -282,8 +284,8 @@ namespace PalaceMod.Builder.Studio.Enemies
         // ---- Palette --------------------------------------------------------------------------------------------------
 
         private static (string id, string label)[] PaletteTabs => Entities.EntityStudio.Active
-            ? [("enemies", "Enemies"), ("things", "Things"), ("look", "Look")]
-            : [("enemies", "Enemies"), ("things", "Things"), ("base", "Base"), ("look", "Look")];
+            ? [("enemies", "Enemies"), ("things", "Things"), ("buildings", "Buildings"), ("look", "Look")]
+            : [("enemies", "Enemies"), ("things", "Things"), ("buildings", "Buildings"), ("base", "Base"), ("look", "Look")];
 
         private static void BuildPalette()
         {
@@ -292,13 +294,14 @@ namespace PalaceMod.Builder.Studio.Enemies
             {
                 var tabs = PaletteTabs;
                 if (tabs.All(t => t.id != PaletteTab)) PaletteTab = tabs[0].id;
-                Tabs(page, tabs, () => PaletteTab, id => { PaletteTab = id; dirtyPalette = true; }, tabs.Length);
+                Tabs(page, tabs, () => PaletteTab, id => { PaletteTab = id; dirtyPalette = true; }, tabs.Length > 4 ? 3 : 2);
                 try
                 {
                     switch (PaletteTab)
                     {
                         case "base": BasePalette(page); break;
                         case "look": LookPalette(page); break;
+                        case "buildings": Buildings.BuildingPanels.Palette(page); break;
                         case "things": Entities.EntityPanels.Palette(page); break;
                         default: EnemiesPalette(page); break;
                     }
@@ -373,9 +376,10 @@ namespace PalaceMod.Builder.Studio.Enemies
             page.TextInput("Filter", () => LookFilter, v => { LookFilter = v ?? ""; dirtyPalette = true; });
             string f = LookFilter?.Trim() ?? "";
             bool Match(params string[] s) => f.Length == 0 || s.Any(x => x != null && x.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0);
-            bool thing = Entities.EntityStudio.Active;
-            if (thing && Entities.EntityStudio.Entity == null) { page.Text(Dim("Pick the kind of the new thing first.")); return; }
-            var items = new List<LookItem> { thing ? new() { Ref = null, Name = "None", Body = "No model: an invisible thing (its outlines still show on the stage)." } : new() { Ref = null, Name = "Base", Body = "The base unit's own model." } };
+            bool thing = Entities.EntityStudio.Active, building = Buildings.BuildingStudio.Building != null;
+            if (building) Buildings.BuildingPanels.LookTarget(page);
+            if (thing && Entities.EntityStudio.Entity == null && !building) { page.Text(Dim("Pick the kind of the new thing first.")); return; }
+            var items = new List<LookItem> { building ? new() { Ref = null, Name = "None", Body = "Takes the picked model out." } : thing ? new() { Ref = null, Name = "None", Body = "No model: an invisible thing (its outlines still show on the stage)." } : new() { Ref = null, Name = "Base", Body = "The base unit's own model." } };
             switch (LookSource)
             {
                 case "units":
@@ -398,7 +402,7 @@ namespace PalaceMod.Builder.Studio.Enemies
                             items.Add(new LookItem { Ref = e.Ref, Name = e.Name.Replace('_', ' '), Icon = LibraryThumbs.Get(e), Badge = SceneryCatalog.DisplayMap(e.Home)?.Substring(0, Math.Min(3, SceneryCatalog.DisplayMap(e.Home)?.Length ?? 0)), Body = $"{e.Category} · {SceneryCatalog.DisplayMap(e.Home)}" });
                     break;
             }
-            string current = thing ? Entities.EntityStudio.Entity?.Visual?.Mesh : EnemyStudio.Unit?.Visuals?.Mesh;
+            string current = building ? Buildings.BuildingStudio.PickedModel?.Mesh : thing ? Entities.EntityStudio.Entity?.Visual?.Mesh : EnemyStudio.Unit?.Visuals?.Mesh;
             void Pick(VisualsDef v, string mesh)
             {
                 v.Mesh = mesh;
@@ -406,7 +410,8 @@ namespace PalaceMod.Builder.Studio.Enemies
             }
             Grid(page, "Look", items, 82f, it => (it.Ref ?? "base", it.Icon, Short(it.Name), it.Badge, it.Ref == current, it.Name, it.Body), it =>
             {
-                if (thing) Entities.EntityStudio.EditVisual(it.Ref == null ? "No model" : $"Model: {it.Name}", v =>
+                if (building) Buildings.BuildingStudio.PickModel(it.Ref, it.Name);
+                else if (thing) Entities.EntityStudio.EditVisual(it.Ref == null ? "No model" : $"Model: {it.Name}", v =>
                 {
                     Pick(v, it.Ref);
                     // A model far bigger than the thing (a 30 m rock as a projectile) starts at the thing's size.

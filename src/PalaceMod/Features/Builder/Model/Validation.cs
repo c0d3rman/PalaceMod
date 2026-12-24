@@ -55,7 +55,8 @@ namespace PalaceMod.Builder.Model
     /// <summary>Optional: content of a DLC the player doesn't own; ICatalog implements it.</summary>
     public interface IDlcContext
     {
-        /// <summary>The DLC a map, unit or weapon id belongs to when the player doesn't own it, else null.</summary>
+        /// <summary>The DLC a map, unit or weapon id, or a "mesh:" or "building:" ref, belongs to when the player
+        /// doesn't own it, else null.</summary>
         string DlcOf(string id);
     }
 
@@ -83,6 +84,7 @@ namespace PalaceMod.Builder.Model
             void Warn(string path, string msg) => issues.Add(new ValidationIssue(Severity.Warning, path, msg));
 
             if (pack == null) { Error("", "empty pack"); return issues; }
+            var content = game as IContentContext;
             if (pack.Format != DesignPack.FormatName) Error("format", $"must be \"{DesignPack.FormatName}\"");
             if (pack.Version != DesignPack.CurrentVersion) Error("version", $"is {pack.Version}; this PalaceMod reads version {DesignPack.CurrentVersion}");
             if (!Ids.IsValid(pack.Id)) Error("id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'");
@@ -130,6 +132,7 @@ namespace PalaceMod.Builder.Model
                         case ModelKind.Unit:
                             if (game != null && !game.HasVanillaUnit(modelId, null)) Error(p + ".visuals.mesh", Unavailable(game, modelId, $"no vanilla unit \"{modelId}\""));
                             break;
+                        case ModelKind.Scenery when (game as IDlcContext)?.DlcOf(v.Mesh) != null: Error(p + ".visuals.mesh", Unavailable(game, v.Mesh, null)); break;
                         case ModelKind.Scenery: break; // resolved against the map and the scenery library when the unit is built
                         default:
                             if (v.Mesh != null) Error(p + ".visuals.mesh", "must be \"asset:<key>\", \"mesh:<scenery mesh>\" or \"vanilla:<unit id>\"");
@@ -271,10 +274,15 @@ namespace PalaceMod.Builder.Model
                     if (!Ids.IsValid(a.Id)) Error(ap + ".id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'");
                     else if (!placed.Add(a.Id)) Error(ap + ".id", $"\"{a.Id}\" is used twice in this level");
                     var abase = ContentRef.Parse(a.Base ?? "");
-                    if (abase.Kind == RefKind.Building)
+                    if (a.Template != null)
                     {
-                        if (BuildingRefs.PathOf(abase.Id) == null)
-                            Error(ap + ".base", $"no building kind \"{abase.Id}\" (kinds: {string.Join(", ", BuildingRefs.Kinds.Select(k => k.Id))})");
+                        if (a.Base != null) Error(ap + ".base", "give a base or a template, not both");
+                        if (pack.FindSlotTemplate(a.Template) == null) Error(ap + ".template", $"no slot template \"{a.Template}\" in this pack");
+                    }
+                    else if (abase.Kind == RefKind.Building)
+                    {
+                        if (content?.BuildingKinds is { } kinds ? !kinds.Contains(abase.Id) : !Ids.IsValid(abase.Id))
+                            Error(ap + ".base", Unavailable(game, a.Base, $"no building kind \"{abase.Id}\"{(content?.BuildingKinds is { } known ? $" (kinds: {string.Join(", ", known)})" : "")}"));
                     }
                     else if (abase.Kind != RefKind.Scene) Error(ap + ".base", "must be \"scene:<build slot on the map>\" or \"building:<kind>\"");
                     CheckPos(a.Pos, ap + ".pos", optional: false);
@@ -290,6 +298,7 @@ namespace PalaceMod.Builder.Model
                     else if (!placed.Add(pr.Id)) Error(pp + ".id", $"\"{pr.Id}\" is used twice in this level");
                     if (pr.Base == null || !pr.Base.StartsWith("mesh:") || pr.Base.Length == 5 || pr.Base[5] == '@')
                         Error(pp + ".base", "must be \"mesh:<scenery mesh>\" (the map's or the scenery library's), optionally ending \"@<Map>\"");
+                    else if ((game as IDlcContext)?.DlcOf(pr.Base) != null) Error(pp + ".base", Unavailable(game, pr.Base, null));
                     CheckPos(pr.Pos, pp + ".pos", optional: false);
                     Range(pr.Scale, 0.1f, 10f, pp + ".scale");
                     CheckColors(pr.Colors, pp + ".colors");
@@ -319,6 +328,7 @@ namespace PalaceMod.Builder.Model
                 CheckLevelRequirements(l, p);
             }
             LogicValidator.Validate(pack, game, issues);
+            ResourceValidator.Check(pack, Error, Warn, (r, path) => CheckAsset(r, path, ImageExtensions));
             return issues;
 
             // spawnLines.remove: host lines only, and no night of the level may spawn from one.
@@ -402,8 +412,9 @@ namespace PalaceMod.Builder.Model
 
             void CheckColors(string map, string path)
             {
-                if (map != null && !LevelColors.IsMap(map))
-                    Error(path, $"must be a main map ({string.Join(", ", LevelColors.Maps)}) or left out for the level's own colours");
+                if (map == null || content?.ColorMaps is not { } maps) return;
+                if ((game as IDlcContext)?.DlcOf(map) != null || content.MapOf(map) is not string scene || !maps.Any(m => content.MapOf(m) == scene))
+                    Error(path, Unavailable(game, map, $"must be a map ({string.Join(", ", maps)}) or left out for the level's own colours"));
             }
 
             void Range(float? value, float min, float max, string path)

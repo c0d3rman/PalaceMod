@@ -14,7 +14,7 @@ namespace PalaceMod.Builder.Model.Logic
     /// so the Studio's Problems popup can open the right card. Runs on the preset-expanded pack; rules from a preset
     /// carry the path of their use.
     /// </summary>
-    public static class LogicValidator
+    public static partial class LogicValidator
     {
         public static void Validate(DesignPack pack, IValidationContext game, List<ValidationIssue> issues)
         {
@@ -53,7 +53,7 @@ namespace PalaceMod.Builder.Model.Logic
 
         /// <summary>Whether the pack uses the behaviour engine at all (rules, logic, templates, statuses or presets).</summary>
         public static bool HasLogic(DesignPack pack) =>
-            (pack.Entities?.Count ?? 0) > 0 || (pack.Statuses?.Count ?? 0) > 0 || (pack.Presets?.Count ?? 0) > 0 ||
+            (pack.Entities?.Count ?? 0) > 0 || (pack.Statuses?.Count ?? 0) > 0 || (pack.Presets?.Count ?? 0) > 0 || (pack.SlotTemplates?.Count ?? 0) > 0 ||
             (pack.Units ?? []).Any(u => u != null && (u.Rules != null || u.Vars != null || u.Labels != null || u.Targeting != null || u.Movement != null || u.Attacks != null || u.Statuses != null || u.Counterpart != null)) ||
             (pack.Levels ?? []).Any(l => l?.Logic != null);
 
@@ -80,7 +80,7 @@ namespace PalaceMod.Builder.Model.Logic
             public Dictionary<string, ISet<string>> NamedVars = new(StringComparer.Ordinal);
         }
 
-        private sealed class Walker
+        private sealed partial class Walker
         {
             private readonly DesignPack original, pack;
             private readonly IValidationContext game;
@@ -137,6 +137,7 @@ namespace PalaceMod.Builder.Model.Logic
                 for (int i = 0; i < (pack.Statuses?.Count ?? 0); i++) CheckStatus(pack.Statuses[i], $"statuses[{i}]");
                 for (int i = 0; i < (pack.Presets?.Count ?? 0); i++) CheckPresetDef(pack.Presets[i], $"presets[{i}]");
                 foreach (var lv in levels) CheckLevel(lv);
+                CheckSlotTemplates();
                 CheckLoops();
             }
 
@@ -186,6 +187,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (l?.Logic == null) continue;
                     var ctx = new LevelCtx { Path = $"levels[{i}].logic", Def = l };
                     foreach (var k in l.Logic.Vars?.Keys ?? Enumerable.Empty<string>()) ctx.Vars.Add(k);
+                    ctx.Vars.UnionWith(ResourceValidator.Ids(l));
                     allLevelVars.UnionWith(ctx.Vars);
                     foreach (var place in l.Logic.Places ?? [])
                     {
@@ -847,6 +849,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (e.Visual.Mesh != null && ModelRef.Kind(e.Visual.Mesh) == ModelKind.Invalid)
                         Error(p + ".visual.mesh", "must be \"asset:<key>\", \"mesh:<scenery mesh>\" or \"vanilla:<unit id>\"");
                     else if (game != null && ModelRef.Kind(e.Visual.Mesh, out string uid) == ModelKind.Unit && !game.HasVanillaUnit(uid, null)) Error(p + ".visual.mesh", Validator.Unavailable(game, uid, $"no vanilla unit \"{uid}\""));
+                    else if (ModelRef.Kind(e.Visual.Mesh) == ModelKind.Scenery && (game as IDlcContext)?.DlcOf(e.Visual.Mesh) != null) Error(p + ".visual.mesh", Validator.Unavailable(game, e.Visual.Mesh, null));
                 }
                 if (e.Body != null)
                 {
@@ -990,7 +993,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (x?.Var == null || !x.Var.StartsWith("$") || !VarName.IsMatch(x.Var.Substring(1))) { Error(pp + ".var", "needs a level variable: \"$name\""); continue; }
                     string name = x.Var.Substring(1);
                     if (scope.LevelVars != null && !scope.LevelVars.Contains(name))
-                        Error(pp + ".var", $"no level variable \"{name}\" (declare it in logic.vars)");
+                        Error(pp + ".var", $"no level variable \"{name}\" (declare it in logic.vars or logic.resources)");
                     Num(x.Amount, pp + ".amount", scope, 0, 100000);
                     if (x.Level != null && !slot) Error(pp + ".level", "level is for a build slot's pay (attach pay); an interact pays every time");
                     else if (x.Level is < 1 or > 10) Error(pp + ".level", "1 (the build) to 10");

@@ -84,7 +84,25 @@ targeted. It carries a unit (or the king) over walls and returns it to its path 
 ## 7. Catalogues from the game's data
 
 Building kinds, scenery and colour schemes are read from the installed game for every map, each entry with the DLC it
-needs. `LevelDef.Maps` and the fixed kind tables go away as the source of truth.
+needs (`Features/Builder/Library/`: `GameScan` reads the files, `SceneryCatalog` names what it found, `GameContent` holds
+it for the running game). Nothing is listed by hand, so a game update or a later DLC needs no new code.
+
+- **The scan** runs on a background thread when the mod starts (about a second) and is cached in
+  `BepInEx/PalaceBuilder/cache/game-content.json`, keyed by the game's files and the DLC maps; an editor only waits if it's
+  opened before the first scan is done. It holds references (file, object id, fingerprint), never meshes or colours.
+- **Refs.** Everything the base game has keeps its plain name: `mesh:Rock A`, `building:mill`, colours `Totend`. A mesh
+  only a DLC's maps have is `mesh:<name>@Craaghelm_map03`, with `#<fingerprint>` when that map has several of the name.
+  A DLC's buildings are named by their prefab: `building:dwarf-brewery`. Its colours are the scene name.
+- **Ids that move.** The cache key changes with the files, so object ids are always from the installed version. A mesh is
+  only used if its name and fingerprint (a hash of its geometry) are what the scan saw. A ref with a fingerprint that no
+  longer exists is an unknown mesh, never another one.
+- **DLC.** `IContentContext` (Model/PackDlc.cs) answers what a ref needs. Without the DLC its content is in no list, and a
+  level that uses it is refused with the usual message. Sharing stamps `requires.dlc` on the pack, and the import notice
+  and the Thunderstore read-me name it.
+- **Materials.** Base scenery is drawn with the loaded level's own materials. A material only its own map has is rebuilt
+  from the player's files (`FileMaterials`: values and keywords, on the game's shader; no textures).
+- **Not covered:** things that exist only as objects in a map's scene and not as prefabs (geysers, spike and tar traps,
+  blockades): there's nothing to load on another map. They can be copied on their own map (section 6).
 
 ## 8. Camera cue
 

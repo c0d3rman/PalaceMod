@@ -26,11 +26,16 @@ namespace PalaceMod
             StudioServices.PropResolver = SceneryLibrary.Resolve;
             StudioServices.Colors = new StudioColors();
             RegisterDevCommands();
+            GameContent.Begin();
         }
 
         internal static LibraryBrowser Browser { get; private set; }
 
-        public override void Update() => LibraryThumbs.Pump();
+        public override void Update()
+        {
+            LibraryThumbs.Pump();
+            SceneryLibrary.Tick();
+        }
 
         private static readonly List<GameObject> placed = [];
         private static readonly Dictionary<GameObject, PropBase> placedBase = [];
@@ -45,7 +50,7 @@ namespace PalaceMod
         private static void RegisterDevCommands()
         {
             DevCommands.Register("builder-library",
-                "builder-library status | query [here|kind:<Kind>|-] [text] | place <mesh> [x z] | gallery [spacing] | walkable <x> <z> | colors schemes|level <map|->|<map|-> | clear | thumb <mesh> | thumbs [reset]   scenery library", args =>
+                "builder-library status | query [here|kind:<Kind>|-] [text] | place <mesh> [x z] | gallery [spacing] [dlc|<map>] | walkable <x> <z> | colors schemes|level <map|->|<map|-> | clear | thumb <mesh> | thumbs [reset]   scenery library", args =>
             {
                 string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "status";
                 string rest = string.Join(" ", args.Skip(1));
@@ -55,7 +60,8 @@ namespace PalaceMod
                     {
                         var ok = SceneryLibrary.Available.ToList();
                         var failed = SceneryLibrary.Failed;
-                        return $"{ok.Count} of {SceneryLibrary.Catalog.Meshes.Count} meshes loaded (catalog for Unity {SceneryLibrary.Catalog.Unity}, game {Application.unityVersion})" +
+                        return $"{ok.Count} of {SceneryLibrary.Catalog.Meshes.Count} meshes available, {ok.Count(e => SceneryLibrary.MeshOf(e) != null)} readable (Unity {SceneryLibrary.Catalog.Unity}, game {Application.unityVersion}; DLC: {(Dlc.Owned.Length > 0 ? Dlc.Owned : "none")})"
+                               + $"\nbuildings: {string.Join(", ", GameContent.Buildings.Select(b => b.Id))}\ncolours: {string.Join(", ", GameContent.ColorMaps.Select(m => SceneryLibrary.Catalog.ColorsValue(m)))}" +
                                (failed.Count == 0 ? "" : "\nfailed:\n" + string.Join("\n", failed.Select(kv => $"  {kv.Key}: {kv.Value}"))) +
                                "\n" + string.Join("\n", ok.GroupBy(e => e.Home).Select(g => $"  {g.Key}: {string.Join(", ", g.Select(e => e.Name))}"));
                     }
@@ -88,7 +94,10 @@ namespace PalaceMod
                         float spacing = float.TryParse(rest, out var sp) ? sp : 14f;
                         var scene = SceneManager.GetActiveScene();
                         var king = King();
-                        var list = SceneryLibrary.Available.ToList();
+                        // gallery [spacing] [dlc|<map>]: all of it, the DLC's, or one map's
+                        string only = args.Length > 2 ? args[2] : null;
+                        if (args.Length > 1 && float.TryParse(args[1], out var first)) spacing = first;
+                        var list = SceneryLibrary.Available.Where(e => only == null || (only == "dlc" ? e.Dlc != null : e.Maps.ContainsKey(only))).ToList();
                         int cols = Mathf.CeilToInt(Mathf.Sqrt(list.Count));
                         int n = 0;
                         foreach (var e in list)
@@ -99,7 +108,7 @@ namespace PalaceMod
                             var pos = king + right * ((n % cols - (cols - 1) / 2f) * spacing) + up * ((n / cols - (cols - 1) / 2f) * spacing);
                             var size = Vector3.Scale(b.Mesh.bounds.size, b.Scale);
                             float fit = Mathf.Min(1f, (spacing * 0.8f) / Mathf.Max(0.01f, Mathf.Max(size.x, size.y, size.z)));
-                            placed.Add(LayoutScene.MakeProp(scene, b, "library " + e.Name, LayoutScene.Ground(pos), 0f, fit, false));
+                            placed.Add(LayoutScene.MakeProp(scene, b, "library " + e.Ref, LayoutScene.Ground(pos), 0f, fit, false));
                             n++;
                         }
                         return $"placed {n} library meshes around the king";
@@ -127,7 +136,7 @@ namespace PalaceMod
                     {
                         // schemes: read every map's scheme; level <map|->: the level's scheme; <map|->: the placed props'.
                         if (rest == "schemes")
-                            return string.Join("\n", SceneryLibrary.Catalog.Colorschemes.Keys.Select(k => MapColors.Scheme(k) is { } s
+                            return string.Join("\n", GameContent.ColorMaps.Select(k => MapColors.Scheme(k) is { } s
                                 ? $"  {k}: rock {ColorUtility.ToHtmlStringRGB(s.rockLightColor)} tree {ColorUtility.ToHtmlStringRGB(s.treeLightColor)} ground {ColorUtility.ToHtmlStringRGB(s.groundColor)} shadow {ColorUtility.ToHtmlStringRGB(s.globalShadowColor)}"
                                 : $"  {k}: can't be read"));
                         if (args.Length > 2 && args[1] == "level")
@@ -147,7 +156,7 @@ namespace PalaceMod
                         var e = SceneryLibrary.Catalog.Find("mesh:" + rest) ?? throw new ArgumentException($"no library mesh \"{rest}\"");
                         var b = SceneryLibrary.BaseOf(e, out var why) ?? throw new InvalidOperationException(why);
                         var tex = LibraryThumbs.Render(b, 256) ?? throw new InvalidOperationException("render failed");
-                        string file = Path.Combine(LibraryThumbs.Folder, "dev-" + e.Name.Trim().Replace(' ', '_') + ".png");
+                        string file = Path.Combine(LibraryThumbs.Folder, "dev-" + e.Name.Trim().Replace(' ', '_').Replace('/', '_') + ".png");
                         Directory.CreateDirectory(LibraryThumbs.Folder);
                         File.WriteAllBytes(file, tex.EncodeToPNG());
                         UnityEngine.Object.Destroy(tex);

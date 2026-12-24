@@ -1906,13 +1906,6 @@ def dump_data(game, scene_filter):
     run(python, "-I", ROOT / "scripts/dump_data.py", data, out, *([scene_filter] if scene_filter else []))
 
 
-def scenery_catalog(game):
-    """Dev-only: regenerate the Builder's scenery library catalog (metadata only, committed)."""
-    python = dump_venv()
-    run(python, "-I", ROOT / "scripts/scenery_catalog.py", managed_dir(game).parent,
-        ROOT / "src/PalaceMod/Assets/scenery.json")
-
-
 def file_hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
@@ -1960,8 +1953,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["setup", "stage", "build", "install", "run", "launch", "stop", "logs",
                                             "screenshot", "backup-saves", "watch", "decompile", "doctor", "native",
-                                            "cmd", "config", "lease", "land", "instances", "dump-data",
-                                            "scenery-catalog"])
+                                            "cmd", "config", "lease", "land", "instances", "dump-data"])
     parser.add_argument("args", nargs="*",
                         help="stage: [folder to take the mod loader from]. native: on|off. dump-data: [scene filter]. cmd: the command, e.g. \"level Neuland\". "
                              "config: get [Section[.Key]] | set Section.Key value. lease: acquire|release|status. "
@@ -2169,8 +2161,6 @@ def main():
         land(args.title, args.body_file, args.dry_run)
     elif args.command == "dump-data":
         dump_data(game, mode)
-    elif args.command == "scenery-catalog":
-        scenery_catalog(game)
     elif args.command == "native":
         if mode not in (None, "on", "off"):
             raise RuntimeError("Usage: dev.py native [on|off]")

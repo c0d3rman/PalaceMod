@@ -5,6 +5,7 @@ using System.Reflection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PalaceMod.Builder.Model;
+using PalaceMod.Builder.Model.Logic;
 
 /*
     Where behaviour lives in the pack JSON (docs/builder-engine.md, "Where logic lives"), as the Studio edits it.
@@ -21,10 +22,12 @@ using PalaceMod.Builder.Model;
       unit             units[i] (rules, vars, labels, targeting, movement, attacks, statuses)
       entity           entities[i] (a non-unit template: the whole EntityDef)
       status           statuses[i] (a status: its mods, flags, look and rules)
+      slot             slotTemplates[i] (a building defined from scratch: the whole SlotTemplateDef)
+      slotStep         a level or choice of one: what it does when it's done and when it's undone, as two rules
 */
 namespace PalaceMod.Builder.Studio.Logic
 {
-    internal enum OwnerKind { Level, Attach, Place, Unit, Entity, Status }
+    internal enum OwnerKind { Level, Attach, Place, Unit, Entity, Status, Slot, SlotStep }
 
     internal static class LogicDoc
     {
@@ -175,6 +178,51 @@ namespace PalaceMod.Builder.Studio.Logic
         public static void EditEntity(DesignPack pack, string id, Action<JObject> change) => EditDef(pack?.Entities, id, e => e.Id, change, "thing");
 
         public static void EditStatus(DesignPack pack, string id, Action<JObject> change) => EditDef(pack?.Statuses, id, e => e.Id, change, "status");
+
+        public static JObject SlotNode(DesignPack pack, string id)
+        {
+            var t = pack?.FindSlotTemplate(id);
+            return t == null ? null : JObject.FromObject(t, Json);
+        }
+
+        public static void EditSlot(DesignPack pack, string id, Action<JObject> change) => EditDef(pack?.SlotTemplates, id, t => t.Id, change, "building");
+
+        /// <summary>The id of a building's level or choice as an owner: "tower|levels[1].choices[0]".</summary>
+        public static string StepId(string slot, string path) => slot + "|" + path;
+
+        private static readonly string[] StepLists = ["do", "undo"], StepNames = ["done", "undone"];
+
+        /// <summary>A level's or choice's `do` and `undo` as two rules (the rule editor's shape), with the building's
+        /// variables.</summary>
+        public static JObject SlotStepNode(DesignPack pack, string id)
+        {
+            var parts = (id ?? "").Split('|');
+            if (parts.Length != 2 || pack?.FindSlotTemplate(parts[0]) is not { } t || SlotEditing.StepAt(t, parts[1]) is not { } step) return null;
+            var node = new JObject { ["rules"] = new JArray() };
+            if (Get(t, "vars") is { } vars) node["vars"] = vars;
+            for (int i = 0; i < 2; i++)
+                ((JArray)node["rules"]).Add(new JObject { ["when"] = new JObject { ["on"] = "signal", ["name"] = StepNames[i] }, ["do"] = Get(step, StepLists[i]) ?? new JArray() });
+            return node;
+        }
+
+        /// <summary>Edits a step's two action lists. A condition set on the card is kept as an "if" action round the list:
+        /// a step has no conditions of its own.</summary>
+        public static void EditSlotStep(DesignPack pack, string id, Action<JObject> change)
+        {
+            var node = SlotStepNode(pack, id) ?? throw new InvalidOperationException($"no building step \"{id}\"");
+            change(node);
+            var parts = id.Split('|');
+            var step = SlotEditing.StepAt(pack.FindSlotTemplate(parts[0]), parts[1]);
+            for (int i = 0; i < 2; i++)
+            {
+                var rule = (node["rules"] as JArray)?.OfType<JObject>().ElementAtOrDefault(i);
+                var actions = rule?["do"] as JArray;
+                var conds = rule == null ? [] : Conditions(rule);
+                if (actions is { Count: > 0 } && conds.Count > 0)
+                    actions = [new JObject { ["do"] = "if", ["cond"] = string.Join(" and ", conds.Select(c => conds.Count > 1 ? $"({c})" : c)), ["then"] = actions.DeepClone() }];
+                Set(step, StepLists[i], actions);
+            }
+        }
 
         private static void EditDef<T>(List<T> list, string id, Func<T, string> idOf, Action<JObject> change, string what)
         {

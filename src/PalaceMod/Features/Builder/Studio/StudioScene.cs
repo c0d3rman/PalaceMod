@@ -24,7 +24,15 @@ namespace PalaceMod.Builder.Studio
         /// "building:&lt;kind&gt;" base). Only a palette base, never an object on the map.</summary>
         public bool Standard;
         public List<int> Costs;
-        public GameObject Look;        // the hidden proxy template (blueprint look)
+        /// <summary>A building of the pack's own (its slot template's id; Name is "template:<id>"), else null.</summary>
+        public string Template;
+        /// <summary>The hidden proxy template (blueprint look). A standard building's is made when it's first needed:
+        /// there are dozens, and few are used.</summary>
+        public GameObject Look { get => look != null ? look : makeLook != null ? look = makeLook() : null; set => look = value; }
+        public Func<GameObject> MakeLook { set => makeLook = value; }
+        public bool HasLook => look != null || makeLook != null;
+        private GameObject look;
+        private Func<GameObject> makeLook;
         /// <summary>The units it trains, where the map has them (empty for most slots).</summary>
         public List<UnitSpot> Units = [];
     }
@@ -122,19 +130,18 @@ namespace PalaceMod.Builder.Studio
                 }
                 natives[slot.name] = info;
             }
-            // Kinds the host doesn't have: the game's standard building of that kind (BuildingPrefabs).
-            var hostKinds = new HashSet<string>(natives.Values.Where(n => n.CanBase).Select(n => n.Type), StringComparer.Ordinal);
+            // The game's standard building of every kind (BuildingPrefabs): the palette's for kinds the host lacks, and
+            // what a level's "building:<kind>" slots look like, whether or not the host has its own of that kind.
             foreach (var (id, prefab) in BuildingPrefabs.All())
             {
-                string type = LayoutScene.TypeName(prefab);
-                if (!hostKinds.Add(type)) continue;
+                string type = BuildingPrefabs.TypeName(id, prefab);
                 string name = BuildingRefs.Ref(id);
-                var cached = looks.Find("look " + name);
+                var parent = looks;
                 natives[name] = new NativeSlot
                 {
                     Name = name, Type = type, Pos = Vector3.zero, Rot = prefab.transform.rotation, CanBase = true, CanMove = true, Standard = true,
                     Costs = prefab.OwnUpgrades.Select(u => u.cost).ToList(),
-                    Look = cached != null ? cached.gameObject : LayoutScene.Proxy(prefab.gameObject, looks, "look " + name),
+                    MakeLook = () => parent == null ? null : parent.Find("look " + name) is { } cached ? cached.gameObject : BuildingPrefabs.Look(prefab, parent, "look " + name),
                 };
                 try { natives[name].Units = UnitHomes.Spots(prefab); }
                 catch (Exception e) { Log.For<BuilderManager>().Caught($"Studio: reading {name}'s units failed", e); }
@@ -195,6 +202,7 @@ namespace PalaceMod.Builder.Studio
             var seen = new HashSet<string>(StringComparer.Ordinal);
             bool empty = LevelBases.IsEmpty(lv);
             ordered.Clear();
+            Buildings.BuildingSlots.Refresh(natives, looks);
 
             foreach (var n in natives.Values.OrderBy(n => n.Castle ? 0 : 1).ThenBy(n => n.Name, StringComparer.Ordinal))
             {
@@ -213,7 +221,7 @@ namespace PalaceMod.Builder.Studio
                 item.Moved = n.CanMove && (edit?.Pos != null || edit?.RotY != null);
                 item.Removed = LevelRequirements.IsRemoved(lv, HostSlots, n.Name);
                 item.BaseCosts = n.Costs;
-                if (n.Look != null)
+                if (n.HasLook)
                 {
                     EnsureProxy(item, () => UnityEngine.Object.Instantiate(n.Look, Root));
                     Pose(item, n.Rot);
@@ -225,8 +233,8 @@ namespace PalaceMod.Builder.Studio
             {
                 if (add?.Id == null) continue;
                 addIndex++;
-                var baseName = BaseName(add.Base);
-                if (baseName == null || !natives.TryGetValue(baseName, out var n) || n.Look == null) continue;
+                var baseName = add.Template != null ? Buildings.BuildingSlots.Prefix + add.Template : BaseName(add.Base);
+                if (baseName == null || !natives.TryGetValue(baseName, out var n) || !n.HasLook) continue;
                 var item = Get("add:" + add.Id, StudioItemKind.Added, add.Id);
                 if (nativeOf.TryGetValue(item.Key, out var was) && was != n && item.Proxy != null) { UnityEngine.Object.Destroy(item.Proxy); item.Proxy = null; }
                 nativeOf[item.Key] = n;

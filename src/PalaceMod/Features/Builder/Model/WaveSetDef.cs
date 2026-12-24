@@ -61,6 +61,8 @@ namespace PalaceMod.Builder.Model
         /// <summary>Gold coins dropped by the whole group, spread over its enemies.</summary>
         [JsonProperty("gold")] public int Gold { get; set; }
         [JsonProperty("elite")] public bool Elite { get; set; }
+        /// <summary>Resources each enemy of the group may leave behind, besides its unit's own drops.</summary>
+        [JsonProperty("drops")] public List<Logic.DropDef> Drops { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 }

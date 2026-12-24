@@ -49,6 +49,7 @@ namespace PalaceMod
             Injector = new WaveInjector(Factory);
             Launcher = new SessionLauncher();
             BuilderServices.Catalog = CatalogImpl;
+            PalaceMod.Builder.Model.PackDlc.Game = CatalogImpl;
             BuilderServices.Packs = Repository;
             BuilderServices.Units = Factory;
             BuilderServices.Waves = Injector;

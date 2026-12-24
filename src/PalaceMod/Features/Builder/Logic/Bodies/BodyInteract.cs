@@ -75,7 +75,18 @@ namespace PalaceMod.Builder.Logic.Bodies
         {
             public readonly string Var, Label;
             public readonly double Amount;
-            public PayItem(string v, double a, string l) { Var = v; Amount = a; Label = l; }
+            /// <summary>The label with the resource's icon before it, for prompts.</summary>
+            public readonly string Rich;
+            public PayItem(string v, double a, string l, string rich = null) { Var = v; Amount = a; Label = l; Rich = rich ?? l; }
+
+            /// <summary>An item for a level variable: a resource shows its name and icon, unless given its own word.</summary>
+            public static PayItem Of(string name, double amount, string label = null)
+            {
+                name = name.TrimStart('$');
+                if (LevelResources.Find(name) is not { } r) return new PayItem("$" + name, amount, label ?? name);
+                label ??= Model.Logic.ResourceMath.Word(r, amount);
+                return new PayItem("$" + name, amount, label, LevelResources.Icon(r) + label);
+            }
         }
 
         public List<PayItem> Pays(JToken pay) => ReadPays(pay, Entity);
@@ -93,7 +104,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                 var amt = o["amount"];
                 double n = amt == null ? 1 : amt.Type is JTokenType.Integer or JTokenType.Float ? (double)amt : amt.Type == JTokenType.String ? EvalNumber((string)amt, self) ?? 0 : 0;
                 if (n <= 0) continue;
-                list.Add(new PayItem(name, n, (string)o["label"] ?? name.Substring(1)));
+                list.Add(PayItem.Of(name, n, (string)o["label"]));
             }
             return list;
         }
@@ -112,7 +123,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             if (pays == null || pays.Count == 0) return goldWord ? $"{gold} gold" : gold.ToString();
             var parts = new List<string>();
             if (gold > 0) parts.Add($"{gold} gold");
-            foreach (var p in pays) parts.Add($"{p.Amount:0.##} {p.Label}");
+            foreach (var p in pays) parts.Add($"{p.Amount:0.##} {p.Rich}");
             return string.Join(" + ", parts);
         }
 
@@ -142,6 +153,13 @@ namespace PalaceMod.Builder.Logic.Bodies
         {
             var w = LogicWorld.Current;
             foreach (var p in pays) w?.SetVar(w.Level, p.Var, Value.Number(Have(p.Var) - p.Amount));
+        }
+
+        /// <summary>Gives back what Charge took.</summary>
+        internal static void Refund(List<PayItem> pays)
+        {
+            var w = LogicWorld.Current;
+            foreach (var p in pays) w?.SetVar(w.Level, p.Var, Value.Number(Have(p.Var) + p.Amount));
         }
 
         public int Price(JToken c)

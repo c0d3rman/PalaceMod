@@ -147,7 +147,7 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
                                    // castle removed and scenery hidden; "flat" = cleared + the map's ground replaced by
                                    // your terrain grid (section 7)
   "waveSet": "gorge-nights",       // a wave set id in this pack; absent = the map's vanilla nights
-  "colors": "Frostsee",            // another main map's colour scheme for the whole level (ground, scenery,
+  "colors": "Frostsee",            // another map's colour scheme for the whole level (ground, scenery,
                                    // buildings, light); absent = the host's
   "buildSlots": {
     "remove": ["House Variant (3)"],               // host slots to take away (slots they unlock never appear)
@@ -200,14 +200,16 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
   any water at level start, keeping them spread out; `check` warns about units off the ground, and `set_units` places them (`at` takes
   world points).
 - Props: `mesh:<name>` from the map's own scenery or the cross-map scenery library (`ref scenery`, reference.md);
-  `mesh:<name>@<Map>` picks one map's mesh. `solid: true` props block units (pathfinding is rebuilt at level start);
+  `mesh:<name>@<Map>` picks one map's mesh. A DLC map's scenery is listed only when the player has the DLC, always
+  with its map ("Dwarf Pillar@Craaghelm\_map03"), and a level that uses it needs the DLC to open. `solid: true` props block units (pathfinding is rebuilt at level start);
   `scale` 0.1-10, relative to how the map itself uses the mesh (a map's own rocks are often scaled up: "Rock A" on
   Nordfels is ~30 m across at scale 1), so check sizes with `render --live`. Props are decoration and walls of rock;
   slots are the gameplay.
 - Colours: every map recolours the same materials, so a library prop takes the level's colours (a Totend tree on
   Frostsee is Frostsee-coloured). `colors: "<Map>"` on a prop keeps that map's colours (the ops' `"colors":
   "original"` picks the map the mesh comes from); `colors` on the level gives the whole level another map's scheme
-  (`{"op":"level","colors":"Totend"}`). Maps: Neuland and the nine main maps.
+  (`{"op":"level","colors":"Totend"}`). Maps: Neuland, the nine main maps
+  and, with the DLC, its maps (`Craaghelm_map01`...; a map's shown name works in the ops too).
 
 ### Requirements (castle level, prerequisites, house chains)
 
@@ -366,7 +368,7 @@ library's Enemies tab, or from a level in the Studio), so keep them in the libra
 | Op | Fields |
 |---|---|
 | `level` | `name`, `description`, `base` (`cleared`/`flat`/null), `waveSet`, `host`, `colors` |
-| `add_slot` | `id`, `kind` (e.g. `"House"`, `"Defense Tower"`, `"Barracks"`; copies the host's slot of that kind, or places the game's standard one, base `building:<kind>`, when the host has none) or `from` (a host slot name), `at` [x,z] or `pos`, `rotY`, `requires` (shorthand), `upgradeCap`, `costs` [per level, null keeps], `pay` (item costs on its build prompt, below "Item costs on a build slot") |
+| `add_slot` | `id`, `kind` (e.g. `"House"`, `"Defense Tower"`, `"Barracks"`; copies the host's slot of that kind, or places the game's standard one, base `building:<kind>`, when the host has none; with a DLC also its buildings, e.g. `"dwarf-brewery"`, on any host) or `from` (a host slot name), `at` [x,z] or `pos`, `rotY`, `requires` (shorthand), `upgradeCap`, `costs` [per level, null keeps], `pay` (item costs on its build prompt, below "Item costs on a build slot") |
 | `move_slot` | `slot` (added id, host name, `castle` can't move), `at`/`pos`, `rotY` |
 | `set_slot` | `slot` (or `castle`), `requires` (null = back to the map's), `upgradeCap`, `costs` |
 | `set_units` | `slot`, `units` [[x,z] in the slot's frame, null keeps that one] or `at` [[x,z] world points]; `units: null` = back to the map's |
