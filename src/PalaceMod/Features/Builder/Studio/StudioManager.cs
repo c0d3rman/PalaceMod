@@ -100,7 +100,7 @@ namespace PalaceMod.Builder.Studio
                             break;
                         default:
                             var browser = StudioServices.AssetBrowser ?? throw new InvalidOperationException("no library");
-                            var item = browser.Query(null, null).FirstOrDefault(x => x.Id == what || x.Name == what) ?? throw new ArgumentException("no library item " + what);
+                            var item = browser.Query(null, null).FirstOrDefault(x => x.Id == what || x.Name == what || x.Id == args[2]) ?? throw new ArgumentException("no library item " + what);
                             StudioPalette.ArmLibrary(browser, item);
                             break;
                     }

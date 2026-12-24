@@ -56,6 +56,25 @@ namespace PalaceMod.Builder.Level
                 slot.buildingMeshTracker = slot.GetComponentInChildren<BuildingMeshTracker>(true) ?? slot.gameObject.AddComponent<UncombinedMesh>();
         }
 
+        /// <summary>The Studio's stand-in for a standard building, with what's placed beside it (a tunnel's other door, a
+        /// drawbridge's lever; SlotCopy).</summary>
+        public static GameObject Look(BuildSlot slot, Transform parent, string name)
+        {
+            var look = LayoutScene.Proxy(slot.gameObject, parent, name);
+            var group = SlotCopy.Group(slot);
+            if (group == slot.transform) return look;
+            var own = slot.transform;
+            while (own.parent != group) own = own.parent;
+            foreach (Transform beside in group)
+            {
+                if (beside == own || !beside.gameObject.activeSelf || beside.GetComponentInChildren<Renderer>() == null) continue;
+                var copy = LayoutScene.Proxy(beside.gameObject, look.transform, beside.name);
+                copy.transform.localPosition = slot.transform.InverseTransformPoint(beside.position);
+                copy.transform.localRotation = Quaternion.Inverse(slot.transform.rotation) * beside.rotation;
+            }
+            return look;
+        }
+
         /// <summary>Every standard building the player can use that loads, with its kind id.</summary>
         public static IEnumerable<(string Id, BuildSlot Slot)> All() =>
             GameContent.Buildings.Select(k => (k.Id, Load(k.Id))).Where(k => k.Item2 != null).ToList();
