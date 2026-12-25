@@ -1601,7 +1601,8 @@ def launch_instance(instance, timeout, keep_focus=True, headless=False):
     out = ROOT / f".local/launch{'' if HOLDER == str(ROOT) else '-' + HOLDER.partition('#')[2]}.log"
     out.parent.mkdir(exist_ok=True)
     with out.open("w") as handle:
-        env = {**os.environ, "PALACEMOD_DEV": "1", "CFFIXED_USER_HOME": str(instance.home)}
+        # KEEP_DISPLAY: test copies never switch the refresh rate, which flashes the user's screen at launch and quit.
+        env = {**os.environ, "PALACEMOD_DEV": "1", "PALACEMOD_KEEP_DISPLAY": "1", "CFFIXED_USER_HOME": str(instance.home)}
         # -batchmode: no window and nothing drawn; the mod notices (Application.isBatchMode, FastSimManager).
         extra = HEADLESS_ARGS if headless else []
         subprocess.Popen(["/bin/sh", str(instance.game / "run_bepinex.sh"), *extra], cwd=instance.game, stdout=handle,
