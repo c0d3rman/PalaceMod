@@ -68,6 +68,13 @@ namespace PalaceMod
             }
         }
 
+        [HarmonyPatch(typeof(LocalMatchSaveLoad), "Save")]
+        private static class LeavingMapSave_Patch
+        {
+            [HarmonyPriority(Priority.First)]
+            private static bool Prefix(LocalMatchSaveLoad __instance) => SessionLauncher.Leaving == null || __instance != SessionLauncher.Leaving;
+        }
+
         [HarmonyPatch]
         private static class Achievements_Patch
         {

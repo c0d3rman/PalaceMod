@@ -6321,7 +6321,8 @@ def run_fixture(env, path, timeout=180):
                     else:
                         last = None
                         passed = any(step["expectLog"] in (l.get("message") if isinstance(l, dict) else str(l)) for l in g.log_since(mark))
-                    t = game_time()
+                    # The match's end comes after a pause in real time, whatever the game's speed: that one waits by the clock.
+                    t = None if "expectState" in step else game_time()
                     if passed or time.time() > wall_end or (t0 is not None and t is not None and t - t0 > within):
                         break
                     time.sleep(0.1 if brief else 0.3)
