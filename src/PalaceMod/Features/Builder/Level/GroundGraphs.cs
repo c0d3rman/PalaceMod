@@ -275,10 +275,15 @@ namespace PalaceMod.Builder.Level
         /// ground spawn line with no route to the castle, a flier line off the fliers' graph.</summary>
         public static string LastProblem { get; private set; } = "";
 
+        /// <summary>The level has walkable decks that the coming scan (Walkables.Tick) adds: a line that needs a bridge has no
+        /// route until then, so the scans before it aren't judged.</summary>
+        public static bool DecksToCome;
+
         /// <summary>A rescan can leave the ground graphs empty or cut a line off without any error from the pathfinding
         /// (a layout that walls everything in, or a recast limit): say so in the log, once per distinct problem.</summary>
         private static void ReportProblems()
         {
+            if (DecksToCome) return;
             try
             {
                 var scene = Builder.Studio.StudioShell.Editing ? Builder.Studio.StudioScene.Scene : UnityEngine.SceneManagement.SceneManager.GetActiveScene();

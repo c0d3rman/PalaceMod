@@ -284,6 +284,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         {
             if (Groups.Count == 0) return;
             if (!WorldCommon.InMatch) { Groups.Clear(); return; }
+            if (AttachedSwitch.AnyClosed) Groups.RemoveAll(g => AttachedSwitch.Closed(g.Line));   // a line its schedule closed
             for (int i = 0; i < Groups.Count; i++)
             {
                 var g = Groups[i];

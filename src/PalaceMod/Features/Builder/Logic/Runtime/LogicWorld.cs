@@ -281,6 +281,7 @@ namespace PalaceMod.Builder.Logic
                 foreach (var r in rules) AddInstance(e, r, null);
             }
             if (place?["rules"] is JArray pr) AttachRules(e, pr, $"{ppath}.rules");
+            AttachSchedule(e, place, tdef, ppath, tpath);
 
             SetUpPhases(e, (e.Def?["phases"] ?? tdef?["phases"]) as JArray, $"{tpath}.phases");
 
@@ -314,7 +315,10 @@ namespace PalaceMod.Builder.Logic
             var ri = new RuleInstance { Rule = r, Owner = e, Enabled = r.EnabledAtStart, AttachedBy = handle };
             e.Rules.Add(ri);
             if (r.Event == null) return;
-            Index(byEvent, r.Event).Add(ri);
+            var hears = Index(byEvent, r.Event);
+            // Schedules go first: the level's dawn and day rules see what they changed.
+            if (r.Schedule != null) hears.Insert(hears.TakeWhile(x => x.Rule.Schedule != null).Count(), ri);
+            else hears.Add(ri);
             if (r.Of != null) Index(ofByEvent, r.Event).Add(ri);
             switch (r.Event)
             {
@@ -409,9 +413,11 @@ namespace PalaceMod.Builder.Logic
             if (!string.IsNullOrEmpty(name)) { byName[name] = e; knownNames.Add(name); }
         }
 
-        /// <summary>After places and attaches exist: raise `levelStart`.</summary>
-        public void BeginLevel()
+        /// <summary>After places and attaches exist: raise `levelStart`. A run that starts on a later night (resumed
+        /// without a saved state) brings its schedules up to it first.</summary>
+        public void BeginLevel(int night = 1)
         {
+            if (night > 1) CatchUpSchedules(night, fromStart: true);
             foreach (var err in CompileErrors.Distinct().Take(50)) TraceAdd("level", null, err.Split(':')[0], "compile", TraceOutcome.Error, err, 0, null);
             Raise("levelStart", Level, null, 0, null, null, 0);
         }
@@ -599,8 +605,9 @@ namespace PalaceMod.Builder.Logic
             }
             // A destroyed owner still hears its own events that were queued before it went (its death); nothing else.
             if (owner.Destroyed && e.Subject != owner) return;
-            if (!ri.Enabled || ri.Done || !owner.Enabled) return;
-            if (owner.Flags.Count > 0 && owner.Flags.Contains("silenced")) return;
+            if (!ri.Enabled || ri.Done || !owner.Enabled && r.Schedule == null) return;
+            if (r.Schedule != null && !r.Schedule.RunsOn(e, ScheduleNight)) return;
+            if (r.Schedule == null && owner.Flags.Count > 0 && owner.Flags.Contains("silenced")) return;
             if (Time + 1e-3 < ri.CooldownUntil) return;
             if (e.Target is not RuleInstance && !RuleCompiler.ParamsMatch(r, e)) return;
 
@@ -640,7 +647,8 @@ namespace PalaceMod.Builder.Logic
             if (r.Once) ri.Done = true;
             if (r.Cooldown > 0) ri.CooldownUntil = Time + r.Cooldown;
             TraceAdd(owner.Id, r.Label, r.Path, e.Name, TraceOutcome.Fired, r.Note, e.Value, e.Other?.Id);
-            RunList(r.Do, ctx);
+            if (r.Schedule != null) Change(owner, r.Schedule.Do, e.Value, e.Depth + 1);
+            else RunList(r.Do, ctx);
         }
 
         private void TraceRuleError(RuleInstance ri, LogicEvent e, string msg)

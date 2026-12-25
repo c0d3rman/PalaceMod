@@ -345,6 +345,32 @@ namespace PalaceMod.Builder.Logic.Bodies
 
         public static void RequestScan() => scanPending = true;
 
+        /// <summary>The graphs don't have every deck yet.</summary>
+        public static bool ScanPending => scanPending || !settled || pendingAreas.Count > 0;
+
+        /// <summary>A restored mover stands at this pose already: show its deck there.</summary>
+        internal static void SetPose(BuilderBody body, string pose)
+        {
+            if (DeckOf(body) is not { } d || !d.Ghosts.ContainsKey(pose)) return;
+            d.Pose = pose;
+            Refresh(d);
+        }
+
+        /// <summary>A deck where it stands now, not one of the places its mover isn't at.</summary>
+        internal static bool Shown(DeckOpenings.Top t) =>
+            t.Live || (t.Dock != null ? t.Dock.Shown : decks.Any(d => d.Pose != null && d.Ghosts.TryGetValue(d.Pose, out var g) && g.ghost != null && t.Mesh.transform.IsChildOf(g.ghost.transform)));
+
+        internal static Deck DeckOf(BuilderBody body) => decks.FirstOrDefault(d => d.Body == body);
+
+        /// <summary>Show a deck to the graphs as if it were on or off at a pose (NightRoutes; Refresh puts it back).</summary>
+        internal static void ShowAs(Deck d, bool on, string pose)
+        {
+            if (d.Docked != null) { d.Docked.Preview(on, pose); return; }   // NightRoutes refreshes them together
+            if (d.Riding) return;
+            if (d.Ghosts.Count == 0) { Switch(d.Hide, !on); return; }
+            foreach (var kv in d.Ghosts) Switch(kv.Value.hide, !(on && kv.Key == (pose ?? d.Pose)));
+        }
+
         /// <summary>Once a frame: the coalesced scan, after the level's walkable bodies exist.</summary>
         public static void Tick()
         {
@@ -359,6 +385,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             if (AstarPath.active == null) return;
             bool first = !settled;
             settled = true;
+            GroundGraphs.DecksToCome = false;
             if (!scanPending && pendingAreas.Count == 0) return;
             if (scanPending || first)
             {
@@ -447,7 +474,7 @@ namespace PalaceMod.Builder.Logic.Bodies
 
         public static void PoseReached(BuilderMover m) { }
 
-        private static List<Transform> Riders(Deck d)
+        internal static List<Transform> Riders(Deck d)
         {
             var list = new List<Transform>();
             var deck = d.Proxy.transform;

@@ -1003,7 +1003,24 @@ namespace PalaceMod.Builder.Model.Logic
                 CheckTargeting(e.Targeting, p + ".targeting", owner);
                 CheckMovement(e.Movement, p + ".movement", owner);
                 CheckStatusRefs(e.Statuses, p + ".statuses");
+                CheckSchedule(e.Schedule, e, p, owner);
                 CheckRules(owner);
+            }
+
+            /// <summary>`schedule` on a place, a template or an attached object (ScheduleCheck).</summary>
+            private void CheckSchedule(List<ScheduleDef> schedule, object def, string p, Owner owner, string attachKey = null)
+            {
+                if (schedule == null) return;
+                var json = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings { NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore });
+                var template = def is PlaceDef { Entity: { } id } ? (object)pack.FindEntity(id) ?? pack.FindUnit(id) : null;
+                var o = ScheduleTimeline.Describe(attachKey ?? "place:", attachKey, JObject.FromObject(def, json), template == null ? null : JObject.FromObject(template, json));
+                var rules = (owner.Rules ?? []).Concat((template as TemplateFields)?.Rules ?? (template as UnitDef)?.Rules ?? []);
+                var nights = owner.Level == null ? null : pack.FindWaveSet(owner.Level.Def.WaveSet)?.Nights;
+                ScheduleCheck.Run(schedule, o, p + ".schedule", rules, nights?.Count ?? 0, Error, Warn,
+                    (src, path) => Expression(src, path, Scope(owner, null), LType.Bool, "a schedule's if"));
+                if (attachKey == null || nights == null) return;
+                foreach (var (_, message) in ScheduleCheck.ClosedLines(o, n => nights[n - 1]?.Spawns?.Where(s => s?.Count > 0).Select(s => s.Line) ?? [], nights.Count))
+                    Warn(p + ".schedule", message);
             }
 
             private const int MaxChoicePool = 32;
@@ -1219,6 +1236,7 @@ namespace PalaceMod.Builder.Model.Logic
                             Error(ap + ".pay", "item costs go on a build slot (slot:, add: or castle)");
                         CheckPay(a.Pay, ap + ".pay", Scope(owner, null), slot: true);
                     }
+                    CheckSchedule(a.Schedule, a, ap, owner, kv.Key);
                     CheckRules(owner);
                 }
                 CheckRules(levelOwner);

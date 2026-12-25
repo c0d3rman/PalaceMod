@@ -784,6 +784,7 @@ Selector functions anchor at `self`; call them as methods (`castle.count('enemy'
 | entity | `.maxHp` | number | Maximum hit points. |
 | entity | `.hpPct` | number | hp / maxHp, 0..1. |
 | entity | `.alive` | bool | Not dead (a knocked-out building is not alive). |
+| entity | `.enabled` | bool | Switched on (not switched off by disable or its schedule). |
 | entity | `.phase` | text | The boss phase it is in (a unit's `phases`), 'none' outside them. |
 | entity | `.elite` | bool | An elite enemy (the game's elite flag). |
 | entity | `.pos` | position | Its position. |
@@ -851,8 +852,8 @@ What each JSON block accepts (a field not listed draws an "unknown field" warnin
 - **bossBar**: `name`
 - **drop**: `resource`, `amount`, `chance`
 - **level**: `id`, `name`, `description`, `host`, `waveSet`, `base`, `buildSlots`, `spawnLines`, `props`, `terrain`, `colors`, `groups`, `logic` (blocks: `logic` → logic)
-- **entity**: `id`, `kind`, `name`, `description`, `visual`, `body`, `team`, `countsAsEnemy`, `labels`, `vars`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `rules` (blocks: `visual` → visual, `body` → body, `projectile` → projectile, `mover` → mover, `area` → area, `pickup` → pickup, `interact` → interact, `attacks[]` → attack, `movement` → movement, `parts[]` → part, `light` → light)
-- **place**: `id`, `entity`, `preset`, `with`, `pos`, `rotY`, `scale`, `active`, `points`, `kind`, `name`, `description`, `visual`, `body`, `team`, `countsAsEnemy`, `labels`, `vars`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `rules`, `_preset` (blocks: `visual` → visual, `body` → body, `projectile` → projectile, `mover` → mover, `area` → area, `pickup` → pickup, `interact` → interact, `attacks[]` → attack, `movement` → movement, `parts[]` → part, `light` → light)
+- **entity**: `id`, `kind`, `name`, `description`, `visual`, `body`, `team`, `countsAsEnemy`, `labels`, `vars`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `schedule`, `rules` (blocks: `visual` → visual, `body` → body, `projectile` → projectile, `mover` → mover, `area` → area, `pickup` → pickup, `interact` → interact, `attacks[]` → attack, `movement` → movement, `parts[]` → part, `light` → light, `schedule[]` → schedule)
+- **place**: `id`, `entity`, `preset`, `with`, `pos`, `rotY`, `scale`, `active`, `points`, `kind`, `name`, `description`, `visual`, `body`, `team`, `countsAsEnemy`, `labels`, `vars`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `schedule`, `rules`, `_preset` (blocks: `visual` → visual, `body` → body, `projectile` → projectile, `mover` → mover, `area` → area, `pickup` → pickup, `interact` → interact, `attacks[]` → attack, `movement` → movement, `parts[]` → part, `light` → light, `schedule[]` → schedule)
 - **visual**: `icon`, `tint`, `colors`, `scale`, `mesh`, `meshScale`, `meshRotY`, `meshRotX`, `meshRotZ`, `meshOffset`, `meshLook`, `motion`, `texture`, `sounds`
 - **body**: `radius`, `height`, `box`, `solid`, `walkable`, `hittable`, `hp`, `flying`, `tags`
 - **projectile**: `speed`, `accel`, `homing`, `arc`, `gravity`, `spin`, `face`, `hits`, `hitRadius`, `pierce`, `onGround`, `range`, `impactFx`, `warn`
@@ -887,12 +888,13 @@ What each JSON block accepts (a field not listed draws an "unknown field" warnin
 - **status**: `id`, `name`, `description`, `icon`, `duration`, `stacking`, `maxStacks`, `tick`, `mods`, `flags`, `visual`, `rules` (blocks: `mods{}` → mod, `visual` → statusVisual)
 - **mod**: `mult`, `add`, `value`, `types`, `from`, `chance`, `when`, `toward`, `away`, `dir`, `speed`
 - **statusVisual**: `tint`, `fx`, `glow`, `marker`
-- **preset**: `id`, `name`, `description`, `category`, `kind`, `params`, `vars`, `labels`, `rules`, `visual`, `body`, `team`, `countsAsEnemy`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses` (blocks: `params{}` → presetParam)
+- **preset**: `id`, `name`, `description`, `category`, `kind`, `params`, `vars`, `labels`, `rules`, `visual`, `body`, `team`, `countsAsEnemy`, `lifetime`, `maxAlive`, `projectile`, `mover`, `area`, `pickup`, `interact`, `light`, `parts`, `attacks`, `targeting`, `movement`, `rings`, `statuses`, `schedule` (blocks: `params{}` → presetParam)
 - **presetParam**: `type`, `default`, `min`, `max`, `options`, `description`
 - **logic**: `seed`, `vars`, `resources`, `rules`, `places`, `attach`, `hud`, `kingActions`, `caps`, `game` (blocks: `places[]` → place, `attach{}` → attach, `hud[]` → hud, `kingActions[]` → kingAction, `caps` → caps, `game` → game, `resources[]` → resource)
 - **resource**: `id`, `name`, `plural`, `icon`, `color`, `start`, `cap`
 - **boost**: `id`, `label`, `description`, `cost`, `pay`, `for`, `status`, `icon`
-- **attach**: `name`, `labels`, `vars`, `statuses`, `targeting`, `rules`, `light`, `interact`, `pay`, `boosts` (blocks: `light` → light, `interact` → interact, `pay[]` → pay, `boosts[]` → boost)
+- **attach**: `name`, `labels`, `vars`, `statuses`, `targeting`, `rules`, `schedule`, `light`, `interact`, `pay`, `boosts` (blocks: `light` → light, `interact` → interact, `pay[]` → pay, `boosts[]` → boost, `schedule[]` → schedule)
+- **schedule**: `afterNight`, `beforeNight`, `every`, `from`, `until`, `do`, `if`
 - **hud**: `id`, `text`, `icon`, `visible`
 - **kingAction**: `id`, `name`, `icon`, `when`, `cooldown`, `uses` (blocks: `uses` → uses)
 - **uses**: `count`, `per`

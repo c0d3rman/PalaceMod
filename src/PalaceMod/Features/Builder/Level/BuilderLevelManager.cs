@@ -95,6 +95,8 @@ namespace PalaceMod
                 int standing = PathCheck.BuiltCutters(scene);
                 if (blocked.Count > 0 && standing > 0)
                     Log.For<BuilderManager>().Info($"{string.Join(", ", blocked)} closed by the {standing} buildings standing (a resumed or retried run): not a layout problem");
+                else if (blocked.Count > 0 && GroundGraphs.DecksToCome)
+                    Log.For<BuilderManager>().Info($"{string.Join(", ", blocked)}: no route yet; checked again once the walkable decks are on the ground (ScheduleManager)");
                 else if (blocked.Count > 0)
                     Notify.Show($"This layout blocks enemies from {string.Join(", ", blocked)}: they can't reach the castle", NotifyKind.Warning, 8f, "builder-paths");
             }

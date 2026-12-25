@@ -92,8 +92,9 @@ namespace PalaceMod.Builder.Studio.Logic
                     Outline = Outline(place),
                 };
                 if ((place["active"]?.Type == JTokenType.Boolean) && !(bool)place["active"]) spec.Color = Color.Lerp(spec.Color, Color.gray, 0.6f);
-                var box = place["body"]?["box"] as JArray;
-                float height = (float?)place["body"]?["height"] ?? 2f;
+                var body = place["body"] ?? LogicDoc.Effective(Studio.Draft?.Pack, place)["body"];
+                var box = body?["box"] as JArray;
+                float height = (float?)body?["height"] ?? 2f;
                 var color = spec.Color;
                 spec.Look = kind + (box != null ? box.ToString(Newtonsoft.Json.Formatting.None) + height : "");
                 if (kind != "area" && kind != "path") spec.MakeProxy = parent => Proxy(parent, kind, box, height, color);

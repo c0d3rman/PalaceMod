@@ -315,7 +315,10 @@ namespace PalaceMod.Builder.Studio
             int index = d.Pack.Levels.FindIndex(l => l?.Id == Studio.LevelId);
             string prefix = $"levels[{index}]";
             var list = d.Issues.Where(i => i.Path != null && (i.Path == prefix || i.Path.StartsWith(prefix + "."))).ToList();
-            var blocked = StudioScene.Routes.Where(r => !r.Reachable).Select(r => r.Line).ToList();
+            // With a schedule every night has its own routes; without one the check's single answer holds for all.
+            var nights = Logic.NightProbe.Issues(prefix);
+            if (nights != null) list.AddRange(nights);
+            var blocked = nights != null ? [] : StudioScene.Routes.Where(r => !r.Reachable).Select(r => r.Line).ToList();
             if (blocked.Count > 0) list.Add(new Model.ValidationIssue(Model.Severity.Warning, prefix, "Blocked: " + string.Join(", ", blocked)));
             if (StudioServices.Terrain?.PathsStale == true) list.Add(new Model.ValidationIssue(Model.Severity.Warning, prefix, "Paths out of date"));
             list.AddRange(Units.StudioUnits.Issues(prefix));

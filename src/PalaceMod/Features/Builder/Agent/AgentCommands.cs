@@ -7,6 +7,7 @@ using HarmonyLib;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PalaceMod.Builder.Level;
+using PalaceMod.Builder.Logic.Bodies;
 using PalaceMod.Builder.Model;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -41,7 +42,7 @@ namespace PalaceMod.Builder.Agent
         private const string Usage =
             "agent status | slots | catalog <file> | host <file> [cell] | packs | reload | validate <pack> [level] | library list|export|code|import ... | " +
             "play <pack> <level> | sandbox <pack> <level> [x z] | edit <pack> <level> | infinitegold on|off | spawn <unit> [count] [elite] [line <name>|at <x> <z>] | vanilla <scene> | menu | night [n] | endnight | report | build <slot|all> [level] [branch] [pay] | " +
-            "gold <n> | god on|off | invulnerable on|off | speed <x> | fast on|off [fps] [keep] | kill | heal | teleport <x> <z> | paths [rescan] | reach <x1> <z1> <x2> <z2> | " +
+            "gold <n> | god on|off | invulnerable on|off | speed <x> | fast on|off [fps] [keep] | kill | heal | teleport <x> <z> | paths [rescan | night <n|all>] | reach <x1> <z1> <x2> <z2> | " +
             "share code <pack> [clipboard] | share export <pack> [path] | capture <file> [pixels] | screenshot <file>   agent bridge: JSON state, level tests, map dumps (see agent-kit/)";
 
         internal static void Register()
@@ -236,6 +237,7 @@ namespace PalaceMod.Builder.Agent
                 }
                 case "paths":
                     if (EnemySpawner.instance == null) throw new InvalidOperationException("no level is loaded");
+                    if (args.Length > 1 && args[1] == "night") return Json(NightPaths(Arg(args, 2)));
                     return Json(Paths(rescan: args.Length > 1 && args[1] == "rescan"));
                 case "share":
                 {
@@ -458,21 +460,7 @@ namespace PalaceMod.Builder.Agent
             {
                 ["rescanMs"] = ms,
                 ["castle"] = PathCheck.Castle(scene) is Vector3 c ? V(c) : null,
-                ["routes"] = new JArray(routes.Select(r =>
-                {
-                    var o = new JObject
-                    {
-                        ["line"] = r.Line, ["graph"] = r.Graph, ["reachable"] = r.Reachable,
-                        // Measured from the line's middle: the walk onto the graph (snap) plus the path along it.
-                        ["length"] = R(r.Length),
-                        ["at"] = new JArray(R(r.From.x), R(r.From.z)),
-                        ["start"] = r.Start is Vector3 s ? new JArray(R(s.x), R(s.z)) : null,
-                        ["snap"] = R(r.Snap),
-                        ["points"] = new JArray(r.Points.Select(p => new JArray(R(p.x), R(p.z)))),
-                    };
-                    if (r.OffGraph) o["warning"] = $"the line is {r.Snap:0} m from walkable ground on {r.Graph}: its enemies start at the nearest walkable point ({R(r.Start?.x ?? 0)}, {R(r.Start?.z ?? 0)}), not on the line";
-                    return o;
-                })),
+                ["routes"] = new JArray(routes.Select(RouteJson)),
                 // Flier lines: how far each is from the fliers' graph (at its worst point).
                 ["air"] = new JArray(PathCheck.CheckAir(scene).Select(a =>
                 {
@@ -489,6 +477,46 @@ namespace PalaceMod.Builder.Agent
                 })),
                 // What the game found wrong after its last rescan (also logged as a warning): empty graphs, lines cut off.
                 ["problems"] = new JArray(PathCheck.Problems(scene)),
+            };
+        }
+
+        private static JObject RouteJson(PathCheck.Route r)
+        {
+            var o = new JObject
+            {
+                ["line"] = r.Line, ["graph"] = r.Graph, ["reachable"] = r.Reachable,
+                // Measured from the line's middle: the walk onto the graph (snap) plus the path along it.
+                ["length"] = R(r.Length),
+                ["at"] = new JArray(R(r.From.x), R(r.From.z)),
+                ["start"] = r.Start is Vector3 s ? new JArray(R(s.x), R(s.z)) : null,
+                ["snap"] = R(r.Snap),
+                ["points"] = new JArray(r.Points.Select(p => new JArray(R(p.x), R(p.z)))),
+            };
+            if (r.Small != null) { o["smallReachable"] = r.Small.Reachable; o["smallLength"] = R(r.Small.Length); }
+            if (r.OffGraph) o["warning"] = $"the line is {r.Snap:0} m from walkable ground on {r.Graph}: its enemies start at the nearest walkable point ({R(r.Start?.x ?? 0)}, {R(r.Start?.z ?? 0)}), not on the line";
+            return o;
+        }
+
+        /// <summary>paths night N|all: the routes as the level will be on that night, given its schedules.</summary>
+        private static JObject NightPaths(string which)
+        {
+            int? only = which is null or "all" ? null : int.TryParse(which, out int n) && n >= 1 ? n : throw new System.ArgumentException("paths night <n|all>");
+            var checks = NightRoutes.CheckLive(only, withPoints: true);
+            var scene = EnemySpawner.instance != null ? EnemySpawner.instance.gameObject.scene : SceneManager.GetActiveScene();
+            int built = PathCheck.BuiltCutters(scene);
+            return new JObject
+            {
+                ["nights"] = new JArray(checks.Select(c => new JObject
+                {
+                    ["night"] = c.Night,
+                    ["enemiesFrom"] = new JArray(c.Used.OrderBy(x => x)),
+                    ["closed"] = new JArray(c.Closed),
+                    ["conditional"] = c.Conditional,
+                    ["routes"] = new JArray(c.Routes.Select(RouteJson)),
+                })),
+                ["problems"] = new JArray(NightRoutes.Problems(checks)),
+                ["note"] = built > 0 ? $"{built} standing buildings are in the way as they are now" : null,
+                ["checked"] = NightRoutes.LastTimings,
             };
         }
 

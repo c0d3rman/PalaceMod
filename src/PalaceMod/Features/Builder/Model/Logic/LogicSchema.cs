@@ -631,6 +631,7 @@ namespace PalaceMod.Builder.Model.Logic
             Prop(LType.Entity, "maxHp", LType.Number, "Maximum hit points.");
             Prop(LType.Entity, "hpPct", LType.Number, "hp / maxHp, 0..1.");
             Prop(LType.Entity, "alive", LType.Bool, "Not dead (a knocked-out building is not alive).");
+            Prop(LType.Entity, "enabled", LType.Bool, "Switched on (not switched off by disable or its schedule).");
             Prop(LType.Entity, "phase", LType.Text, "The boss phase it is in (a unit's `phases`), 'none' outside them.");
             Prop(LType.Entity, "elite", LType.Bool, "An elite enemy (the game's elite flag).");
             Prop(LType.Entity, "pos", LType.Position, "Its position.");
@@ -865,7 +866,7 @@ namespace PalaceMod.Builder.Model.Logic
                 d[name] = c;
             }
             var template = new[] { ("visual", "visual"), ("body", "body"), ("projectile", "projectile"), ("mover", "mover"), ("area", "area"),
-                ("pickup", "pickup"), ("interact", "interact"), ("attacks[]", "attack"), ("movement", "movement"), ("parts[]", "part"), ("light", "light") };
+                ("pickup", "pickup"), ("interact", "interact"), ("attacks[]", "attack"), ("movement", "movement"), ("parts[]", "part"), ("light", "light"), ("schedule[]", "schedule") };
             C("pack", typeof(DesignPack), ("units[]", "unit"), ("entities[]", "entity"), ("statuses[]", "status"), ("presets[]", "preset"), ("levels[]", "level"), ("slotTemplates[]", "slotTemplate"));
             C("unit", typeof(UnitDef), ("movement", "movement"), ("attacks[]", "attack"), ("interact", "interact"), ("parts[]", "part"), ("light", "light"), ("drops[]", "drop"),
                 ("phases[]", "phase"), ("bossBar", "bossBar"));
@@ -915,7 +916,8 @@ namespace PalaceMod.Builder.Model.Logic
             C("logic", typeof(LogicDef), ("places[]", "place"), ("attach{}", "attach"), ("hud[]", "hud"), ("kingActions[]", "kingAction"), ("caps", "caps"), ("game", "game"), ("resources[]", "resource"));
             C("resource", typeof(ResourceDef));
             C("boost", typeof(BoostDef));
-            C("attach", typeof(AttachDef), ("light", "light"), ("interact", "interact"), ("pay[]", "pay"), ("boosts[]", "boost"));
+            C("attach", typeof(AttachDef), ("light", "light"), ("interact", "interact"), ("pay[]", "pay"), ("boosts[]", "boost"), ("schedule[]", "schedule"));
+            C("schedule", typeof(ScheduleDef));
             C("hud", typeof(HudDef));
             C("kingAction", typeof(KingActionDef), ("uses", "uses"));
             C("uses", typeof(UsesDef));

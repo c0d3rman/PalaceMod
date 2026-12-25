@@ -199,6 +199,7 @@ namespace PalaceMod.Builder.Level
 
             ScanAfterFrame = Time.frameCount + 2;
             ScanHost = level.Host;
+            GroundGraphs.DecksToCome = (level.Logic?.Places ?? []).Any(p => p != null && (p.Body ?? (p.Entity != null ? pack.FindEntity(p.Entity)?.Body : null))?.Walkable == true);
             Log.For<BuilderManager>().Info($"level {pack.Id}/{level.Id} on {level.Host}{(level.Base != null ? $" ({level.Base})" : "")}: {moved} slots moved, {added} added, {removed} removed, " +
                 $"{wired} requirements set, {lines} spawn lines moved, {newLines} added, {gone} removed, {props} props{(units > 0 ? $", {units} slots' units placed" : "")}{(loadedSlots > 0 ? $", {loadedSlots} added-slot save entities loaded" : "")}{(hidden > 0 ? $", {hidden} scenery renderers hidden" : "")}");
         }

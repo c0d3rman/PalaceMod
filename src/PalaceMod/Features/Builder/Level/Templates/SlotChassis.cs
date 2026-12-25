@@ -97,7 +97,7 @@ namespace PalaceMod.Builder.Level.Templates
                 e.AddComponent<MeshRenderer>().sharedMaterials = empty.Materials;
                 if (t.Empty.Solid != false)
                 {
-                    var eb = t.Body?.Box != null ? new Bounds(new Vector3(0f, empty.Bounds.center.y, 0f), new Vector3(box.x, empty.Bounds.size.y, box.y)) : empty.Bounds;
+                    var eb = EmptyBounds(t, empty);
                     var c = e.AddComponent<BoxCollider>();
                     c.center = eb.center;
                     c.size = new Vector3(eb.size.x, Mathf.Max(3f, eb.size.y), eb.size.z);
@@ -110,6 +110,22 @@ namespace PalaceMod.Builder.Level.Templates
             main.sharedMesh = first?.In(state.ToMesh).Preview;
             state.MainRenderer.sharedMaterials = first?.Materials ?? [];
             return new SlotCopy.Result { Root = group, Slot = slot };
+        }
+
+        private static Bounds EmptyBounds(SlotTemplateDef t, SlotLook empty) => t.Body?.Box is { Length: 2 } b
+            ? new Bounds(new Vector3(0f, empty.Bounds.center.y, 0f), new Vector3(b[0], empty.Bounds.size.y, b[1])) : empty.Bounds;
+
+        /// <summary>The cut an unbuilt one makes in the graphs (rubble), on its own, for the Studio's route check; null when
+        /// it closes nothing.</summary>
+        public static NavmeshCut EmptyCut(SlotTemplateDef t, PackEntry pack, Vector3 pos, float yaw)
+        {
+            if (t?.Empty == null || t.Empty.Solid == false || SlotLook.Get(t.Empty.Visual, pack, null) is not { } empty) return null;
+            var eb = EmptyBounds(t, empty);
+            var go = new GameObject("PalaceBuilder uncleared");
+            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+            var cut = go.AddComponent<NavmeshCut>();
+            Cut(cut, BuildingPrefabs.Load("house")?.BuildingParent.GetComponentInChildren<NavmeshCut>(true), new Vector2(eb.size.x, eb.size.z), eb.center, Mathf.Max(4f, eb.size.y + 2f));
+            return cut;
         }
 
         public static bool Solid(SlotTemplateDef t) => t.Body?.Solid != false;

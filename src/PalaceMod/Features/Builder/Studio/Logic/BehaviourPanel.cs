@@ -42,6 +42,7 @@ namespace PalaceMod.Builder.Studio.Logic
             LabelsField(page, owner);
             if (owner.Kind == OwnerKind.Place) PlaceFields(page, owner, node);
             if (owner.Kind is OwnerKind.Place or OwnerKind.Entity) PartsPanel.Build(page, owner);
+            if (owner.Kind is OwnerKind.Place or OwnerKind.Entity or OwnerKind.Attach) SchedulePanel.Build(page, owner);
             if (owner.Kind == OwnerKind.Attach && (owner.Id == "castle" || owner.Id.StartsWith("slot:") || owner.Id.StartsWith("add:"))) ResourcePanels.Boosts(page, owner);
             Variables(page, owner, "Variables", "Numbers, yes/no, text or positions this thing keeps (self.$name).");
             Rules(page, owner, "Rules");
@@ -235,6 +236,7 @@ namespace PalaceMod.Builder.Studio.Logic
             Variables(page, level, "Level variables", "Level-wide values every rule can read ($name) and HUD lines can show.");
             ResourcePanels.Level(page);
             Rules(page, level, "Level script");
+            SchedulePanel.LevelRow(page);
             GameRules(page);
             KingActions(page);
             Hud(page);

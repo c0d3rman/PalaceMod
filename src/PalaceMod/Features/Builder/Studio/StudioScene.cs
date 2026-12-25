@@ -83,7 +83,28 @@ namespace PalaceMod.Builder.Studio
         public static StudioItem Find(string key) => key != null && items.TryGetValue(key, out var i) ? i : null;
         /// <summary>The group an item belongs to ("group:&lt;id&gt;"), or null.</summary>
         public static string GroupOf(string key) => key != null && groupOf.TryGetValue(key, out var g) ? g : null;
-        public static bool IsHidden(string key) => hidden.Contains(key);
+        public static bool IsHidden(string key) => hidden.Contains(key) || (NightView.TryGetValue(key, out var at) && at == null);
+
+        /// <summary>The level as it is on a night (the schedule timeline): where an item is then, or null while it's
+        /// switched off. Only the view: the items keep their own places.</summary>
+        public static readonly Dictionary<string, (Vector3 pos, float yaw)?> NightView = new(StringComparer.Ordinal);
+
+        /// <summary>Where an item is drawn: its place, or where it is on the night being shown.</summary>
+        public static Vector3 ShownPos(StudioItem item) => NightView.TryGetValue(item.Key, out var at) && at != null ? at.Value.pos : item.Pos;
+
+        public static void ShowNight(IReadOnlyDictionary<string, (Vector3 pos, float yaw)?> view)
+        {
+            var before = NightView.Keys.ToList();
+            NightView.Clear();
+            foreach (var kv in view ?? new Dictionary<string, (Vector3, float)?>()) NightView[kv.Key] = kv.Value;
+            foreach (var key in before.Union(NightView.Keys))
+                if (items.TryGetValue(key, out var i))
+                {
+                    var (pos, yaw) = NightView.TryGetValue(key, out var at) && at != null ? at.Value : (i.Pos, i.Yaw);
+                    Preview(i, pos, yaw);
+                }
+            ApplyHidden();
+        }
 
         // ---- Enter / clear --------------------------------------------------------------------------------------
 
@@ -190,6 +211,7 @@ namespace PalaceMod.Builder.Studio
             natives.Clear();
             lines.Clear();
             hidden.Clear();
+            NightView.Clear();
             HostSlots = new();
             propBases = [];
             routes = [];
@@ -275,7 +297,7 @@ namespace PalaceMod.Builder.Studio
                 item.Proxy.transform.SetParent(Root, true);
                 item.Proxy.transform.SetPositionAndRotation(item.Pos, LayoutScene.PropRotation(b, item.Yaw, item.TiltX, item.TiltZ));
                 item.Proxy.transform.localScale = b.Scale * Mathf.Clamp(prop.Scale, 0.1f, 10f);
-                item.Proxy.SetActive(!hidden.Contains(item.Key));
+                item.Proxy.SetActive(!IsHidden(item.Key));
                 seen.Add(item.Key);
             }
             foreach (var l in lines.Values.OrderBy(l => l.Name, StringComparer.Ordinal))
@@ -316,7 +338,7 @@ namespace PalaceMod.Builder.Studio
                         if (item.Proxy != null)
                         {
                             item.Proxy.transform.SetPositionAndRotation(item.Pos, Quaternion.Euler(0f, item.Yaw, 0f));
-                            item.Proxy.SetActive(!hidden.Contains(item.Key));
+                            item.Proxy.SetActive(!IsHidden(item.Key));
                         }
                     }
                     seen.Add(item.Key);
@@ -386,7 +408,7 @@ namespace PalaceMod.Builder.Studio
 
         private static void Pose(StudioItem item, Quaternion baseRot)
         {
-            item.Proxy.SetActive(!item.Removed && !hidden.Contains(item.Key));
+            item.Proxy.SetActive(!item.Removed && !IsHidden(item.Key));
             item.Proxy.transform.SetPositionAndRotation(item.Pos, LayoutScene.WithYaw(baseRot, item.Yaw));
         }
 
@@ -415,7 +437,7 @@ namespace PalaceMod.Builder.Studio
         {
             foreach (var i in items.Values)
             {
-                if (i.Proxy != null) i.Proxy.SetActive(!i.Removed && !hidden.Contains(i.Key));
+                if (i.Proxy != null) i.Proxy.SetActive(!i.Removed && !IsHidden(i.Key));
             }
             RefreshMarkers();
         }
@@ -445,7 +467,8 @@ namespace PalaceMod.Builder.Studio
         public static void Mark(StudioItem item, Vector3 pos, float yaw)
         {
             if (markers == null) return;
-            if (hidden.Contains(item.Key)) { Unmark(item); return; }
+            if (IsHidden(item.Key)) { Unmark(item); return; }
+            if (pos == item.Pos && NightView.TryGetValue(item.Key, out var night) && night != null) (pos, yaw) = night.Value;
             bool selected = StudioSelection.Contains(item.Key), hover = StudioSelection.Hover == item.Key;
             Color color = item.Removed ? LayoutMarkers.RemovedColor
                 : Studio.LabelFor(item.Key).Color ?? KindColor(item);
@@ -532,7 +555,7 @@ namespace PalaceMod.Builder.Studio
         }
 
         /// <summary>Items that can be picked (not groups, not hidden).</summary>
-        public static IEnumerable<StudioItem> Pickable => ordered.Where(i => i.Kind != StudioItemKind.Group && !hidden.Contains(i.Key));
+        public static IEnumerable<StudioItem> Pickable => ordered.Where(i => i.Kind != StudioItemKind.Group && !IsHidden(i.Key));
 
         /// <summary>The ground height at a point: terrain while sculpting, else the host's navmesh.</summary>
         public static float GroundY(Vector3 p)

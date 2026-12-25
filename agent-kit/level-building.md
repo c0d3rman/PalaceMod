@@ -421,6 +421,8 @@ library's Enemies tab, or from a level in the Studio), so keep them in the libra
 | `spawn <unit> [count] [--elite] [--line L \| --at X Z]` | spawn enemies now |
 | `cheat god\|invulnerable\|infinitegold [on\|off]`, `cheat gold N`, `cheat speed X`, `cheat kill`, `cheat heal`, `cheat endnight`, `cheat teleport X,Z` (or `X Z`; negatives are fine) | test helpers. `god`: the king takes no damage; `invulnerable`: every player unit and building takes none, rule `damage` and `kill` included. Both last until turned off or the next `play`/`sandbox`/`edit` load |
 | `paths [--rescan] [--points]` | the game's own route from every ground line to the castle, on the graph its enemies use (`Enemy Units L` if the line spawns large ones): `length` m from the line itself, `at` (the line's middle), `start` (where that lands on walkable ground), `snap` (m between them) and a `warning` when the line is over 10 m off walkable ground; `--points` adds the waypoints `[[x, z], ...]`. `air`: each flier line's distance from the fliers' surface (at its worst point) and where its fliers start; `problems`: what the last rescan left wrong (an empty graph, a ground line with no route, a flier line off the surface; the game also logs these as a warning, and `check --live` fails on them while the level is loaded) |
+| `schedule <pack> [level] [--night N]` | offline: what every scheduled object is on each night, and which lines have no route then |
+| `paths --night N\|all` | the game's routes as the level will be on night N, or on every night, given its schedules (`closed`: lines shut that night) |
 | `paths --between X1 Z1 X2 Z2` | whether each ground graph (small enemies, large enemies, the king's `Player Units S`) connects two points, and how far each point is from walkable ground |
 | `report` | the current or last night's report |
 | `game cmd "savestate save <name>"` / `"savestate load <name\|last\|quick>"` / `"savestate list"` / `"savestate dump"` / `"retrynight load"` | savestates of the level being played (`play`, `test`, `sandbox`): capture a moment (e.g. the dawn before the finale) and load it back to retest from there without replaying the run. Filed per level, not per host map. A load reloads the level (about a second; `dump` says `restoring=False` when done) with its terrain, layout, custom enemies and night progress. It refuses if the level's night count or build slots changed since the save; other edits (later nights' enemies, props, terrain) load |
@@ -1138,13 +1140,16 @@ for a deck at offset y 3); teleport them off to let them walk again.
 - **Overlap**: a dug moat's banks slope, so let the deck reach 4 m or more past the water cells on each side. A lift's
   upper dock must overlap the ledge by about 2 m: shift it, e.g. `"high": {"offset": [3, 6, 0]}`. The `docks` op and
   `logic-l2 docks` ("off the graphs") say when a dock meets no ground, which is right for a sunk or mid-river one.
+- **Everything placed on the deck moves with it**, a trigger area lying across a dock too: put areas that should stay
+  beside the dock, not on it.
 - **Riders**: `carry` (default) takes along the king, units and buildings on it; `ashore` sets them down first. A deck
   that sinks always sets them down.
 - **Barriers** close an empty dock's edges to the king (`"barriers": false`: he can walk into the gap).
 - The latest order wins, also in mid-glide. Two decks can share a dock: one waits until the other has left, and two
   that want each other's docks swap.
-- The `ferry` and `drawbridge` presets are ready-made ones. `render` draws the docks and their barriers; the offline
-  route estimate doesn't know decks, so check with `paths` in the game.
+- The `ferry` and `drawbridge` presets are ready-made ones. `render` draws the docks and their barriers. The offline
+  route estimate counts a deck at the dock its schedule (12.7b) has it at that night, else where it starts; moves by
+  rules or the king aren't known to it, so check with `paths` in the game.
 
 **Surfaces follow their area**: one placed `"active": false` and enabled later starts stopping units then, disabled it
 stops, and a moved or turned area re-tags where it is (`paths` and `paths --between` don't model surfaces; test them
@@ -1192,6 +1197,42 @@ tower-range look, following its source:
   60}}, "show": "fill", "color": "#fff3a0"}, "light": {"cone": 60, "range": 40}, "mover": {"spin": 45}}`. Widen it
   with `setShape` `angle` + `setLight` `cone`; aim it with `signal stop` (the mover) + `turn toward`; who's in it is
   `in:@beam` or, at night, `lit`.
+
+### 12.7b Schedules: what changes by itself on set nights
+
+A bridge that sinks after night 3, a line that opens on night 5, a tower slot for days 4 and 8: no controller, no rules.
+
+```json
+[
+ {"op": "schedule", "on": "place:bridge", "entries": [{"afterNight": 3, "do": "sunk"}, {"beforeNight": 7, "do": "up"}]},
+ {"op": "schedule", "on": "line:Forest", "entries": [{"beforeNight": 1, "do": "disable"}, {"beforeNight": 5, "do": "enable"}]},
+ {"op": "schedule", "on": "add:cannon", "entries": [{"beforeNight": 1, "do": "disable"},
+   {"beforeNight": 4, "do": "enable"}, {"beforeNight": 5, "do": "disable"}, {"beforeNight": 8, "do": "enable"}, {"beforeNight": 9, "do": "disable"}]}
+]
+```
+
+- **When** (one of): `afterNight: n` = the dawn after night n; `beforeNight: n` = as the day before night n starts (1 =
+  from the start); `every: 2, from: 4, until: 10` = the dawns after nights 4, 6, 8 and 10. `if` (a formula) skips it.
+- **What** (`do`): `enable`, `disable`, `toggle`, `destroy`, one of the object's poses, docks or phases, or any other
+  word, sent to its rules as a signal. An object that's off doesn't hear signals: enable it first.
+- On a place (or a template, for all its places), a spawn line (closed: sends nobody), a slot (closed: can't be built or
+  upgraded; what stands stays), a prop (gone, and its ground is open).
+- `palace.py schedule library <level>` prints every object's state and every line's route on each night. `check` warns
+  when a line that sends enemies has no route that night, or is closed. With the level in play, `paths --night all` asks
+  the game (the last word). Buildings the player puts up aren't counted.
+- **A bridge with poses** isn't lifted onto its banks as a fixed one is: place it so its top (`pos` y + `body.height`)
+  is at the banks' height. The deck is no wider than its `visual`: scale the mesh up to the `box` you want. Lines that
+  spawn large enemies need about 8.5 m of width. Don't let two decks overlap: each one's edges block the other. The
+  offline estimate doesn't know that, `paths --night all` does.
+- The king and units standing on a deck that goes are put on the castle's side.
+- **A deck with docks** (12.7) keeps its own timetable: `{"beforeNight": 2, "do": "west"}` sends it to that dock on the
+  day before night 2. On each night the dock it's at is a way across, an empty or sunk one isn't.
+- **A phase** (`do` names one of a placed unit's `phases`) starts on that night if the unit is alive and on; one with an
+  `until` ends by itself.
+- A line that can send large enemies is measured for both sizes: `"84.0, large enemies 143.9"` means the small ones take
+  a deck too narrow for the others.
+- **Rubble** and other buildings whose `empty` is solid count as uncleared on every night: when the player clears them
+  isn't known.
 
 ### 12.8 Statuses
 
@@ -1327,7 +1368,8 @@ number). Errors in a preset's rules are reported at the place that uses it.
 | `docks` | `place`, `docks` {name: {`at` [x, z] \| `pos` \| `offset`, `rotY`} or null to remove}, `start`, `speed`, `turnSpeed`, `riders` carry\|ashore, `barriers`: docks for a placed deck (12.7, "Docks") |
 | `wire` | `from` (an `on` value), `event` (default `interact`), `to` (a place id/name or attach name), `input` (signal), `value`, `delay`, `do` (the target's listener, for an input that isn't built in) |
 | `var` | `name`, `value` (a level variable), or `on` + `name` + `value` (an entity default) |
-| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (a build slot's item costs), `boosts` (a building's paid boosts, 12.9); any other field is an error (rules: the `rule` op with `on` = the key) |
+| `schedule` | `on` (as `rule`, not `unit:`), `entries` (replaces its schedule; `[]` clears it) or `add` (more entries): section 12.7b |
+| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (a build slot's item costs), `boosts` (a building's paid boosts, 12.9), `schedule`; any other field is an error (rules: the `rule` op with `on` = the key) |
 | `resource` | `id`, `name`, `plural`, `icon`, `color`, `start`, `cap` (12.9); `"remove": true` takes it away |
 | `king_action` | `id`, `name`, `when`, `cooldown`, `uses` |
 | `hud` | `id`, `text`, `icon`, `visible` |

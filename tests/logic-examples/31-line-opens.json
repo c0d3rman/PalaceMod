@@ -1,0 +1,139 @@
+{
+ "example": 31,
+ "title": "A spawn line that opens on night 2",
+ "doc": "docs/builder-primitives.md, section 1",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex31",
+  "name": "Example 31: A spawn line that opens on night 2",
+  "waveSets": [
+   {
+    "id": "ex31-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       },
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.1,
+        "line": "Forest"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       },
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.1,
+        "line": "Forest"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       },
+       {
+        "unit": "vanilla:E Melee",
+        "count": 3,
+        "interval": 0.1,
+        "line": "Forest"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex31",
+    "name": "Example 31: A spawn line that opens on night 2",
+    "host": "Nordfels",
+    "waveSet": "ex31-nights",
+    "logic": {
+     "attach": {
+      "line:Forest": {
+       "schedule": [
+        {
+         "beforeNight": 1,
+         "do": "disable"
+        },
+        {
+         "beforeNight": 2,
+         "do": "enable"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "count('enemy', 999) == 2",
+    "within": 5
+   },
+   {
+    "wait": 3
+   },
+   {
+    "expect": "count('enemy', 999) <= 2",
+    "within": 1
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 2 and isDay",
+    "within": 20
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "count('enemy', 999) > 2",
+    "within": 10
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 3 and isDay",
+    "within": 20
+   }
+  ]
+ }
+}

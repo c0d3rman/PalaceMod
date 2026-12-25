@@ -146,6 +146,8 @@ namespace PalaceMod.Builder.Model.Logic
         [JsonProperty("statuses")] public List<string> Statuses { get; set; }
         [JsonProperty("targeting")] public List<TargetingDef> Targeting { get; set; }
         [JsonProperty("rules")] public List<RuleDef> Rules { get; set; }
+        /// <summary>Changes on set nights: a spawn line that opens on night 5, a slot free on two of them (Schedule.cs).</summary>
+        [JsonProperty("schedule")] public List<ScheduleDef> Schedule { get; set; }
         /// <summary>A light on the object (a lantern on a tower, a fire on the castle).</summary>
         [JsonProperty("light")] public LightDef Light { get; set; }
         /// <summary>The king can use it with the interact key (a prop, a slot that has no build prompt of its own).</summary>
@@ -332,6 +334,8 @@ namespace PalaceMod.Builder.Model.Logic
         [JsonProperty("rings")] public JToken Rings { get; set; }
         /// <summary>Statuses it starts with.</summary>
         [JsonProperty("statuses")] public List<string> Statuses { get; set; }
+        /// <summary>Changes that happen by themselves on set nights (Schedule.cs).</summary>
+        [JsonProperty("schedule")] public List<ScheduleDef> Schedule { get; set; }
         [JsonProperty("rules")] public List<RuleDef> Rules { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }

@@ -1,0 +1,152 @@
+{
+ "example": 32,
+ "title": "A tower that can only be built on every second day",
+ "doc": "docs/builder-primitives.md, section 1",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex32",
+  "name": "Example 32: A tower that can only be built on every second day",
+  "waveSets": [
+   {
+    "id": "ex32-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex32",
+    "name": "Example 32: A tower that can only be built on every second day",
+    "host": "Nordfels",
+    "waveSet": "ex32-nights",
+    "logic": {
+     "attach": {
+      "slot:Defense Tower Variant": {
+       "name": "cannon",
+       "schedule": [
+        {
+         "beforeNight": 1,
+         "do": "disable"
+        },
+        {
+         "every": 2,
+         "from": 1,
+         "do": "enable"
+        },
+        {
+         "every": 2,
+         "from": 2,
+         "do": "disable"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "expect": "not @cannon.enabled",
+    "within": 2
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 2 and isDay",
+    "within": 20
+   },
+   {
+    "expect": "@cannon.enabled",
+    "within": 2
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 3 and isDay",
+    "within": 20
+   },
+   {
+    "expect": "not @cannon.enabled",
+    "within": 2
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 4 and isDay",
+    "within": 20
+   },
+   {
+    "expect": "@cannon.enabled",
+    "within": 2
+   }
+  ]
+ }
+}

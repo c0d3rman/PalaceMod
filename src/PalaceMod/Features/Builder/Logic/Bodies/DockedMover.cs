@@ -47,16 +47,25 @@ namespace PalaceMod.Builder.Logic.Bodies
             public float Y;
 
             /// <summary>The deck is at this dock, switched on, and the dock is on the graphs.</summary>
-            public bool Shown => Owner != null && Owner.isActiveAndEnabled && Owner.At == this && !Away;
+            public bool Shown => Owner != null && Owner.Now == this && !Away;
         }
 
         public LogicEntity Entity;
         public readonly List<Dock> Docks = [];
         public float Speed = (float)DockMath.DefaultSpeed, TurnSpeed = (float)DockMath.DefaultTurnSpeed;
         public bool Ashore, Barriers = true, Paused;
+        /// <summary>The Studio's stand-in for the route check: it never touches the level's buildings.</summary>
+        public bool StandIn;
 
         /// <summary>The dock it is at; null while it glides.</summary>
         public Dock At { get; private set; }
+        /// <summary>The night check asks what the graphs are with its deck elsewhere (NightRoutes): that dock, or null for
+        /// switched off, stands in for where it is until <see cref="EndPreview"/>.</summary>
+        private static readonly Dictionary<DockedMover, Dock> preview = [];
+        /// <summary>The dock its deck covers on the graphs now.</summary>
+        private Dock Now => preview.TryGetValue(this, out var d) ? d : isActiveAndEnabled ? At : null;
+        internal void Preview(bool on, string dock) => preview[this] = on ? Docks.FirstOrDefault(d => d.Name == dock) ?? At : null;
+        internal static void EndPreview() => preview.Clear();
         private Dock from, to, wanted, previous;
         private float elapsed, duration, settle, repathIn = -1f;
         private Vector3 startPos, home;
@@ -139,13 +148,20 @@ namespace PalaceMod.Builder.Logic.Bodies
             }
             MakeRails();
             SetPose(At);
-            SlotsOnto(At);
+            if (!StandIn) SlotsOnto(At);
             foreach (var o in All)
                 if (o != this && o.At != null && At != null && Shares(o.At, At))
                     Log.For<LogicBodiesManager>().Warn($"{Entity?.Id} and {o.Entity?.Id} both start at the same dock ({At.Name})");
         }
 
         internal static List<P2> Quad(Vector3[] corners) => corners.Select(c => new P2(c.x, c.z)).ToList();
+
+        /// <summary>Takes a stand-in away; one that was never switched on gets no OnDestroy.</summary>
+        internal void Discard()
+        {
+            All.Remove(this);
+            Unbuild();
+        }
 
         internal void Unbuild()
         {
@@ -226,7 +242,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         {
             var list = new List<(List<P2>, float)>();
             foreach (var m in All)
-                if (m != null && m.At is { Shown: true } k) list.Add((k.Quad, k.Y));
+                if (m != null && m.Now is { Shown: true } k) list.Add((k.Quad, k.Y));
             foreach (var t in Walkables.NavTops())
                 if (t.Dock == null && t.Live && t.Update() && t.Mesh.activeInHierarchy) list.Add((Quad(t.Corners), t.Y));
             return list;

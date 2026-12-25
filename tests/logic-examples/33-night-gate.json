@@ -1,0 +1,201 @@
+{
+ "example": 33,
+ "title": "A gate that swaps every night while its power is on, and rings a bell",
+ "doc": "docs/builder-primitives.md, section 1",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex33",
+  "name": "Example 33: A gate that swaps every night while its power is on, and rings a bell",
+  "waveSets": [
+   {
+    "id": "ex33-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex33",
+    "name": "Example 33: A gate that swaps every night while its power is on, and rings a bell",
+    "host": "Nordfels",
+    "waveSet": "ex33-nights",
+    "logic": {
+     "vars": {
+      "power": true,
+      "rang": 0
+     },
+     "places": [
+      {
+       "id": "gate",
+       "kind": "prop",
+       "pos": [
+        20,
+        0,
+        -10
+       ],
+       "visual": {
+        "mesh": "mesh:Bridge"
+       },
+       "body": {
+        "box": [
+         6,
+         2
+        ],
+        "height": 2,
+        "solid": true
+       },
+       "schedule": [
+        {
+         "every": 1,
+         "do": "toggle",
+         "if": "$power"
+        },
+        {
+         "beforeNight": 4,
+         "do": "bell"
+        }
+       ],
+       "rules": [
+        {
+         "when": {
+          "on": "signal",
+          "name": "bell"
+         },
+         "do": [
+          {
+           "do": "addVar",
+           "name": "$rang",
+           "value": 1
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "expect": "@gate.enabled",
+    "within": 2
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 2 and isDay",
+    "within": 20
+   },
+   {
+    "expect": "not @gate.enabled",
+    "within": 2
+   },
+   {
+    "do": [
+     {
+      "do": "setVar",
+      "name": "$power",
+      "value": "false"
+     }
+    ]
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 3 and isDay",
+    "within": 20
+   },
+   {
+    "expect": "not @gate.enabled and $rang == 0",
+    "within": 2
+   },
+   {
+    "do": [
+     {
+      "do": "setVar",
+      "name": "$power",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 4 and isDay",
+    "within": 20
+   },
+   {
+    "expect": "@gate.enabled and $rang == 1",
+    "within": 2
+   }
+  ]
+ }
+}
