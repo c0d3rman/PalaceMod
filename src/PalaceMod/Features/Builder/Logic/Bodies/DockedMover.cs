@@ -397,7 +397,14 @@ namespace PalaceMod.Builder.Logic.Bodies
             startRot = transform.rotation;
             duration = (float)DockMath.Duration(Vector3.Distance(startPos, d.Point), Quaternion.Angle(startRot, d.Rot), Speed, TurnSpeed);
             RefreshAll();
-            // Again once the cuts are on the graphs: a path asked for now may still cross the deck.
+            // The graphs lose the dock now: their own update comes up to 0.25 s of real time later, which is seconds of a
+            // sped-up game, and whoever set out over the deck meanwhile would end up stranded in mid-air.
+            if (leaving is { Away: false } && deck != null && AstarPath.active is { } astar)
+            {
+                astar.navmeshUpdates.ForceUpdate();
+                astar.FlushWorkItems();
+            }
+            // And again a moment later, for paths that were being worked out just then.
             RepathAll();
             repathIn = 0.4f;
             Log.For<LogicBodiesManager>().Debug($"{Entity?.Id}: {leaving?.Name ?? "turned round"} -> {d.Name}, {duration:0.0} s, {DeckCarrier.Riding.Count} riding, {cargo.Count} things aboard");

@@ -107,6 +107,9 @@
     "cmd": "agent build Defense_Tower_Variant_(1)"
    },
    {
+    "cmd": "agent invulnerable on"
+   },
+   {
     "cmd": "night"
    },
    {
