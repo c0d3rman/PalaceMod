@@ -483,6 +483,7 @@ namespace PalaceMod
                 }
             }
 
+            Builder.Logic.RestoredEnemies.Clear();
             var prefabs = new EnemyPrefabs();
             var afterlife = PerkManager.instance.godOfAfterlifeEnemy;
             int restored = 0, skipped = 0;
@@ -504,6 +505,8 @@ namespace PalaceMod
                     Spawn.AdjustEnemyParametersAfterSpawn(go, saved.hps.Any(h => h.elite));
                 }
                 restored++;
+                LevelResourcesManager.Carry(go, saved.drops);
+                Builder.Logic.RestoredEnemies.Add(go, saved.logicId);
 
                 var attacks = go.GetComponentsInChildren<AutoAttack>(true);
                 for (int i = 0; i < attacks.Length; i++)

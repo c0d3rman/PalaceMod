@@ -145,6 +145,7 @@ namespace PalaceMod.Builder.Sharing
             var copy = PackSerializer.Clone(pack) ?? throw new ArgumentException("pack can't be serialised");
             copy.Format = DesignPack.FormatName;
             copy.Version = DesignPack.CurrentVersion;
+            PackDlc.Stamp(copy, PackDlc.Game);
             if (copy.Assets != null)
                 foreach (var asset in copy.Assets.Values)
                     if (asset != null) asset.Extra = null;

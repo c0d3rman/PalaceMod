@@ -350,6 +350,82 @@
       "since": "1.0.0"
     },
     {
+      "name": "phase",
+      "group": "Combat",
+      "description": "One of its phases (a unit's `phases`) starts, or the last one ends. event.name is the phase's id, 'none' when it's back to its normal self.",
+      "params": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Only this phase ('none': the end of the last)."
+        }
+      ],
+      "value": "number",
+      "valueMeaning": "hpPct",
+      "fields": {
+        "name": "text"
+      },
+      "owners": [
+        "unit"
+      ],
+      "example": "{ \"when\": { \"on\": \"phase\", \"of\": \"is:warlord\", \"name\": \"rage\" }, \"do\": [{ \"do\": \"message\", \"text\": \"It's furious!\" }] }",
+      "since": "1.0.0"
+    },
+    {
+      "name": "land",
+      "group": "Movement",
+      "description": "It came down from a leap (the leap action). Not if it died in the air.",
+      "params": [],
+      "value": "number",
+      "valueMeaning": "how far it leapt (m)",
+      "pos": true,
+      "owners": [
+        "any"
+      ],
+      "since": "1.0.0"
+    },
+    {
+      "name": "depart",
+      "group": "Movement",
+      "description": "(movers with docks) It leaves a dock. event.name is the dock it leaves.",
+      "params": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Only this dock."
+        }
+      ],
+      "pos": true,
+      "fields": {
+        "name": "text"
+      },
+      "owners": [
+        "any"
+      ],
+      "since": "1.0.0"
+    },
+    {
+      "name": "dock",
+      "group": "Movement",
+      "description": "(movers with docks) It has arrived at a dock: units path over it again. event.name is the dock.",
+      "params": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Only this dock."
+        }
+      ],
+      "pos": true,
+      "fields": {
+        "name": "text"
+      },
+      "owners": [
+        "any"
+      ],
+      "example": "{ \"when\": { \"on\": \"dock\", \"name\": \"north\" }, \"do\": [...] }",
+      "since": "1.0.0"
+    },
+    {
       "name": "bump",
       "group": "Movement",
       "description": "A push (the push action or the game's knockback) was stopped short by something solid: a wall or building, a solid body, a cliff or the map's edge. `other` is what it hit when that's an entity (a building, a wall, a solid body), else none; event.pos is where it stopped.",
@@ -1429,6 +1505,46 @@
           "description": "Where."
         }
       ],
+      "since": "1.0.0"
+    },
+    {
+      "name": "leap",
+      "group": "Move",
+      "description": "A unit or the king jumps in an arc to a point, over walls, water and buildings, then goes back to its path or orders. In the air it doesn't attack and isn't pushed, but it can be hit. It lands on the nearest free ground to `to`; fires land there (not if it died in the air).",
+      "params": [
+        {
+          "name": "target",
+          "type": "entities",
+          "default": "self",
+          "description": "Who it acts on: a selector (one entity or a set; each member in turn, with `it` bound). Default self."
+        },
+        {
+          "name": "to",
+          "type": "position",
+          "required": true,
+          "description": "Where it comes down (the nearest free walkable ground to it)."
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "default": 6,
+          "min": 0.0,
+          "description": "How high the arc rises, m."
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "default": 1.2,
+          "min": 0.1,
+          "description": "Time in the air."
+        },
+        {
+          "name": "then",
+          "type": "actions",
+          "description": "Run when it lands."
+        }
+      ],
+      "example": "{ \"do\": \"leap\", \"to\": \"nearest('foe and building', 40)\", \"then\": [ { \"do\": \"damage\", \"target\": \"all('foe', 4)\", \"amount\": 20 } ] }",
       "since": "1.0.0"
     },
     {
@@ -2680,6 +2796,58 @@
       "since": "1.0.0"
     },
     {
+      "name": "camera",
+      "group": "Show",
+      "description": "Moves the camera to a point or an entity (followed while it lives), holds, and returns. The player can skip it with the interact or back key, which also drops the cues waiting behind it. Cues queue and go straight from one to the next.",
+      "params": [
+        {
+          "name": "at",
+          "type": "position",
+          "description": "What to show: a position or an entity (default self)."
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "default": 1.4,
+          "min": 0.25,
+          "max": 5.0,
+          "description": "How close: 1 = the normal view, 2 = twice as close, 0.5 = twice as far."
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "default": 3,
+          "min": 0.0,
+          "max": 60.0,
+          "description": "How long it holds there, in game time."
+        },
+        {
+          "name": "in",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 10.0,
+          "description": "Seconds to move there (0 = a cut)."
+        },
+        {
+          "name": "out",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 10.0,
+          "description": "Seconds to return."
+        },
+        {
+          "name": "freeze",
+          "type": "bool",
+          "default": true,
+          "description": "Keep the king still and unhurt until the camera is back (the rest goes on)."
+        }
+      ],
+      "example": "{ \"do\": \"camera\", \"at\": \"@gate\", \"zoom\": 1.6, \"seconds\": 2 }",
+      "since": "1.0.0"
+    },
+    {
       "name": "marker",
       "group": "Show",
       "description": "A screen-edge marker like the game's wave markers.",
@@ -3449,6 +3617,18 @@
     },
     {
       "on": "entity",
+      "name": "enabled",
+      "returns": "bool",
+      "description": "Switched on (not switched off by disable or its schedule)."
+    },
+    {
+      "on": "entity",
+      "name": "phase",
+      "returns": "text",
+      "description": "The boss phase it is in (a unit's `phases`), 'none' outside them."
+    },
+    {
+      "on": "entity",
       "name": "elite",
       "returns": "bool",
       "description": "An elite enemy (the game's elite flag)."
@@ -3590,6 +3770,12 @@
       "name": "weapon",
       "returns": "text",
       "description": "Its current weapon's id (\"vanilla:<weapon>\"; the king's is his equipped weapon's auto attack), \"none\" when disarmed by setWeapon, or none."
+    },
+    {
+      "on": "entity",
+      "name": "dock",
+      "returns": "text",
+      "description": "A docked mover's dock: its name while it is there, none while it glides (or for anything without docks)."
     },
     {
       "on": "entity",
@@ -4245,14 +4431,16 @@
         "levels",
         "entities",
         "statuses",
-        "presets"
+        "presets",
+        "slotTemplates"
       ],
       "children": {
         "units[]": "unit",
         "entities[]": "entity",
         "statuses[]": "status",
         "presets[]": "preset",
-        "levels[]": "level"
+        "levels[]": "level",
+        "slotTemplates[]": "slotTemplate"
       }
     },
     "unit": {
@@ -4274,6 +4462,9 @@
         "statuses",
         "interact",
         "parts",
+        "drops",
+        "phases",
+        "bossBar",
         "counterpart",
         "light",
         "rules",
@@ -4284,8 +4475,55 @@
         "attacks[]": "attack",
         "interact": "interact",
         "parts[]": "part",
-        "light": "light"
+        "light": "light",
+        "drops[]": "drop",
+        "phases[]": "phase",
+        "bossBar": "bossBar"
       }
+    },
+    "phase": {
+      "fields": [
+        "id",
+        "name",
+        "below",
+        "repeat",
+        "statuses",
+        "attacks",
+        "movement",
+        "visual",
+        "until",
+        "next",
+        "do",
+        "exit"
+      ],
+      "children": {
+        "attacks[]": "attack",
+        "movement": "movement",
+        "visual": "statusVisual",
+        "until": "phaseUntil"
+      }
+    },
+    "phaseUntil": {
+      "fields": [
+        "seconds",
+        "hp",
+        "signal"
+      ],
+      "children": {}
+    },
+    "bossBar": {
+      "fields": [
+        "name"
+      ],
+      "children": {}
+    },
+    "drop": {
+      "fields": [
+        "resource",
+        "amount",
+        "chance"
+      ],
+      "children": {}
     },
     "level": {
       "fields": [
@@ -4333,6 +4571,7 @@
         "movement",
         "rings",
         "statuses",
+        "schedule",
         "rules"
       ],
       "children": {
@@ -4346,7 +4585,8 @@
         "attacks[]": "attack",
         "movement": "movement",
         "parts[]": "part",
-        "light": "light"
+        "light": "light",
+        "schedule[]": "schedule"
       }
     },
     "place": {
@@ -4383,6 +4623,7 @@
         "movement",
         "rings",
         "statuses",
+        "schedule",
         "rules",
         "_preset"
       ],
@@ -4397,7 +4638,8 @@
         "attacks[]": "attack",
         "movement": "movement",
         "parts[]": "part",
-        "light": "light"
+        "light": "light",
+        "schedule[]": "schedule"
       }
     },
     "visual": {
@@ -4463,13 +4705,26 @@
         "running",
         "pose",
         "poses",
-        "turnSpeed"
+        "turnSpeed",
+        "docks",
+        "at",
+        "riders",
+        "barriers"
       ],
       "children": {
         "swing": "swing",
         "pose{}": "pose",
-        "poses{}": "pose"
+        "poses{}": "pose",
+        "docks{}": "dock"
       }
+    },
+    "dock": {
+      "fields": [
+        "offset",
+        "pos",
+        "rotY"
+      ],
+      "children": {}
     },
     "swing": {
       "fields": [
@@ -4597,6 +4852,95 @@
         "amount",
         "label",
         "level"
+      ],
+      "children": {}
+    },
+    "slotTemplate": {
+      "fields": [
+        "id",
+        "name",
+        "description",
+        "visual",
+        "empty",
+        "body",
+        "hp",
+        "levels",
+        "parts",
+        "pair",
+        "vars",
+        "labels",
+        "rules"
+      ],
+      "children": {
+        "empty": "slotEmpty",
+        "body": "slotBody",
+        "levels[]": "slotLevel",
+        "parts[]": "part",
+        "pair": "slotPair"
+      }
+    },
+    "slotEmpty": {
+      "fields": [
+        "visual",
+        "solid"
+      ],
+      "children": {}
+    },
+    "slotBody": {
+      "fields": [
+        "box",
+        "height",
+        "solid",
+        "hittable",
+        "tags"
+      ],
+      "children": {}
+    },
+    "slotLevel": {
+      "fields": [
+        "name",
+        "cost",
+        "pay",
+        "days",
+        "repeat",
+        "choices",
+        "description",
+        "income",
+        "hp",
+        "visual",
+        "show",
+        "hide",
+        "do",
+        "undo",
+        "gone"
+      ],
+      "children": {
+        "choices[]": "slotChoice"
+      }
+    },
+    "slotChoice": {
+      "fields": [
+        "id",
+        "label",
+        "icon",
+        "description",
+        "income",
+        "hp",
+        "visual",
+        "show",
+        "hide",
+        "do",
+        "undo",
+        "gone"
+      ],
+      "children": {}
+    },
+    "slotPair": {
+      "fields": [
+        "offset",
+        "rotY",
+        "travel",
+        "radius"
       ],
       "children": {}
     },
@@ -4757,7 +5101,8 @@
         "targeting",
         "movement",
         "rings",
-        "statuses"
+        "statuses",
+        "schedule"
       ],
       "children": {
         "params{}": "presetParam"
@@ -4778,6 +5123,7 @@
       "fields": [
         "seed",
         "vars",
+        "resources",
         "rules",
         "places",
         "attach",
@@ -4792,8 +5138,34 @@
         "hud[]": "hud",
         "kingActions[]": "kingAction",
         "caps": "caps",
-        "game": "game"
+        "game": "game",
+        "resources[]": "resource"
       }
+    },
+    "resource": {
+      "fields": [
+        "id",
+        "name",
+        "plural",
+        "icon",
+        "color",
+        "start",
+        "cap"
+      ],
+      "children": {}
+    },
+    "boost": {
+      "fields": [
+        "id",
+        "label",
+        "description",
+        "cost",
+        "pay",
+        "for",
+        "status",
+        "icon"
+      ],
+      "children": {}
     },
     "attach": {
       "fields": [
@@ -4803,15 +5175,31 @@
         "statuses",
         "targeting",
         "rules",
+        "schedule",
         "light",
         "interact",
-        "pay"
+        "pay",
+        "boosts"
       ],
       "children": {
         "light": "light",
         "interact": "interact",
-        "pay[]": "pay"
+        "pay[]": "pay",
+        "boosts[]": "boost",
+        "schedule[]": "schedule"
       }
+    },
+    "schedule": {
+      "fields": [
+        "afterNight",
+        "beforeNight",
+        "every",
+        "from",
+        "until",
+        "do",
+        "if"
+      ],
+      "children": {}
     },
     "hud": {
       "fields": [
@@ -4977,6 +5365,26 @@
       ],
       "description": "Player units the logic spawned (without spawn `for`) that die. revive: they come back at dawn like the game's own troops (vanilla). remove: they stay dead and are removed at dawn."
     }
+  ],
+  "resourceIcons": [
+    "wood",
+    "ore",
+    "mana",
+    "flask",
+    "oil",
+    "frost",
+    "bolt",
+    "food",
+    "scroll",
+    "feather",
+    "chest",
+    "skull",
+    "star",
+    "crown",
+    "medal",
+    "anchor",
+    "energyCore",
+    "mithril"
   ],
   "presets": [
     {
@@ -5660,6 +6068,117 @@
         "mode": "{mode}",
         "speed": "{speed}",
         "wait": "{wait}"
+      }
+    },
+    {
+      "id": "ferry",
+      "name": "Ferry",
+      "description": "A deck that glides between docks at {speed} m/s, carrying who stands on it. Signal a dock's name (west, middle, east) to send it there. Drag its docks on the map.",
+      "category": "Logic",
+      "kind": "prop",
+      "params": {
+        "speed": {
+          "type": "number",
+          "default": 5,
+          "min": 0.1,
+          "description": "m/s."
+        },
+        "start": {
+          "type": "text",
+          "default": "west",
+          "description": "The dock it starts at."
+        }
+      },
+      "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+      },
+      "body": {
+        "box": [
+          6,
+          24
+        ],
+        "height": 1,
+        "walkable": true
+      },
+      "mover": {
+        "docks": {
+          "west": {
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          },
+          "middle": {
+            "offset": [
+              20,
+              0,
+              0
+            ]
+          },
+          "east": {
+            "offset": [
+              40,
+              0,
+              0
+            ]
+          }
+        },
+        "at": "{start}",
+        "speed": "{speed}"
+      }
+    },
+    {
+      "id": "drawbridge",
+      "name": "Drawbridge",
+      "description": "A bridge that sinks out of the way. Signals \"down\" (across) and \"sunk\" (away); units detour while it's gone.",
+      "category": "Logic",
+      "kind": "prop",
+      "params": {
+        "speed": {
+          "type": "number",
+          "default": 5,
+          "min": 0.1,
+          "description": "m/s."
+        },
+        "start": {
+          "type": "text",
+          "default": "down",
+          "description": "\"down\" or \"sunk\"."
+        }
+      },
+      "visual": {
+        "mesh": "mesh:Bridge",
+        "meshScale": 1.8
+      },
+      "body": {
+        "box": [
+          6,
+          24
+        ],
+        "height": 1,
+        "walkable": true
+      },
+      "mover": {
+        "docks": {
+          "down": {
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          },
+          "sunk": {
+            "offset": [
+              0,
+              -9,
+              0
+            ]
+          }
+        },
+        "at": "{start}",
+        "speed": "{speed}"
       }
     },
     {

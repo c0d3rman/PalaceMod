@@ -134,6 +134,8 @@ namespace PalaceMod.Builder.Studio
         {
             bool castle = items.Any(i => i.IsCastle);
             var targets = items.Where(i => !i.IsCastle && !(i.Kind == StudioItemKind.Slot && i.Locked)).ToList();
+            // A paired building's halves go together.
+            Buildings.BuildingSlots.WithPartners(targets);
             if (castle) Notify.Show("The castle can't be removed", NotifyKind.Info, 2f, "builder-studio");
             if (targets.Count == 0) return;
             // The host's own slots and spawn lines are removed from the map (or restored if they all were).
@@ -229,13 +231,15 @@ namespace PalaceMod.Builder.Studio
 
         /// <summary>The slot of a kind nearest a spot, to base a copy on (it unlocks along with its neighbours).</summary>
         public static string NearestBase(string type, Vector3 near) =>
-            StudioScene.Natives.Where(n => n.CanBase && n.Type == type).OrderBy(n => (n.Pos - near).sqrMagnitude).FirstOrDefault()?.Name;
+            StudioScene.Natives.Where(n => n.CanBase && n.Template == null && n.Type == type).OrderBy(n => n.Standard).ThenBy(n => (n.Pos - near).sqrMagnitude).FirstOrDefault()?.Name;
 
         // ---- Copy, paste, duplicate -------------------------------------------------------------------------------
 
         /// <summary>What's on the clipboard: slots as their base and props as their definition, relative to a centre.</summary>
         private sealed class Clip
         {
+            public string Template;  // a building of the pack's own, instead of a base
+            public string Id, Pair;  // the added slot copied, and the half it's the other half of
             public string Base;      // host slot name (slots) or PropDef base (props)
             public bool IsProp;
             public Vector3 Offset;
@@ -255,6 +259,7 @@ namespace PalaceMod.Builder.Studio
         private static List<Clip> Snapshot(IEnumerable<StudioItem> items, out Vector3 center)
         {
             var list = items.Where(i => i.Kind is StudioItemKind.Slot or StudioItemKind.Added or StudioItemKind.Prop).ToList();
+            Buildings.BuildingSlots.WithPartners(list);
             center = list.Count == 0 ? Vector3.zero : list.Aggregate(Vector3.zero, (a, i) => a + i.Pos) / list.Count;
             var lv = Studio.Level;
             var clips = new List<Clip>();
@@ -275,8 +280,8 @@ namespace PalaceMod.Builder.Studio
                     var ups = edit?.Upgrades ?? add?.Upgrades;
                     clips.Add(new Clip
                     {
-                        Base = n.Name, Offset = i.Pos - center, Yaw = i.Yaw,
-                        Upgrades = ups?.Select(u => u == null ? null : new UpgradeEdit { Cost = u.Cost }).ToList(),
+                        Base = n.Name, Template = n.Template, Id = add?.Id, Pair = add?.Pair, Offset = i.Pos - center, Yaw = i.Yaw,
+                        Upgrades = ups?.Select(u => u == null ? null : new UpgradeEdit { Cost = u.Cost, Pay = u.Pay == null ? null : new(u.Pay), Income = u.Income == null ? null : new(u.Income) }).ToList(),
                         Requires = (edit?.Requires ?? add?.Requires)?.Copy(),
                         UpgradeCap = edit?.UpgradeCap ?? add?.UpgradeCap,
                         Units = (edit?.Units ?? add?.Units)?.Select(u => (float[])u?.Clone()).ToList(),
@@ -304,8 +309,10 @@ namespace PalaceMod.Builder.Studio
             {
                 keys.Clear();
                 var made = new HashSet<string>();
+                var copies = new Dictionary<string, BuildSlotAdd>();
                 foreach (var c in clips)
                 {
+                    if (c.Template != null && Studio.Draft?.Pack.FindSlotTemplate(c.Template) == null) continue;
                     var pos = StudioScene.Ground(at + c.Offset);
                     if (c.IsProp)
                     {
@@ -322,11 +329,14 @@ namespace PalaceMod.Builder.Studio
                         string id = UniqueId("slot", lv, made);
                         made.Add(id);
                         var requires = c.Requires?.Copy() ?? (LevelBases.IsEmpty(lv) || BuildingRefs.IsBuilding(c.Base) ? LevelRequirements.CastleLevel(1) : null);
-                        lv.BuildSlots.Add.Add(new BuildSlotAdd { Id = id, Base = StudioScene.BaseRef(c.Base), Pos = LayoutScene.FromVector(pos), RotY = LayoutScene.Round(Mathf.Repeat(c.Yaw, 360f)), Upgrades = c.Upgrades, Requires = requires, UpgradeCap = c.UpgradeCap, Units = c.Units?.Select(u => (float[])u?.Clone()).ToList() });
+                        if (c.Template != null) requires ??= LevelRequirements.CastleLevel(1);
+                        lv.BuildSlots.Add.Add(new BuildSlotAdd { Id = id, Base = c.Template == null ? StudioScene.BaseRef(c.Base) : null, Template = c.Template, Pos = LayoutScene.FromVector(pos), RotY = LayoutScene.Round(Mathf.Repeat(c.Yaw, 360f)), Upgrades = c.Upgrades, Requires = requires, UpgradeCap = c.UpgradeCap, Units = c.Units?.Select(u => (float[])u?.Clone()).ToList() });
+                        if (c.Id != null) copies[c.Id] = lv.BuildSlots.Add[lv.BuildSlots.Add.Count - 1];
                         keys.Add("add:" + id);
                     }
                     Studio.RunPlaceHooks(lv, keys[keys.Count - 1]);
                 }
+                foreach (var c in clips) if (c.Pair != null && copies.TryGetValue(c.Id, out var half) && copies.TryGetValue(c.Pair, out var first)) half.Pair = first.Id;
             });
             foreach (var k in keys) Studio.RaiseItemPlaced(k);
             return keys;
@@ -388,11 +398,44 @@ namespace PalaceMod.Builder.Studio
                     }
                     while (list.Count <= level) list.Add(null);
                     int? c = cost != null && cost == item.BaseCosts[level] ? null : cost;
-                    if (c == null) { if (list[level] != null) list[level].Cost = null; if (list[level] != null && (list[level].Extra?.Count ?? 0) == 0) list[level] = null; }
+                    if (c == null) { if (list[level] != null) list[level].Cost = null; if (list[level] is { IsEmpty: true }) list[level] = null; }
                     else (list[level] ??= new UpgradeEdit()).Cost = c;
                     while (list.Count > 0 && list[list.Count - 1] == null) list.RemoveAt(list.Count - 1);
                 }
             }, coalesce: $"cost:{level}:{string.Join(",", slots.Select(s => s.Key))}");
+        }
+
+        private static List<UpgradeEdit> Upgrades(LevelDef lv, StudioItem item) => item.Kind == StudioItemKind.Slot
+            ? lv?.BuildSlots?.Edit?.FirstOrDefault(e => e?.Ref == item.Id)?.Upgrades : lv?.BuildSlots?.Add?.FirstOrDefault(a => a?.Id == item.Id)?.Upgrades;
+
+        /// <summary>What a slot's level costs (or adds per dawn) in one of the level's resources.</summary>
+        public static int Resource(StudioItem item, int level, bool income, string id)
+        {
+            var u = Upgrades(Studio.Level, item) is { } list && level < list.Count ? list[level] : null;
+            return (income ? u?.Income : u?.Pay) is { } map && map.TryGetValue(id, out int n) ? n : 0;
+        }
+
+        /// <summary>Sets that on several slots (0 removes it).</summary>
+        public static void SetResource(IReadOnlyList<StudioItem> items, int level, bool income, string id, int amount)
+        {
+            string label = income ? "Set resource income" : "Set resource price";
+            Studio.Edit(items.Count == 1 ? label : $"{label} on {items.Count} slots", lv =>
+            {
+                foreach (var item in items)
+                {
+                    var added = item.Kind == StudioItemKind.Added ? lv.BuildSlots?.Add?.FirstOrDefault(x => x?.Id == item.Id) : null;
+                    if (item.Kind == StudioItemKind.Added && added == null) continue;
+                    var list = added != null ? added.Upgrades ??= [] : SlotEdit(lv, item.Id).Upgrades ??= [];
+                    while (list.Count <= level) list.Add(null);
+                    var u = list[level] ??= new UpgradeEdit();
+                    var map = (income ? u.Income : u.Pay) ?? new Dictionary<string, int>();
+                    if (amount == 0) map.Remove(id); else map[id] = amount;
+                    if (map.Count == 0) map = null;
+                    if (income) u.Income = map; else u.Pay = map;
+                    if (u.IsEmpty) list[level] = null;
+                    while (list.Count > 0 && list[list.Count - 1] == null) list.RemoveAt(list.Count - 1);
+                }
+            }, coalesce: $"resource:{income}:{id}:{level}:{string.Join(",", items.Select(s => s.Key))}");
         }
 
         public static PropDef PropDef(StudioItem item) => Studio.Level?.Props?.FirstOrDefault(p => p?.Id == item.Id);

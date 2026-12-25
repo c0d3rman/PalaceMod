@@ -1826,6 +1826,7 @@ def _expand_json(root: dict, original: dict, issues, schema: Schema, library):
     each(root.get("units"), lambda o, p: ctx.owner(o, "units" + p, True))
     each(root.get("entities"), lambda o, p: ctx.owner(o, "entities" + p, True))
     each(root.get("statuses"), lambda o, p: ctx.owner(o, "statuses" + p, False))
+    each(root.get("slotTemplates"), lambda o, p: ctx.owner(o, "slotTemplates" + p, False))
 
     def level(lv, lp):
         logic = lv.get("logic")
@@ -2046,10 +2047,11 @@ def has_logic(pack: dict) -> bool:
     def count(k):
         v = _list(pack.get(k))
         return len(v) if v else 0
-    if count("entities") > 0 or count("statuses") > 0 or count("presets") > 0:
+    if count("entities") > 0 or count("statuses") > 0 or count("presets") > 0 or count("slotTemplates") > 0:
         return True
     for u in _list(pack.get("units")) or []:
-        if isinstance(u, dict) and any(u.get(k) is not None for k in ("rules", "vars", "labels", "targeting", "movement", "attacks", "statuses", "counterpart")):
+        if isinstance(u, dict) and any(u.get(k) is not None for k in ("rules", "vars", "labels", "targeting", "movement", "attacks", "statuses", "counterpart",
+                                                                     "phases", "bossBar")):
             return True
     return any(isinstance(l, dict) and l.get("logic") is not None for l in _list(pack.get("levels")) or [])
 
@@ -2147,6 +2149,7 @@ class _Walker:
             self.check_movement(_dict(u.get("movement")), p + ".movement", owner)
             self.check_attacks(_list(u.get("attacks")), p + ".attacks", owner)
             self.check_status_refs(u.get("statuses"), p + ".statuses")
+            self.check_phases(u, p, owner)
             if _dict(u.get("interact")) is not None:
                 self.check_interact(_dict(u.get("interact")), p + ".interact", self.scope(owner, None))
             self.check_parts(_list(u.get("parts")), p + ".parts", self.scope(owner, None))
@@ -2165,7 +2168,194 @@ class _Walker:
             self.check_preset_def(pr if isinstance(pr, dict) else None, f"presets[{i}]")
         for lv in self.levels:
             self.check_level(lv)
+        self.check_slot_templates()
         self.check_loops()
+
+    # ---- Slot templates (Model/Logic/LogicValidator.Slots.cs)
+
+    def between(self, v, lo, hi, p):
+        if _is_num(v) and not (lo <= v <= hi):
+            self.error(p, f"must be between {lo:g} and {hi:g}")
+
+    def check_slot_templates(self):
+        ids = set()
+        for i, t in enumerate(self.lst("slotTemplates")):
+            p = f"slotTemplates[{i}]"
+            if not isinstance(t, dict):
+                self.error(p, "is empty")
+                continue
+            tid = _s(t, "id")
+            if not ids_is_valid(tid):
+                self.error(p + ".id", _ID_MSG)
+            elif tid in ids:
+                self.error(p + ".id", f'"{tid}" is used twice')
+            ids.add(tid)
+            self.check_slot_template(t, p)
+        for i, lv in enumerate(self.lst("levels")):
+            adds = _list((_dict(lv.get("buildSlots")) or {}).get("add")) or [] if isinstance(lv, dict) else []
+            for j, a in enumerate(adds):
+                if isinstance(a, dict):
+                    self.check_placed_pair(adds, a, f"levels[{i}].buildSlots.add[{j}]")
+
+    def check_placed_pair(self, adds, a, p):
+        if a.get("template") is not None and a.get("base") is not None:
+            self.error(p + ".base", "give a base or a template, not both")
+        t = next((x for x in self.lst("slotTemplates") if _s(x, "id") == _s(a, "template") and _s(a, "template")), None)
+        aid, pair = _s(a, "id"), _s(a, "pair")
+        others = [x for x in adds if isinstance(x, dict) and x is not a]
+        if pair is not None:
+            other = next((x for x in adds if isinstance(x, dict) and _s(x, "id") == pair), None)
+            if _s(a, "template") is None:
+                self.error(p + ".pair", "only a slot template with a pair block comes in halves")
+            elif pair == aid:
+                self.error(p + ".pair", "names itself")
+            elif other is None:
+                self.error(p + ".pair", f'no added slot "{pair}" on this level')
+            elif _s(other, "template") != _s(a, "template"):
+                self.error(p + ".pair", f'"{pair}" isn\'t a "{_s(a, "template")}"')
+            elif _s(other, "pair") not in (None, aid) or any(_s(x, "id") != pair and _s(x, "pair") == pair for x in others):
+                self.error(p + ".pair", f'"{pair}" already belongs to another half')
+        if t is not None and _dict(t.get("pair")) is not None and pair is None and not any(_s(x, "pair") == aid for x in others):
+            self.warn(p + ".pair", f'"{_s(t, "id")}" comes in two halves; this one has no other half (add another and name it in "pair"), so it leads nowhere')
+
+    def check_slot_template(self, t, p):
+        if not (_s(t, "name") or "").strip():
+            self.warn(p + ".name", "has no name; the prompt shows its id")
+        owner = _Owner(p, "building", _var_set(t.get("vars")), rules=_list(t.get("rules")))
+        scope = self.scope(owner, None)
+        self.check_var_decls(t.get("vars"), p + ".vars")
+        self.check_labels(t.get("labels"), p + ".labels")
+        self.check_rules(owner)
+        parts = _list(t.get("parts"))
+        self.check_parts(parts, p + ".parts", scope)
+        names = _OSet()
+        for i, x in enumerate(parts or []):
+            n = _s(x, "name") or f"part{i + 1}"
+            if n in names:
+                self.error(f"{p}.parts[{i}].name", f'another part is named "{_s(x, "name")}"')
+            names.add(n)
+        self.check_look(t.get("visual"), p + ".visual")
+        self.check_look((_dict(t.get("empty")) or {}).get("visual"), p + ".empty.visual")
+        self.between(t.get("hp"), 1, 1000000, p + ".hp")
+        body = _dict(t.get("body")) or {}
+        box = body.get("box")
+        if box is not None and not (isinstance(box, list) and len(box) == 2 and all(_is_num(x) and 0.5 <= x <= 60 for x in box)):
+            self.error(p + ".body.box", "must be [width, depth], each 0.5 to 60 m")
+        self.between(body.get("height"), 0.2, 60, p + ".body.height")
+        pair = _dict(t.get("pair")) or {}
+        if pair.get("offset") is not None and not (isinstance(pair["offset"], list) and len(pair["offset"]) == 3):
+            self.error(p + ".pair.offset", "must be [x, y, z]")
+        self.between(pair.get("radius"), 0.5, 10, p + ".pair.radius")
+        levels = _list(t.get("levels")) or []
+        if not levels:
+            self.error(p + ".levels", "needs at least one level (the build)")
+        if len(levels) > 10:
+            self.error(p + ".levels", "at most 10 levels")
+        for i, l in enumerate(levels):
+            lp = f"{p}.levels[{i}]"
+            if not isinstance(l, dict):
+                self.error(lp, "is empty")
+                continue
+            self.between(l.get("cost"), 0, 1000, lp + ".cost")
+            self.between(l.get("days"), 0, 30, lp + ".days")
+            self.between(l.get("repeat"), 1, 30, lp + ".repeat")
+            if i < len(levels) - 1 and _is_num(l.get("repeat")) and l["repeat"] > 1:
+                self.error(lp + ".repeat", "only the last level can repeat")
+            self.check_slot_pay(l.get("pay"), lp + ".pay", scope)
+            self.check_step(l, lp, owner, names)
+            choices = _list(l.get("choices"))
+            if choices is None:
+                continue
+            if not 2 <= len(choices) <= 4:
+                self.error(lp + ".choices", "2 to 4 choices (or leave choices out)")
+            seen = set()
+            for c, ch in enumerate(choices):
+                cp = f"{lp}.choices[{c}]"
+                if not isinstance(ch, dict):
+                    self.error(cp, "is empty")
+                    continue
+                cid = _s(ch, "id")
+                if not ids_is_valid(cid) or cid in seen:
+                    self.error(cp + ".id", "each choice needs its own id (a-z, 0-9, '.', '_', '-')")
+                seen.add(cid)
+                if not (_s(ch, "label") or "").strip():
+                    self.warn(cp + ".label", "has no label; the popup shows its id")
+                icon, icons = _s(ch, "icon"), self.schema.data.get("resourceIcons") or []
+                if icon and icon.startswith("asset:"):
+                    if icon[6:] not in (_dict(self.pack.get("assets")) or {}):
+                        self.error(cp + ".icon", f'no asset "{icon[6:]}" in this pack\'s "assets"')
+                elif icon and icons and icon not in icons:
+                    self.error(cp + ".icon", f'no icon "{icon}" (built in: {", ".join(icons)}; or "asset:<key>")')
+                for f in ("cost", "pay", "days", "repeat"):
+                    if f in ch:
+                        self.error(f"{cp}.{f}", f'"{f}" belongs to the level: every choice costs the same (it\'s paid before the popup opens)')
+                self.check_step(ch, cp, owner, names)
+        if levels and isinstance(levels[0], dict):
+            first = [levels[0]] + [c for c in _list(levels[0].get("choices")) or [] if isinstance(c, dict)]
+            if not t.get("visual") and not any(x.get("visual") or x.get("gone") is True for x in first):
+                self.warn(p + ".visual", 'has no look: the finished building is invisible (give it a visual, parts, or "gone")')
+
+    def check_step(self, s, p, owner, parts):
+        self.check_look(s.get("visual"), p + ".visual")
+        self.between(s.get("hp"), -1000000, 1000000, p + ".hp")
+        for key in ("show", "hide"):
+            for i, n in enumerate(_strs(s.get(key)) or []):
+                if n not in parts:
+                    self.error(f"{p}.{key}[{i}]", f'no part named "{n}"' + suggest(n or "", parts))
+        inc = s.get("income")
+        if _is_num(inc):
+            self.between(inc, -1000, 1000, p + ".income")
+        elif isinstance(inc, dict):
+            for k, v in inc.items():
+                if not _is_num(v):
+                    self.error(f"{p}.income.{k}", "must be a number")
+                if k != "gold" and self.lst("levels") and k.lstrip("$") not in {r for l in self.lst("levels") if isinstance(l, dict) for r in resource_ids(l)}:
+                    self.error(f"{p}.income.{k}", f'no resource "{k.lstrip("$")}" (declare it in logic.resources)')
+        elif inc is not None:
+            self.error(p + ".income", 'must be a number of gold, or { "gold": 1, "<resource>": 1 }')
+        scope = self.scope(owner, self.schema.events["signal"])
+        for key in ("do", "undo"):
+            if _list(s.get(key)) is not None:
+                self.actions(_list(s[key]), f"{p}.{key}", scope, owner, set())
+        if s.get("undo") is not None and s.get("do") is None:
+            self.warn(p + ".undo", "undo takes back what `do` did, and there's no `do`")
+
+    def check_slot_pay(self, pay, p, scope):
+        if pay is None:
+            return
+        if isinstance(pay, list):
+            self.check_pay(pay, p, scope)
+        elif isinstance(pay, dict):
+            for k, v in pay.items():
+                self.check_resource(k, f"{p}.{k}")
+                if isinstance(v, str) and v.startswith("="):
+                    self.expression(v[1:], f"{p}.{k}", scope, NUMBER)
+                elif not _is_num(v) or v < 0:
+                    self.error(f"{p}.{k}", "must be a number, 0 or more")
+        else:
+            self.error(p, 'must be { "<resource>": amount } or a list of { var, amount, label }')
+
+    def check_resource(self, name, p):
+        name = name.lstrip("$")
+        if not _var_name_ok(name):
+            self.error(p, "a resource is a level variable: letters, digits and '_'")
+        elif self.lst("levels") and name not in self.all_level_vars:
+            self.error(p, f'no level variable "{name}" (declare it in logic.vars)')
+
+    def check_look(self, look, p):
+        looks = look if isinstance(look, list) else [look] if look is not None else []
+        if len(looks) > 24:
+            self.error(p, "at most 24 models in one look")
+        for i, v in enumerate(looks):
+            vp = f"{p}[{i}]" if len(looks) > 1 else p
+            if not isinstance(v, dict) or not _s(v, "mesh"):
+                self.error(vp + ".mesh", 'needs a model: "mesh:<scenery mesh>", "asset:<key>" or "vanilla:<unit id>"')
+                continue
+            if v.get("meshOffset") is not None and not (isinstance(v["meshOffset"], list) and len(v["meshOffset"]) == 3):
+                self.error(vp + ".meshOffset", "must be [x, y, z]")
+            self.between(v.get("meshScale"), 0.001, 1000, vp + ".meshScale")
+            if v.get("tint") is not None and not parse_color(v["tint"]):
+                self.error(vp + ".tint", f"must be a colour: {COLOR_HELP}")
 
     # ---- Declarations
 
@@ -2226,6 +2416,7 @@ class _Walker:
             logic = l["logic"]
             ctx = _LevelCtx(f"levels[{i}].logic", l)
             ctx.vars |= _keys(logic.get("vars"))
+            ctx.vars |= _OSet(resource_ids(l))
             self.all_level_vars |= ctx.vars
             for place in _list(logic.get("places")) or []:
                 if not isinstance(place, dict):
@@ -2894,7 +3085,7 @@ class _Walker:
                 self.error(pp + ".var", 'needs a level variable: "$name"')
                 continue
             if scope.level_vars is not None and v[1:] not in scope.level_vars:
-                self.error(pp + ".var", f'no level variable "{v[1:]}" (declare it in logic.vars)')
+                self.error(pp + ".var", f'no level variable "{v[1:]}" (declare it in logic.vars or logic.resources)')
             self.num(_lnum(x.get("amount")), pp + ".amount", scope, 0, 100000)
             lvl = x.get("level")
             if lvl is not None and not slot:
@@ -2927,6 +3118,39 @@ class _Walker:
                 v = x.get(k)
                 if isinstance(v, (int, float)) and not isinstance(v, bool) and (v < lo or (hi is not None and v > hi)):
                     self.error(f"{pp}.{k}", "must be 0..1" if hi is not None else "must be 0 or more")
+
+    def check_docks(self, mv, walkable, p):
+        """`mover.docks`: the twin of DockCheck.cs."""
+        docks = _dict(mv.get("docks"))
+        if docks is None:
+            for k in ("at", "riders", "barriers"):
+                if mv.get(k) is not None:
+                    self.warn(f"{p}.{k}", 'only does something with "docks"')
+            return
+        if not docks:
+            self.error(p + ".docks", "needs at least one dock")
+        if any(mv.get(k) is not None for k in ("path", "spin", "swing", "pose", "poses")):
+            self.error(p + ".docks", "a mover with docks can't also have path, spin, swing or pose")
+        if not walkable:
+            self.warn(p + ".docks", "the body isn't walkable, so nothing can stand on it: set body.walkable")
+        for name, d in docks.items():
+            dp = f"{p}.docks.{name}"
+            if not name.strip():
+                self.error(dp, "a dock needs a name")
+            if any(name in x for x in self.schema.inputs.values()):
+                self.error(dp, f'"{name}" is a built-in input; name the dock something else')
+            if not isinstance(d, dict):
+                continue
+            off, pos = _list(d.get("offset")), _list(d.get("pos"))
+            if off is not None and len(off) != 3:
+                self.error(dp + ".offset", "must be [x, y, z]")
+            if pos is not None and len(pos) not in (2, 3):
+                self.error(dp + ".pos", "must be [x, z] or [x, y, z]")
+            if off is not None and pos is not None:
+                self.warn(dp, "give offset or pos, not both (offset is ignored)")
+        at = _s(mv, "at")
+        if at is not None and docks and at not in docks:
+            self.error(p + ".at", f'no dock "{at}" (docks: {", ".join(docks)})')
 
     def check_path(self, path, p, scope):
         if path is _MISSING:
@@ -2966,6 +3190,68 @@ class _Walker:
                     self.error(ap + ".weapon", 'must be "inherit" or "vanilla:<weapon>"')
             if do is not None:
                 self.actions(do, ap + ".do", self.scope(owner, self.schema.events["attack"]), owner, set())
+
+    def check_phases(self, u: dict, unit: str, owner):
+        """LogicValidator.CheckPhases: a unit's boss phases and boss bar."""
+        bar = u.get("bossBar")
+        if bar is not None and not isinstance(bar, (bool, dict)):
+            self.error(unit + ".bossBar", 'must be true, false or {"name": "..."}')
+        phases = _list(u.get("phases"))
+        if phases is None:
+            return
+        scope = self.scope(owner, self.schema.events["phase"])
+        ids = [_s(x, "id") for x in phases if isinstance(x, dict) and _s(x, "id") is not None]
+        belows = [x.get("below") if isinstance(x, dict) else None for x in phases]
+
+        def fraction(v, path):
+            if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0 or v > 1):
+                self.error(path, "must be above 0 and at most 1 (a health fraction)")
+
+        for i, ph in enumerate(phases):
+            p = f"{unit}.phases[{i}]"
+            if not isinstance(ph, dict):
+                self.error(p, "is empty")
+                continue
+            pid, below, until, nxt = _s(ph, "id"), ph.get("below"), _dict(ph.get("until")), _s(ph, "next")
+            if not ids_is_valid(pid):
+                self.error(p + ".id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'")
+            elif pid == "none":
+                self.error(p + ".id", '"none" means no phase; pick another id')
+            elif any(pid in x for x in self.schema.inputs.values()):
+                self.error(p + ".id", f'"{pid}" is a built-in input, so the signal that starts it would do that too; pick another id')
+            elif any(isinstance(x, dict) and _s(x, "id") == pid for x in phases[:i]):
+                self.error(p + ".id", f'"{pid}" is used twice')
+            fraction(below, p + ".below")
+            if below is not None and belows.index(below) < i:
+                self.warn(p + ".below", f'"{_s(phases[belows.index(below)], "id")}" starts at the same mark: both start, in list order, and this one is what stays')
+            if ph.get("repeat") is True and below is None:
+                self.warn(p + ".repeat", "repeat only applies to a health mark (below)")
+            self.check_status_refs(ph.get("statuses"), p + ".statuses")
+            self.check_attacks(_list(ph.get("attacks")), p + ".attacks", owner)
+            self.check_movement(_dict(ph.get("movement")), p + ".movement", owner)
+            tint = _s(_dict(ph.get("visual")) or {}, "tint")
+            if tint is not None and not parse_color(tint):
+                self.error(p + ".visual.tint", "must be a colour: " + COLOR_HELP)
+            if until is not None:
+                if until.get("seconds") is None and until.get("hp") is None and until.get("signal") is None:
+                    self.error(p + ".until", "needs seconds, hp or signal")
+                self.num(_lnum(until.get("seconds")), p + ".until.seconds", scope, 0, 3600)
+                fraction(until.get("hp"), p + ".until.hp")
+                if until.get("signal") in ids:
+                    self.warn(p + ".until.signal", f'"{until["signal"]}" is a phase: the signal starts it, whatever phase it\'s in')
+            if nxt is not None:
+                if nxt not in ids:
+                    self.error(p + ".next", f'no phase "{nxt}"' + suggest(nxt, ids))
+                elif nxt == pid:
+                    self.error(p + ".next", "is the phase itself; leave until out to stay in it")
+                if until is None:
+                    self.warn(p + ".next", "never follows: the phase has no until")
+            sends: Set[str] = set()
+            self.actions(_list(ph.get("do")), p + ".do", scope, owner, sends)
+            self.actions(_list(ph.get("exit")), p + ".exit", scope, owner, set())
+            self.signal_edges.append((p, pid, sends))
+        if phases and all(b is None for b in belows):
+            self.warn(unit + ".phases", "no phase has a health mark (below): they only start by a signal of their id")
 
     def check_hidden_interact(self, pl: dict, p: str, ent: Optional[str], pkind: Optional[str]):
         """A place the king must walk up to and use, with nothing to see: the game draws a plain post for it."""
@@ -3086,6 +3372,8 @@ class _Walker:
                     self.error(pp + ".pos", "must be [x, y, z]")
                 if off is not None and ppos is not None:
                     self.warn(pp, "give offset or pos, not both")
+            self.enum(_s(mv, "riders"), p + ".mover.riders", ["carry", "ashore"])
+            self.check_docks(mv, _b(body, "walkable") is True, p + ".mover")
         ar = _dict(e.get("area"))
         if ar is not None:
             sh = _dict(ar.get("shape"))
@@ -3146,7 +3434,25 @@ class _Walker:
         self.check_targeting(_list(e.get("targeting")), p + ".targeting", owner)
         self.check_movement(_dict(e.get("movement")), p + ".movement", owner)
         self.check_status_refs(e.get("statuses"), p + ".statuses")
+        self.check_schedule(e, p, owner)
         self.check_rules(owner)
+
+    def check_schedule(self, e: dict, p: str, owner: _Owner, attach_key=None):
+        """`schedule` on a place, a template or an attached object (palace_schedule.check)."""
+        if _list(e.get("schedule")) is None:
+            return
+        if str(Path(__file__).parent) not in sys.path:
+            sys.path.insert(0, str(Path(__file__).parent))
+        import palace_schedule as ps
+        template = ps.template_of(self.pack, e.get("entity")) if attach_key is None and owner.level is not None else None
+        o = ps.Scheduled(attach_key or "place:", attach_key, e, template)
+        nights = ps.night_defs(self.pack, owner.level.def_) if owner.level is not None else []
+        ps.check(e["schedule"], o, p + ".schedule", (owner.rules or []) + (_list((template or {}).get("rules")) or []), len(nights),
+                 self.schema.inputs, suggest, self.error, self.warn,
+                 lambda src, path: self.expression(src, path, self.scope(owner, None), BOOL, "a schedule's if"))
+        if attach_key is not None:
+            for message in ps.closed_lines(o, nights):
+                self.warn(p + ".schedule", message)
 
     def check_status(self, s: Optional[dict], p: str):
         if s is None:
@@ -3338,6 +3644,7 @@ class _Walker:
                 if not (key == "castle" or key.startswith(("slot:", "add:"))):
                     self.error(ap + ".pay", "item costs go on a build slot (slot:, add: or castle)")
                 self.check_pay(_list(a.get("pay")), ap + ".pay", self.scope(owner, None), slot=True)
+            self.check_schedule(a, ap, owner, key)
             self.check_rules(owner)
         self.check_rules(level_owner)
 
@@ -3394,6 +3701,8 @@ def validate_logic(pack_json: dict, issues: list, library_presets=None, schema: 
     Checks that need the game (vanilla units and weapons, other installed packs, host slot names) are skipped;
     names {"effects": [...], "sounds": [...]} (the ref cache's lists) turns on the effect and sound name checks."""
     sc = _schema(schema)
+    if isinstance(pack_json, dict):
+        validate_resources(pack_json, issues, sc.data.get("resourceIcons") or [])
     if not isinstance(pack_json, dict) or not has_logic(pack_json):
         return issues
     expanded = expand_presets(pack_json, issues, library_presets, sc)
@@ -3402,6 +3711,138 @@ def validate_logic(pack_json: dict, issues: list, library_presets=None, schema: 
     _Walker(pack_json, expanded, issues, sc, names).run()
     unknown_fields(pack_json, "pack", "", issues, sc)
     return issues
+
+
+def _dicts(x):
+    """(index, item) of a list's objects."""
+    return [(i, y) for i, y in enumerate(x) if isinstance(y, dict)] if isinstance(x, list) else []
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def resource_ids(level):
+    logic = level.get("logic") if isinstance(level, dict) else None
+    return [r["id"] for _, r in _dicts((logic or {}).get("resources")) if isinstance(r.get("id"), str)]
+
+
+def validate_resources(pack: dict, issues: list, icons):
+    """ResourceValidator.Check: level resources, drops, `income` and `pay` maps, boosts."""
+    def error(p, m):
+        issues.append(("error", p, m))
+
+    def whole(v, lo, hi, p):
+        if v is not None and (not _number(v) or v != int(v) or v < lo or v > hi):
+            error(p, f"must be a whole number between {lo} and {hi}")
+            return False
+        return True
+
+    levels = _dicts(pack.get("levels"))
+    declared = {r for _, l in levels for r in resource_ids(l)}
+
+    def drops(lst, p):
+        for i, d in enumerate(lst if isinstance(lst, list) else []):
+            dp = f"{p}[{i}]"
+            if not isinstance(d, dict) or not d.get("resource"):
+                error(dp + ".resource", "needs a resource's id")
+                continue
+            if levels and d["resource"] not in declared:
+                issues.append(("warning", dp + ".resource",
+                               f'no level in this pack declares the resource "{d["resource"]}" (logic.resources), so nothing drops'))
+            whole(d.get("amount"), 1, 100, dp + ".amount")
+            c = d.get("chance")
+            if c is not None and not (_number(c) and 0 < c <= 1):
+                error(dp + ".chance", "must be above 0 and at most 1")
+
+    for i, u in _dicts(pack.get("units")):
+        drops(u.get("drops"), f"units[{i}].drops")
+    for i, ws in _dicts(pack.get("waveSets")):
+        for n, night in _dicts(ws.get("nights")):
+            for s, sp in _dicts(night.get("spawns")):
+                drops(sp.get("drops"), f"waveSets[{i}].nights[{n}].spawns[{s}].drops")
+
+    statuses = {s.get("id") for _, s in _dicts(pack.get("statuses"))}
+    assets = pack.get("assets") if isinstance(pack.get("assets"), dict) else {}
+
+    def picture(icon, p):
+        if isinstance(icon, str) and icon.startswith("asset:"):
+            a = assets.get(icon[6:])
+            if a is None:
+                error(p, f'no asset "{icon[6:]}" in this pack\'s "assets"')
+            elif isinstance(a, dict) and a.get("path") and not str(a["path"]).lower().endswith(".png"):
+                error(p, f'asset "{icon[6:]}" ({a["path"]}) must be a .png file')
+        elif icon is not None and icons and icon not in icons:
+            error(p, f'no icon "{icon}" (built in: {", ".join(icons)}; or "asset:<key>")')
+
+    for i, l in levels:
+        p, logic, ids = f"levels[{i}]", l.get("logic") if isinstance(l.get("logic"), dict) else {}, set()
+        for r, res in enumerate(logic.get("resources") or []):
+            rp = f"{p}.logic.resources[{r}]"
+            if not isinstance(res, dict):
+                error(rp, "is empty")
+                continue
+            rid = res.get("id")
+            if not isinstance(rid, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", rid):
+                error(rp + ".id", "must be letters, digits and '_', starting with a letter (it is the level variable $id)")
+            elif rid == "gold":
+                error(rp + ".id", "gold is the game's own; pick another id")
+            elif rid in ids:
+                error(rp + ".id", f'"{rid}" is used twice')
+            else:
+                ids.add(rid)
+                if rid in (logic.get("vars") or {}):
+                    error(rp + ".id", f'"{rid}" is also in logic.vars; a resource is its own variable (its start value is `start`)')
+            picture(res.get("icon"), rp + ".icon")
+            if res.get("color") is not None and not parse_color(res["color"]):
+                error(rp + ".color", f'"{res["color"]}" isn\'t a colour (use {COLOR_HELP})')
+            whole(res.get("cap"), 1, 1000000, rp + ".cap")
+            if whole(res.get("start"), 0, 1000000, rp + ".start") and _number(res.get("cap")) and (res.get("start") or 0) > res["cap"]:
+                error(rp + ".start", f"is above the cap ({res['cap']})")
+
+        def amounts(m, mp, least, gold):
+            for k, v in (m.items() if isinstance(m, dict) else []):
+                if k == "gold":
+                    error(mp + ".gold", gold)
+                elif k not in ids:
+                    error(f"{mp}.{k}", f'no resource "{k}" in this level (logic.resources)')
+                else:
+                    whole(v if v is not None else "", least, 10000, f"{mp}.{k}")
+
+        for part in ("edit", "add"):
+            for j, s in _dicts((l.get("buildSlots") or {}).get(part)):
+                for u, up in _dicts(s.get("upgrades")):
+                    q = f"{p}.buildSlots.{part}[{j}].upgrades[{u}]"
+                    amounts(up.get("pay"), q + ".pay", 1, "gold goes in `cost`")
+                    amounts(up.get("income"), q + ".income", -10000, "a building's gold income is the game's own; list resources here")
+
+        for key, a in (logic.get("attach") or {}).items():
+            boosts = a.get("boosts") if isinstance(a, dict) else None
+            if boosts is None:
+                continue
+            bp = f'{p}.logic.attach["{key}"].boosts'
+            if not (key == "castle" or key.startswith(("slot:", "add:"))):
+                error(bp, "boosts go on a building (slot:, add: or castle)")
+            if len(boosts) > 4:
+                error(bp, "at most 4 boosts (the game's choice popup shows 4)")
+            seen = set()
+            for b, x in enumerate(boosts):
+                xp = f"{bp}[{b}]"
+                if not isinstance(x, dict) or not x.get("id") or x["id"] in seen:
+                    error(xp + ".id", "each boost needs its own id")
+                    if not isinstance(x, dict):
+                        continue
+                seen.add(x.get("id"))
+                if not x.get("status"):
+                    error(xp + ".status", "needs the status it gives the building")
+                elif x["status"] not in statuses:
+                    error(xp + ".status", f'no status "{x["status"]}" in this pack')
+                whole(x.get("cost"), 0, 10000, xp + ".cost")
+                amounts(x.get("pay"), xp + ".pay", 1, "gold goes in `cost`")
+                picture(x.get("icon"), xp + ".icon")
+                f = x.get("for")
+                if f is not None and f != "night" and not (_number(f) and 1 <= f <= 3600):
+                    error(xp + ".for", 'must be "night" or 1 to 3600 seconds')
 
 
 def unknown_fields(node, comp: str, path: str, issues: list, schema: Optional[Schema] = None):

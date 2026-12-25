@@ -100,7 +100,7 @@ namespace PalaceMod.Builder.Studio
                             break;
                         default:
                             var browser = StudioServices.AssetBrowser ?? throw new InvalidOperationException("no library");
-                            var item = browser.Query(null, null).FirstOrDefault(x => x.Id == what || x.Name == what) ?? throw new ArgumentException("no library item " + what);
+                            var item = browser.Query(null, null).FirstOrDefault(x => x.Id == what || x.Name == what || x.Id == args[2]) ?? throw new ArgumentException("no library item " + what);
                             StudioPalette.ArmLibrary(browser, item);
                             break;
                     }
@@ -198,7 +198,7 @@ namespace PalaceMod.Builder.Studio
             foreach (var k in args.Skip(from))
             {
                 if (StudioScene.Find(k) != null) yield return k;
-                else if (StudioScene.Items.FirstOrDefault(i => i.Id == k || i.Name == k.Replace('_', ' ')) is { } item) yield return item.Key;
+                else if (StudioScene.Items.FirstOrDefault(i => i.Id == k || i.Name == k.Replace('_', ' ') || i.Id == k.Replace('_', ' ')) is { } item) yield return item.Key;
                 else throw new ArgumentException($"no item \"{k}\" (keys look like slot:<name>, add:<id>, prop:<id>, line:<name>, group:<id>)");
             }
         }

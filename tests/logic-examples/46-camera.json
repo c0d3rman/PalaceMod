@@ -1,0 +1,46 @@
+{
+  "example": 46,
+  "title": "A lever opens a gate and the camera shows it",
+  "doc": "docs/builder-primitives.md 8: two `camera` cues queue, hold the king still and unhurt, and give him back afterwards; the level's clock goes on",
+  "pack": {
+    "format": "palace-builder",
+    "version": 3,
+    "id": "fixture.ex46",
+    "name": "Example 46: Camera cue",
+    "entities": [
+      { "id": "ex46-gate", "name": "Gate", "kind": "prop", "body": { "radius": 1.5 } }
+    ],
+    "levels": [
+      {
+        "id": "ex46",
+        "name": "Example 46: Camera cue",
+        "host": "Nordfels",
+        "logic": {
+          "vars": { "ticks": 0, "hp": 0, "heldHurt": -1, "freeHurt": 0 },
+          "places": [ { "id": "gate", "entity": "ex46-gate", "pos": [30, 0, 10] } ],
+          "rules": [
+            { "when": { "on": "signal", "name": "show" }, "do": [
+              { "do": "camera", "at": "@gate", "zoom": 1.6, "seconds": 2 },
+              { "do": "camera", "at": "castle", "zoom": 1.2, "seconds": 2, "out": 1 }
+            ] },
+            { "when": { "on": "varChanged", "name": "ticks" }, "if": "$ticks == 4", "do": [
+              { "do": "damage", "target": "king", "amount": 2 },
+              { "do": "setVar", "name": "heldHurt", "value": "$hp - king.hp" }
+            ] },
+            { "when": { "on": "every", "seconds": 0.5 }, "do": [ { "do": "addVar", "name": "ticks", "value": 1 } ] }
+          ]
+        }
+      }
+    ]
+  },
+  "play": {
+    "steps": [
+      { "cmd": "agent build castle" },
+      { "do": [ { "do": "setVar", "name": "$hp", "value": "king.hp" }, { "do": "signal", "name": "show" }, { "do": "setVar", "name": "$ticks", "value": 0 } ] },
+      { "wait": 1.2 },
+      { "expect": "$heldHurt == 0 and $ticks >= 14 and $freeHurt == 0", "within": 12 },
+      { "do": [ { "do": "damage", "target": "king", "amount": 2 }, { "do": "setVar", "name": "$freeHurt", "value": "$hp - king.hp" } ] },
+      { "expect": "$freeHurt > 1", "within": 1 }
+    ]
+  }
+}

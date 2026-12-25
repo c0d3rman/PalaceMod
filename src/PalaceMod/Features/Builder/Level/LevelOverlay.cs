@@ -74,10 +74,16 @@ namespace PalaceMod.Builder.Level
             // New slots: clone first (so they can unlock each other), then wire requirements, then activate.
             var holder = new GameObject("PalaceBuilder holder");
             holder.SetActive(false);
-            var clones = new List<(BuildSlotAdd def, BuildSlot slot, Transform parent)>();
+            var clones = new List<(BuildSlotAdd def, SlotCopy.Result copy, Transform parent)>();
             foreach (var add in level.BuildSlots?.Add ?? [])
             {
                 if (add?.Id == null) continue;
+                if (add.Template != null)
+                {
+                    if (TemplateClone(scene, pack, level, add, holder.transform, issues) is { } made)
+                        clones.Add((add, made, all.FirstOrDefault(LayoutScene.IsCastle)?.transform.parent));
+                    continue;
+                }
                 var baseRef = ContentRef.Parse(add.Base ?? "");
                 BuildSlot source;
                 Transform parent;
@@ -92,31 +98,47 @@ namespace PalaceMod.Builder.Level
                 {
                     if (baseRef.Kind != RefKind.Scene || !slots.TryGetValue(baseRef.Id, out source)) { issues.Add(Warn($"slot \"{add.Id}\": no build slot \"{add.Base}\" on {level.Host} to copy")); continue; }
                     if (!LayoutScene.CanBeBase(source)) { issues.Add(Warn($"slot \"{add.Id}\": {source.name} can't be copied")); continue; }
-                    parent = source.transform.parent;
+                    parent = SlotCopy.Group(source).parent;
                 }
-                var go = UnityEngine.Object.Instantiate(source.gameObject, holder.transform);
+                // With what it keeps beside it (a geyser trap's geysers); see SlotCopy.
+                var copy = SlotCopy.Clone(source, holder.transform);
+                var clone = copy.Slot;
+                if (baseRef.Kind == RefKind.Building) BuildingPrefabs.Complete(clone);
+                var go = clone.gameObject;
                 go.name = LayoutScene.AddedPrefix + add.Id;
-                LayoutScene.DropRuntimeChildren(go);
-                go.transform.SetPositionAndRotation(LayoutScene.ToVector(add.Pos), LayoutScene.WithYaw(source.transform.rotation, add.RotY));
+                if (copy.Root != go) copy.Root.name = LayoutScene.AddedPrefix + add.Id + " group";
+                foreach (var other in copy.Others) other.name = LayoutScene.AddedPrefix + add.Id + " " + other.name;
+                LayoutScene.DropRuntimeChildren(copy.Root);
+                copy.Place(LayoutScene.ToVector(add.Pos), LayoutScene.WithYaw(source.transform.rotation, add.RotY));
                 LayoutScene.SetGuid(go, LayoutScene.Guid(pack.Id, level.Id, add.Id));
-                var clone = go.GetComponent<BuildSlot>();
                 WalkableDeck(clone);
                 if (UnitHomes.ApplyOffsets(clone, add.Units) > 0) units++;
                 ApplyCosts(clone, add.Upgrades);
-                clones.Add((add, clone, parent));
+                clones.Add((add, copy, parent));
             }
 
-            wired = ApplyRequirements(level, host, slots, clones.ToDictionary(c => SlotRefs.Added(c.def.Id), c => c.slot, StringComparer.Ordinal), issues);
+            Templates.SlotPairs.Join(level, clones.Select(c => (c.def, c.copy.Slot)));
 
-            foreach (var (_, clone, parent) in clones)
+            wired = ApplyRequirements(level, host, slots, clones.ToDictionary(c => SlotRefs.Added(c.def.Id), c => c.copy.Slot, StringComparer.Ordinal), issues);
+
+            foreach (var (_, copy, parent) in clones)
             {
-                clone.transform.SetParent(parent, true);
-                if (parent == null && clone.gameObject.scene != scene) SceneManager.MoveGameObjectToScene(clone.gameObject, scene);
+                // A copy's other slots (a tunnel's second door) unlock with it, not with what unlocks the source's.
+                foreach (var other in copy.Others)
+                {
+                    if (other.ActivatorBuilding != null && other.ActivatorBuilding.transform.IsChildOf(copy.Root.transform)) continue;
+                    other.SetActivatorBuilding(copy.Slot.ActivatorBuilding);
+                    other.ActivatorLevel = copy.Slot.ActivatorLevel;
+                    other.StartDeactivated = copy.Slot.StartDeactivated;
+                }
+                var root = copy.Root;
+                root.transform.SetParent(parent, true);
+                if (parent == null && root.scene != scene) SceneManager.MoveGameObjectToScene(root, scene);
                 added++;
             }
             UnityEngine.Object.Destroy(holder);
             // The game loaded its match save before these existed: let it save and load them too (retry day, savestates).
-            int loadedSlots = AddedSlotSaves.Join(scene, pack.Id, level.Id, clones.Select(c => (c.def.Id, c.slot.gameObject)));
+            int loadedSlots = AddedSlotSaves.Join(scene, pack.Id, level.Id, clones.Select(c => (c.def.Id, c.copy.Slot.gameObject, c.copy.Root)));
 
             // Removals: deactivated before Start so the slot never registers; slots it unlocks never appear.
             var removals = new List<BuildSlot>();
@@ -177,8 +199,30 @@ namespace PalaceMod.Builder.Level
 
             ScanAfterFrame = Time.frameCount + 2;
             ScanHost = level.Host;
+            GroundGraphs.DecksToCome = (level.Logic?.Places ?? []).Any(p => p != null && (p.Body ?? (p.Entity != null ? pack.FindEntity(p.Entity)?.Body : null))?.Walkable == true);
             Log.For<BuilderManager>().Info($"level {pack.Id}/{level.Id} on {level.Host}{(level.Base != null ? $" ({level.Base})" : "")}: {moved} slots moved, {added} added, {removed} removed, " +
                 $"{wired} requirements set, {lines} spawn lines moved, {newLines} added, {gone} removed, {props} props{(units > 0 ? $", {units} slots' units placed" : "")}{(loadedSlots > 0 ? $", {loadedSlots} added-slot save entities loaded" : "")}{(hidden > 0 ? $", {hidden} scenery renderers hidden" : "")}");
+        }
+
+        /// <summary>A slot built from the pack's template (Level/Templates), posed, named and priced like a copied one.</summary>
+        private static SlotCopy.Result TemplateClone(Scene scene, DesignPack pack, LevelDef level, BuildSlotAdd add, Transform holder, List<ValidationIssue> issues)
+        {
+            var t = pack.FindSlotTemplate(add.Template);
+            if (t == null || Model.Logic.SlotTemplates.Purchases(t).Count == 0) { issues.Add(Warn($"slot \"{add.Id}\": no slot template \"{add.Template}\" with levels in this pack")); return null; }
+            var notes = new List<string>();
+            SlotCopy.Result made;
+            Assets.AssetVisuals.BuildingScene = scene;
+            try { made = Templates.SlotChassis.Build(pack, t, add, holder, notes); }
+            finally { Assets.AssetVisuals.BuildingScene = null; }
+            foreach (var note in notes.Distinct()) issues.Add(Warn($"slot \"{add.Id}\" ({add.Template}): {note}"));
+            if (made == null) return null;
+            made.Slot.name = LayoutScene.AddedPrefix + add.Id;
+            made.Root.name = LayoutScene.AddedPrefix + add.Id + " group";
+            made.Place(LayoutScene.ToVector(add.Pos), Quaternion.Euler(0f, add.RotY, 0f));
+            LayoutScene.SetGuid(made.Slot.gameObject, LayoutScene.Guid(pack.Id, level.Id, add.Id));
+            if (add.Pair == null) ApplyCosts(made.Slot, Model.Logic.SlotTemplates.PlacedCosts(t, add.Upgrades)); // the other half is free
+            Templates.TemplateSlot.All.Add(made.Slot.GetComponent<Templates.TemplateSlot>());
+            return made;
         }
 
         /// <summary>The empty base's look: the scenery hidden (and, for a flat field, the ground replaced).</summary>
@@ -216,7 +260,7 @@ namespace PalaceMod.Builder.Level
             foreach (var a in level.BuildSlots?.Add ?? [])
                 if (a?.Id != null && clones.ContainsKey(SlotRefs.Added(a.Id)))
                     if (a.Requires != null) wanted[SlotRefs.Added(a.Id)] = a.Requires;
-                    else if (LevelBases.IsEmpty(level) || BuildingRefs.IsBuilding(a.Base)) wanted[SlotRefs.Added(a.Id)] = LevelRequirements.CastleLevel(1);
+                    else if (LevelBases.IsEmpty(level) || BuildingRefs.IsBuilding(a.Base) || a.Template != null) wanted[SlotRefs.Added(a.Id)] = LevelRequirements.CastleLevel(1);
 
             // Drop what can't be applied, and loops (checked against the whole graph, host prerequisites included).
             foreach (var key in wanted.Keys.ToList())
@@ -352,6 +396,7 @@ namespace PalaceMod.Builder.Level
 
         private static void ApplyCosts(BuildSlot slot, List<UpgradeEdit> edits)
         {
+            Logic.Bodies.SlotResources.Apply(slot, edits);
             if (edits == null || slot == null) return;
             for (int i = 0; i < edits.Count && i < slot.OwnUpgrades.Count; i++)
                 if (edits[i]?.Cost is int cost) slot.OwnUpgrades[i].cost = Math.Max(0, cost);

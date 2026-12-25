@@ -1,0 +1,76 @@
+{
+  "example": 47,
+  "title": "A boss with phases and a boss bar",
+  "doc": "docs/builder-primitives.md 5: phases start at a health mark or a signal and end at their `until`; a hit past two marks goes through both; a mark works once; a killed boss leaves no phase; two bosses keep their own",
+  "pack": {
+    "format": "palace-builder",
+    "version": 3,
+    "id": "fixture.ex47",
+    "name": "Example 47: Phases",
+    "statuses": [
+      { "id": "ex47-armour", "name": "Armour", "mods": { "damageTaken": { "mult": 0.5 } } },
+      { "id": "ex47-haste", "name": "Haste", "mods": { "moveSpeed": { "mult": 2 } } }
+    ],
+    "units": [
+      {
+        "id": "ex47-warden", "name": "The Warden", "base": "vanilla:E Melee", "labels": ["warden"],
+        "stats": { "maxHp": 1000 },
+        "vars": { "log": "''" },
+        "bossBar": true,
+        "movement": { "mode": "hold" },
+        "phases": [
+          {
+            "id": "guarded", "name": "Guarded", "below": 0.75, "statuses": ["ex47-armour"], "visual": { "tint": "#88aaff" }, "until": { "seconds": 1 },
+            "do": [ { "do": "setVar", "name": "log", "value": "=self.$log + ' guarded'" } ], "exit": [ { "do": "setVar", "name": "log", "value": "=self.$log + ' unguarded'" } ]
+          },
+          {
+            "id": "shell", "name": "Shelled", "below": 0.5, "statuses": ["ex47-armour"], "until": { "hp": 0.6 }, "next": "rage",
+            "attacks": [ { "id": "nova", "replace": true, "when": "always", "range": 200, "cooldown": 0.5, "targeting": [ { "filter": "building" } ], "do": [ { "do": "addVar", "name": "$novas" } ] } ],
+            "do": [ { "do": "setVar", "name": "log", "value": "=self.$log + ' shell'" } ]
+          },
+          { "id": "rage", "name": "Furious", "statuses": ["ex47-haste"], "movement": { "speed": 9 }, "do": [ { "do": "setVar", "name": "log", "value": "=self.$log + ' rage'" } ] }
+        ]
+      }
+    ],
+    "levels": [
+      {
+        "id": "ex47",
+        "name": "Example 47: Phases",
+        "host": "Nordfels",
+        "logic": {
+          "vars": { "novas": 0, "started": 0, "deaths": 0 },
+          "rules": [
+            { "when": { "on": "phase", "of": "#warden" }, "if": "event.name != 'none'", "do": [ { "do": "addVar", "name": "$started" } ] },
+            { "when": { "on": "death", "of": "#warden" }, "do": [ { "do": "addVar", "name": "$deaths" } ] }
+          ]
+        }
+      }
+    ]
+  },
+  "play": {
+    "steps": [
+      { "cmd": "agent build castle" },
+      { "cmd": "agent invulnerable on" },
+      { "cmd": "agent god on" },
+      { "cmd": "night" },
+      { "do": [ { "do": "spawnGroup", "unit": "ex47-warden", "count": 1, "at": "vec(30, 10)" } ] },
+      { "expect": "count('#warden') == 1 and nearest('#warden', 500).phase == 'none'", "within": 5 },
+      { "do": [ { "do": "damage", "target": "nearest('#warden', 500)", "amount": 300 } ] },
+      { "expect": "nearest('#warden', 500).$log == ' guarded unguarded' and nearest('#warden', 500).phase == 'none' and nearest('#warden', 500).damageTaken == 1", "within": 5 },
+      { "do": [ { "do": "heal", "target": "nearest('#warden', 500)", "amount": 1000 }, { "do": "damage", "target": "nearest('#warden', 500)", "amount": 300 } ] },
+      { "expect": "$started == 1 and nearest('#warden', 500).phase == 'none'", "within": 1 },
+      { "do": [ { "do": "damage", "target": "nearest('#warden', 500)", "amount": 300 } ] },
+      { "expect": "nearest('#warden', 500).phase == 'shell' and nearest('#warden', 500).damageTaken == 0.5 and $novas >= 2", "within": 5 },
+      { "do": [ { "do": "heal", "target": "nearest('#warden', 500)", "amount": 300 } ] },
+      { "expect": "nearest('#warden', 500).phase == 'rage' and nearest('#warden', 500).moveSpeed == 18 and nearest('#warden', 500).damageTaken == 1", "within": 2 },
+      { "do": [ { "do": "kill", "target": "nearest('#warden', 500)" } ] },
+      { "expect": "count('#warden') == 0 and $deaths == 1 and $started == 3", "within": 3 },
+      { "do": [ { "do": "spawnGroup", "unit": "ex47-warden", "count": 1, "at": "vec(30, 10)" }, { "do": "spawnGroup", "unit": "ex47-warden", "count": 1, "at": "vec(14, 10)" } ] },
+      { "expect": "count('#warden') == 2", "within": 5 },
+      { "do": [ { "do": "damage", "target": "nearest('#warden', 500)", "amount": 600 } ] },
+      { "expect": "nearest('#warden', 500).phase == 'shell' and $started == 5", "within": 2 },
+      { "do": [ { "do": "signal", "name": "rage", "to": "all" } ] },
+      { "expect": "nearest('#warden', 500).phase == 'rage' and $started == 7", "within": 2 }
+    ]
+  }
+}

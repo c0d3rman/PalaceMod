@@ -43,8 +43,8 @@ using UnityEngine;
     those listeners' targets join the globals, and undo is refused once a newer tower or unit has started with the
     upgrade's effect built in. A tunnel builds its other end in the same call, so both ends are one action. The Veteran
     perk promotes units a frame after an upgrade; undo demotes the extra ones first. Boosting a building
-    (BuildSlot.ApplyBoost) and powering the Ancient Cannon are actions of their own, undone by the game's own way of
-    ending them. A research boost that finishes the research can't be undone.
+    (BuildSlot.ApplyBoost), powering the Ancient Cannon and opening or closing a drawbridge for a price are actions of
+    their own, undone by the game's own way of ending them. A research boost that finishes the research can't be undone.
 
     Undo is LIFO and limited to the current day (the stack is cleared when night starts, the level changes or a
     savestate loads). It refunds exactly the coins or cores paid (counted from the coin slots), without counting them as new
@@ -264,6 +264,7 @@ namespace PalaceMod
             public BuildSlot Root;
             public string Name;
             public int Cost, Cores;   // paid: one or the other
+            public List<Builder.Logic.Bodies.BuilderInteractor.PayItem> Resources = [];   // paid too, on custom levels
             public int LevelBefore, LevelAfter;
             public Choice Choice;
             public string Label;
@@ -412,6 +413,7 @@ namespace PalaceMod
         /// <summary>The other end of a Craaghelm tunnel, which is built along with this one, or null.</summary>
         private static BuildSlot TunnelEnd(BuildSlot slot)
         {
+            if (Builder.Level.Templates.TemplateSlot.Of(slot) is { } template) return template.Partner != null ? template.Partner.Slot : null;
             var tunnel = slot.GetComponentsInChildren<Tunnel>(true).FirstOrDefault(t => tunnelSlot.GetValue(t) as BuildSlot == slot || t.gameObject == slot.gameObject);
             return tunnel != null && tunnelPair.GetValue(tunnel) is Tunnel pair && pair != null
                 ? tunnelSlot.GetValue(pair) as BuildSlot ?? pair.GetComponent<BuildSlot>() : null;
@@ -601,6 +603,7 @@ namespace PalaceMod
             if (action.Slots[0].Hp != null && action.LevelBefore > 0 && action.Slots[0].HpValue <= 0f)
                 MarkUnrevertible(action, "it was knocked out");
             CheckNewObjects(action, action.NewObjects);
+            if (Builder.Level.Templates.TemplateSlot.UndoBlocker(root) is { } blocker) MarkUnrevertible(action, blocker);
 
             action.SettleFrame = Time.frameCount + SettleFrames;
             stack.Add(action);
@@ -793,9 +796,28 @@ namespace PalaceMod
         }
 
         /// <summary>" (+5 gold)", " (+2 energy cores)" or nothing.</summary>
-        private static string Refunded(UndoAction a) => a.Cores > 0 ? $" (+{a.Cores} energy core{(a.Cores == 1 ? "" : "s")})" : a.Cost > 0 ? $" (+{a.Cost} {Currency.Name})" : "";
+        private static string Refunded(UndoAction a)
+        {
+            var parts = a.Resources.Select(p => $"+{p.Amount:0.##} {p.Rich}").ToList();
+            if (a.Cost > 0) parts.Insert(0, $"+{a.Cost} {Currency.Name}");
+            if (a.Cores > 0) parts.Insert(0, $"+{a.Cores} energy core{(a.Cores == 1 ? "" : "s")}");
+            return parts.Count > 0 ? $" ({string.Join(", ", parts)})" : "";
+        }
 
-        private static string Amount(UndoAction a) => a.Cores > 0 ? $"{a.Cores} cores" : a.Cost.ToString();
+        private static string Amount(UndoAction a) => string.Join(" + ", a.Resources.Select(p => $"{p.Amount:0.##} {p.Label}")
+            .Prepend(a.Cores > 0 ? $"{a.Cores} cores" : a.Cost > 0 || a.Resources.Count == 0 ? a.Cost.ToString() : null).Where(x => x != null));
+
+        /// <summary>SlotPayManager took these for <paramref name="slot"/>'s build or upgrade: undoing it gives them back.
+        /// The purchase may still be waiting for its postfix, or already be recorded.</summary>
+        internal static void NotePaid(BuildSlot slot, List<Builder.Logic.Bodies.BuilderInteractor.PayItem> pays)
+        {
+            var root = RootOf(slot);
+            var action = pending is { } p && p.Root == root ? p : window?.Action is { } w && w.Root == root ? w : stack.LastOrDefault(a => a.Root == root && a.LevelAfter == root.Level);
+            if (action != null) action.Resources = pays;
+        }
+
+        /// <summary>The building's name as the game shows it.</summary>
+        internal static string NameOf(BuildSlot slot) => BuildingName(slot);
 
         private static bool Alive(UndoAction a)
         {
@@ -834,6 +856,7 @@ namespace PalaceMod
                 coreBalance(player) += action.Cores;
                 player.onEnergyCoreBalanceGain?.Invoke(action.Cores);
             }
+            Builder.Logic.Bodies.BuilderInteractor.Refund(action.Resources);
         }
 
         private static void DropBuilds() => stack.RemoveAll(a => !a.IsCustom);
@@ -843,13 +866,14 @@ namespace PalaceMod
         /// <paramref name="cost"/>); <paramref name="alive"/> says whether there is still something to undo (a teleporter
         /// picked up since was already refunded); <paramref name="unrevertible"/> says why it can't be undone, which also keeps
         /// what came before it from being undone. Does nothing while Undo upgrade is off or outside the day.</summary>
-        public static void RecordCustom(string label, string name, int cost, Vector3 at, Func<bool> alive, Action undo, int cores = 0, string unrevertible = null)
+        internal static void RecordCustom(string label, string name, int cost, Vector3 at, Func<bool> alive, Action undo, int cores = 0, string unrevertible = null,
+            List<Builder.Logic.Bodies.BuilderInteractor.PayItem> resources = null)
         {
             if (!Recording || undo == null) return;
             if (unrevertible != null) DropBuilds();
             stack.Add(new UndoAction
             {
-                Label = label, Name = name, Cost = Math.Max(0, cost), Cores = Math.Max(0, cores), Unrevertible = unrevertible, At = at, CustomAlive = alive, CustomUndo = undo,
+                Label = label, Name = name, Cost = Math.Max(0, cost), Cores = Math.Max(0, cores), Resources = resources ?? [], Unrevertible = unrevertible, At = at, CustomAlive = alive, CustomUndo = undo,
                 Committed = true, Settled = true,
             });
         }
@@ -1123,7 +1147,7 @@ namespace PalaceMod
             {
                 payDepth = Math.Max(0, payDepth - 1);
                 if (__exception == null || !__state) return;
-                // The game failed halfway (a drawbridge on Craaghelm_map08 does): what it did can't be told, so nothing is recorded.
+                // The game failed halfway: what it did can't be told, so nothing is recorded.
                 pending = null;
                 window = null;
                 DropBuilds();
@@ -1292,6 +1316,63 @@ namespace PalaceMod
             }
         }
 
+        // A bridge the king opens or closes for a price (Craaghelm's drawbridges). Undo puts it back through the game's
+        // own switch: the navmesh cut (so the enemies' routes), the bridge, its sign and the day's one toggle.
+        [HarmonyPatch(typeof(CutOpenPathInteractor), "ToggleComplete")]
+        private static class TogglePath_Patch
+        {
+            private static readonly AccessTools.FieldRef<CutOpenPathInteractor, PathCutterBase> path = AccessTools.FieldRefAccess<CutOpenPathInteractor, PathCutterBase>("pathToCut");
+            private static readonly AccessTools.FieldRef<CutOpenPathInteractor, CostDisplay> display = AccessTools.FieldRefAccess<CutOpenPathInteractor, CostDisplay>("costDisplay");
+            private static readonly AccessTools.FieldRef<CutOpenPathInteractor, bool> opened = AccessTools.FieldRefAccess<CutOpenPathInteractor, bool>("pathOpened");
+            private static readonly AccessTools.FieldRef<CutOpenPathInteractor, bool> toggledToday = AccessTools.FieldRefAccess<CutOpenPathInteractor, bool>("wasToggledThisDay");
+            private static readonly AccessTools.FieldRef<CutOpenPathInteractor, UnityEngine.Events.UnityEvent<bool>> changed =
+                AccessTools.FieldRefAccess<CutOpenPathInteractor, UnityEngine.Events.UnityEvent<bool>>("pathStateChanged");
+            private static readonly MethodInfo updateSymbol = AccessTools.Method(typeof(CutOpenPathInteractor), "UpdateSymbol");
+
+            private static void Prefix(CutOpenPathInteractor __instance, out (int paid, bool open, bool today) __state) =>
+                __state = (filledCoins(display(__instance)), path(__instance).IsPathOpened(), toggledToday(__instance));
+
+            private static void Postfix(CutOpenPathInteractor __instance, (int paid, bool open, bool today) __state)
+            {
+                var bridge = __instance;
+                var (paid, wasOpen, today) = __state;
+                bool isOpen = path(bridge).IsPathOpened();
+                if (paid <= 0 || isOpen == wasOpen) return;
+                string name = BridgeName(bridge);
+                RecordCustom($"{(isOpen ? "Open" : "Close")} {name}", name, paid, bridge.transform.position, () => bridge != null && path(bridge) != null && path(bridge).IsPathOpened() == isOpen, () =>
+                {
+                    path(bridge).SetPathState(wasOpen);
+                    opened(bridge) = wasOpen;
+                    toggledToday(bridge) = today;
+                    updateSymbol.Invoke(bridge, null);
+                    changed(bridge)?.Invoke(wasOpen);
+                    TooltipManager.instance?.SetInteractorRefreshFlag();
+                });
+            }
+
+            internal static string BridgeName(CutOpenPathInteractor bridge) =>
+                Translate(AccessTools.FieldRefAccess<CutOpenPathInteractor, string>("locaKeyName")(bridge), "Bridge");
+
+            internal static string Describe(CutOpenPathInteractor bridge) =>
+                $"{(path(bridge).IsPathOpened() ? "open" : "closed")}{(toggledToday(bridge) ? ", used today" : "")}";
+
+            // Dev: holds interact at a bridge until it switches, like Hold for a building.
+            internal static System.Collections.IEnumerator Hold(CutOpenPathInteractor bridge, PlayerInteraction player)
+            {
+                bool was = path(bridge).IsPathOpened();
+                bridge.Focus(player);
+                bridge.InteractionBegin(player);
+                for (float end = Time.time + 8f; Time.time < end && path(bridge).IsPathOpened() == was;)
+                {
+                    yield return null;
+                    bridge.InteractionHold(player);
+                }
+                bridge.InteractionEnd(player);
+                bridge.Unfocus(player);
+                Log.For<UndoUpgradeManager>().Info($"hold: {BridgeName(bridge)} {(was ? "open" : "closed")} -> {Describe(bridge)}, gold {player.Balance}");
+            }
+        }
+
         // ---- Dev commands -----------------------------------------------------------------------------------------
 
         private void RegisterDevCommands()
@@ -1320,7 +1401,7 @@ namespace PalaceMod
             });
             DevCommands.Register("undo-status", "undo-status            list today's undoable actions, newest last", _ =>
                 stack.Count == 0 ? "nothing to undo" : string.Join("\n", stack.Select(a =>
-                    $"{a.Label}: +{Amount(a)}{(a.Cores > 0 ? "" : " gold")}, {a.Changes.Count} fields, {a.NewObjects.Count} new objects, {a.Recreate.Count} to recreate" +
+                    $"{a.Label}: +{Amount(a)}{(a.Cores > 0 || a.Resources.Count > 0 ? "" : " gold")}, {a.Changes.Count} fields, {a.NewObjects.Count} new objects, {a.Recreate.Count} to recreate" +
                     (a.Unrevertible != null ? $" [not undoable: {a.Unrevertible}]" : a.Settled ? "" : " [settling]"))));
             DevCommands.Register("buy", "buy [name] [branch]    pay for and build/upgrade the nearest slot matching name (no name: list slots)", Buy);
             DevCommands.Register("slot", "slot <name>            level, branches, gold income, hp, units and cost of the nearest matching building", args =>
@@ -1401,7 +1482,7 @@ namespace PalaceMod
         }
 
         private static IEnumerable<BuildSlot> Slots() =>
-            UnityEngine.Object.FindObjectsOfType<BuildSlot>(false).Where(s => !s.ActivatorUpgradesThis);
+            LiveSlots.All().Where(s => !s.ActivatorUpgradesThis);
 
         private static bool CanPowerUp(BuildSlot s) => s.Level > 0 && s.Interactor is ScheduledActivationInteractor { IsPoweredUp: false };
 
@@ -1412,7 +1493,7 @@ namespace PalaceMod
         {
             var player = PlayerInteraction.instance ?? throw new InvalidOperationException("not in a level");
             return Slots()
-                .Where(s => s.buildingName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 && (!buyable || s.CanBeUpgraded || boost && (s.IsBoostAvailable || CanPowerUp(s))))
+                .Where(s => s.buildingName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 && (!buyable || s.CanBeUpgraded || boost && (s.IsBoostAvailable || CanPowerUp(s) || s.Interactor != null && s.Interactor.CanBeInteractedWith)))
                 .OrderBy(s => Vector3.Distance(s.transform.position, player.transform.position))
                 .FirstOrDefault() ?? throw new InvalidOperationException($"no {(buyable ? "upgradable " : "")}building matching '{name}'");
         }
@@ -1442,7 +1523,7 @@ namespace PalaceMod
             int level = interactor.targetBuilding.Level;
             bool boosted = interactor.targetBuilding.isBoosted;
             bool powering = CanPowerUp(interactor.targetBuilding);
-            while (Time.time < end && interactor.targetBuilding.Level == level && powering == CanPowerUp(interactor.targetBuilding) && interactor.targetBuilding.isBoosted == boosted && !interactor.IsWaitingForChoice)
+            while (Time.time < end && interactor.targetBuilding.Level == level && powering == CanPowerUp(interactor.targetBuilding) && interactor.targetBuilding.isBoosted == boosted && interactor.CanBeInteractedWith && !interactor.IsWaitingForChoice)
             {
                 interactor.InteractionHold(player);
                 yield return null;
@@ -1459,12 +1540,24 @@ namespace PalaceMod
                     .OrderBy(s => Vector3.Distance(s.transform.position, player.transform.position))
                     .Take(25)
                     .Select(s => $"{s.buildingName} level {s.Level} cost {CostOf(s)} " +
-                        $"branches {s.Upgrades[s.Level].upgradeBranches.Count} dist {Vector3.Distance(s.transform.position, player.transform.position):0}"));
+                        $"branches {s.Upgrades[s.Level].upgradeBranches.Count} dist {Vector3.Distance(s.transform.position, player.transform.position):0}")
+                    .Concat(UnityEngine.Object.FindObjectsOfType<CutOpenPathInteractor>().Select(b =>
+                        $"{TogglePath_Patch.BridgeName(b)} {TogglePath_Patch.Describe(b)}, open or close it, dist {Vector3.Distance(b.transform.position, player.transform.position):0}")));
             int branch = -1;
             var nameParts = args.ToList();
             if (nameParts.Count > 1 && int.TryParse(nameParts[^1], out branch)) nameParts.RemoveAt(nameParts.Count - 1);
             else branch = -1;
-            var slot = FindSlot(string.Join(" ", nameParts), buyable: true);
+            // Craaghelm's drawbridges aren't built: the king pays to close or open them. Hold interact there, as he does.
+            string wanted = string.Join(" ", nameParts);
+            if (!Slots().Any(s => s.CanBeUpgraded && s.buildingName.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0) &&
+                UnityEngine.Object.FindObjectsOfType<CutOpenPathInteractor>().Where(b => TogglePath_Patch.BridgeName(b).IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0)
+                    .OrderBy(b => Vector3.Distance(b.transform.position, player.transform.position)).FirstOrDefault() is { } bridge)
+            {
+                if (!bridge.CanBeInteractedWith) throw new InvalidOperationException($"the {TogglePath_Patch.BridgeName(bridge)} can't be used now (night, no castle, or already used today)");
+                player.StartCoroutine(TogglePath_Patch.Hold(bridge, player));
+                return $"paying at the {TogglePath_Patch.BridgeName(bridge)} @{bridge.transform.position:F0}: {TogglePath_Patch.Describe(bridge)}, gold {player.Balance}";
+            }
+            var slot = FindSlot(wanted, buyable: true);
             int cores = slot.NextUpgradeOrBuildEnergyCoreCost, cost = cores > 0 ? 0 : slot.NextUpgradeOrBuildCost;
             if (player.Balance < cost) throw new InvalidOperationException($"need {cost} gold, have {player.Balance}");
             if (player.EnergyCoreBalance < cores) throw new InvalidOperationException($"need {cores} energy cores, have {player.EnergyCoreBalance}");

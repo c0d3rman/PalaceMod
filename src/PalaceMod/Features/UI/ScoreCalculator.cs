@@ -86,7 +86,7 @@ namespace PalaceMod
             float timeT = Mathf.InverseLerp(sm.timeBonusMaxTime + spawnDuration, sm.timeBonusMinTime + spawnDuration, nightLength);
             int time = Mathf.RoundToInt(Mathf.Pow(timeT, sm.scoreExponent) * sm.timeScorePerNight * perks);
 
-            TagManager.instance.FindAllTaggedObjectsWithTags(buffer, buildingTags, null);
+            NightScoreManager.FindScored(TagManager.instance, buffer, buildingTags, null);
             int knockedOut = 0;
             foreach (var building in buffer)
             {

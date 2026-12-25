@@ -79,7 +79,7 @@ namespace PalaceMod.Builder.Studio.Logic
 
         /// <summary>Writes a wire: a rule on the source and, for a signal that isn't built in, a listener on the target
         /// (unless it has one). Returns the target's listener rule index (or -1).</summary>
-        public static int Add(JObject source, JObject target, string targetName, string ev, JObject eventParams, string input, JToken value = null, double delay = 0)
+        public static int Add(JObject source, JObject target, string targetName, string ev, JObject eventParams, string input, JToken value = null, double delay = 0, bool builtIn = false)
         {
             var signal = new JObject { ["do"] = "signal", ["name"] = input, ["to"] = "@" + targetName };
             if (value != null) signal["value"] = value;
@@ -97,7 +97,7 @@ namespace PalaceMod.Builder.Studio.Logic
                 list.Add(signal);
             }
             else rules.Add(new JObject { ["when"] = when, ["do"] = new JArray(signal) });
-            if (IsBuiltIn(input)) return -1;
+            if (builtIn || IsBuiltIn(input)) return -1;
             var trules = LogicDoc.EnsureRules(target);
             for (int i = 0; i < trules.Count; i++)
                 if (trules[i] is JObject r && LogicDoc.EventOf(r) == "signal" && (string)(r["when"] as JObject)?["name"] == input) return i;

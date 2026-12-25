@@ -29,6 +29,12 @@ namespace PalaceMod.Builder.Level
             public float Snap;
             /// <summary>Route length in metres from the line itself (Snap plus the path on the graph); 0 when not computed.</summary>
             public float Length;
+            /// <summary>A line that can send large enemies is checked on their graph; this is the way of its small ones, who
+            /// may take a bridge too narrow for the others (night checks only).</summary>
+            public Route Small;
+            /// <summary>The way in words: "84 m", "144 m (small enemies 84 m)", or null without a route.</summary>
+            public string Way => !Reachable ? Small is { Reachable: true } ? $"no route for large enemies, {Small.Length:0} m for small ones" : null
+                : $"{Length:0} m" + (Small is { Reachable: true } s && s.Length < Length - 3f ? $" (small enemies {s.Length:0} m)" : "");
             public bool OffGraph => Snap > OffGraphSnap;
         }
 
@@ -51,7 +57,8 @@ namespace PalaceMod.Builder.Level
         }
 
         /// <summary>Checks each ground spawn line (at its current place) for a path to the castle.</summary>
-        public static List<Route> Check(Scene scene, Func<EnemySpawnLine, Vector3> lineStart = null, bool withPoints = false, Func<EnemySpawnLine, bool> include = null)
+        public static List<Route> Check(Scene scene, Func<EnemySpawnLine, Vector3> lineStart = null, bool withPoints = false, Func<EnemySpawnLine, bool> include = null,
+            IEnumerable<(string name, bool large, Vector3 at)> added = null)
         {
             var routes = new List<Route>();
             var astar = AstarPath.active;
@@ -65,8 +72,16 @@ namespace PalaceMod.Builder.Level
                 string graph = line.canSpawnBigGround ? "Enemy Units L" : "Enemy Units S";
                 routes.Add(FindRoute(line.name, graph, start, castle.Value, withPoints));
             }
+            // Lines the level adds, where the scene doesn't have them (the Studio).
+            foreach (var (name, large, at) in added ?? []) routes.Add(FindRoute(name, large ? "Enemy Units L" : "Enemy Units S", at, castle.Value, withPoints));
             return routes;
         }
+
+        public const string LargeGraph = "Enemy Units L", SmallGraph = "Enemy Units S";
+
+        /// <summary>The same line's way on the small enemies' graph.</summary>
+        public static Route OnSmall(Route large, Scene scene, bool withPoints) =>
+            Castle(scene) is Vector3 castle ? FindRoute(large.Line, SmallGraph, large.From, castle, withPoints) : null;
 
         private static Route FindRoute(string name, string graph, Vector3 from, Vector3 to, bool withPoints)
         {

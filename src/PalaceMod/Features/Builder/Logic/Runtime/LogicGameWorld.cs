@@ -89,7 +89,28 @@ namespace PalaceMod.Builder.Logic
 
         public static void Index(LogicWorld world, GameObject go, LogicEntity e) => indices.GetOrCreateValue(world).ByGame[go.GetInstanceID()] = e;
 
-        public static LogicEntity EntityOf(LogicWorld world, GameObject go)
+        /// <summary>The entity an object already has in this world, or null (none is made).</summary>
+        public static LogicEntity Known(LogicWorld world, GameObject go)
+        {
+            if (world == null || go == null) return null;
+            if (LogicGame.OwningBuilder(go)?.Entity is { } e) return world.Find(e.Id) == e ? e : null;
+            var tagged = go.GetComponentInChildren<TaggedObject>(true);
+            var idx = indices.GetOrCreateValue(world).ByGame;
+            return idx.TryGetValue(go.GetInstanceID(), out e) || tagged != null && idx.TryGetValue(tagged.gameObject.GetInstanceID(), out e) ? e : null;
+        }
+
+        /// <summary>An entity by a saved id: also a vanilla object nothing has touched yet in this world (the king, a troop),
+        /// found by the scene path its id is made of.</summary>
+        public static LogicEntity FindSaved(LogicWorld world, string id)
+        {
+            if (id == null) return null;
+            if (id == "level") return world.Level;
+            if (world.Find(id) is { } e) return e;
+            return id.StartsWith("vanilla:") && SaveStates.FindByPath<TaggedObject>().TryGetValue(id.Substring(8), out var t) && t != null ? EntityOf(world, t.gameObject) : null;
+        }
+
+        /// <param name="id">The id a new wrap gets (a savestate's); default: its scene path.</param>
+        public static LogicEntity EntityOf(LogicWorld world, GameObject go, string id = null)
         {
             if (world == null || go == null) return null;
             var idx = indices.GetOrCreateValue(world).ByGame;
@@ -107,7 +128,7 @@ namespace PalaceMod.Builder.Logic
 
             e = new LogicEntity
             {
-                Id = "vanilla:" + (SaveStates.PathOf(root.transform) ?? root.name),
+                Id = id ?? "vanilla:" + (SaveStates.PathOf(root.transform) ?? root.name),
                 Template = "vanilla:" + root.name.Replace("(Clone)", "").Trim(),
                 Game = root,
             };

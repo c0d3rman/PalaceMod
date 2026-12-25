@@ -1,13 +1,36 @@
 # Craaghelm maps against the Builder
 
-**About half of what the eight Craaghelm maps do can be built in our editor cleanly today, and almost all the rest
-can be built awkwardly.** Counting every mechanic on every map: 43 of 85 are possible (51%), 40 need awkward
+**When this was written, about half of what the eight Craaghelm maps do could be built in our editor cleanly, and almost all the rest
+awkwardly.** Counting every mechanic on every map: 43 of 85 are possible (51%), 40 need awkward
 workarounds, and 2 are impossible (both are camera cutscenes). The logic engine is ahead of the DLC; what lags is
 authoring: things that take one component in the DLC take three objects and a rule in ours.
 
 The best additions for their effort are a schedule for any object, a real second currency, and docked moving platforms.
 
 Checked at `4dfbb20` on game 2.17, December 2026. Three findings marked **Fixed since** were repaired in the same update.
+
+## Built since
+
+All eight primitives this study proposed now exist (`docs/builder-primitives.md`). The rest of the page is the study as it was
+written, before them. Re-rating its 42 unclean rows by the example level that shows each one:
+
+| Rows | Count | Now | Shown by |
+|---|---|---|---|
+| Look: scenery and colours | 8 | clean, for players who own the DLC | examples 60, 61 |
+| Dwarven buildings with their own branches | 8 | clean, for players who own the DLC | example 61 |
+| Energy cores | 6 | clean | examples 40 to 44 |
+| Workshop | 5 | clean | example 56 |
+| Rubble | 4 | clean | example 53 |
+| Scheduled platforms (Brewerk, Tiefenlift) | 2 | clean | schedules and docks, examples 25 to 39 |
+| Paired tunnels | 2 | clean | example 55 |
+| Camera cuts | 2 | clean | example 46 |
+| Leap Bots | 1 | clean | example 45 |
+| Boss: Lava Golem | 1 | clean, without the original's animations | example 48 |
+| Boss: Scrapper | 1 | clean, without the original's animations | the same pieces; not built |
+| Bosses: Colossus and Dragon | 2 | still awkward: mounting parts and changing between flying and walking take rules by hand | not built |
+
+By this count 83 of 85 are clean and 2 awkward. It says that the pieces exist and work, not that eight maps were rebuilt:
+none was. The four original bosses can also be placed on any map as they are.
 
 ## What was added
 
@@ -183,11 +206,11 @@ What they taught:
 
 | Test | Result |
 |---|---|
-| Loot Goblin, Leap Bot on Nordfels | Both work. |
-| Scrapper on Nordfels | Walks and fights, never jumps, calls no waves. Logs a missing graph, `The Scrapper L WO gates`. |
-| Lava Golem on Nordfels | Walks and fights; throws a `NullReferenceException` when damage should start a phase. |
-| Construct Colossus on Nordfels | Stands at its spawn point; one `NullReferenceException`. |
-| Crystal Dragon on Nordfels | Not reached. |
+| Loot Goblin, Leap Bot on Nordfels | Both work. The goblin also robs a prop tagged as an economy building. |
+| Scrapper on Nordfels | Works: jumps at half health, grows, calls its seven waves. |
+| Lava Golem on Nordfels | Works: three recoveries, landing on a new side each time. |
+| Construct Colossus on Nordfels | Works: fetches its three parts, calls its five waves. |
+| Crystal Dragon on Nordfels | Works: circles in, sheds its crystal, flies three times. |
 | DLC slots on a `flat` Grundsteg | Barracks, Energy Pole, Workshop, Blockade and Geyser Trap clone and build. **The trap never fired**: its geysers are siblings of the slot, and only the slot is copied. |
 | `flat` or `cleared` Zentrum, `cleared` Lichtspalt | Every route was blocked, though Zentrum is fine as shipped. **Fixed since**: Craaghelm floors were hidden as scenery or lay below our height limit. All eight maps now have routes on both bases. |
 
@@ -275,7 +298,7 @@ plan.
 - Custom win and loss rules, a hidden or moving castle, fighting by day.
 - Custom enemies, statuses, projectiles and weapon swaps, instead of one script per boss.
 - Units that change sides, player abilities on keys, darkness and light as rules.
-- A boss that runs on any map. Three of the DLC's four don't work off their own; the fourth wasn't tested.
+- A boss that runs on any map. (The DLC's four now do in Palace: it gives them landing places, parts and waves from the level.)
 
 ## Not covered
 

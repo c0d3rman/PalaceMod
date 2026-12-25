@@ -143,7 +143,7 @@ class DocExamples(unittest.TestCase):
             logic = level.get("logic") or {}
             names = {p.get("id") for p in logic.get("places") or []} | {a.get("name") for a in (logic.get("attach") or {}).values()}
             names.discard(None)
-            scope = pl.Scope(event="levelStart", level_script=True, level_vars=set((logic.get("vars") or {}).keys()), names=names)
+            scope = pl.Scope(event="levelStart", level_script=True, level_vars=set((logic.get("vars") or {}).keys()) | set(pl.resource_ids(level)), names=names)
             for step in (fx.get("play") or {}).get("steps") or []:
                 ex = step.get("expect")
                 if isinstance(ex, str):

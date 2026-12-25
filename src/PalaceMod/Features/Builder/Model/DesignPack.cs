@@ -43,6 +43,9 @@ namespace PalaceMod.Builder.Model
         /// <summary>Pack-local presets (built-in ones are referenced by id; export copies used library ones in).</summary>
         [JsonProperty("presets")] public List<PresetDef> Presets { get; set; }
 
+        /// <summary>Buildings defined from scratch (docs/builder-primitives.md, "Slot templates").</summary>
+        [JsonProperty("slotTemplates")] public List<SlotTemplateDef> SlotTemplates { get; set; }
+
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
 
         public UnitDef FindUnit(string id) => Units?.Find(u => u.Id == id);
@@ -50,6 +53,7 @@ namespace PalaceMod.Builder.Model
         public LevelDef FindLevel(string id) => Levels?.Find(l => l.Id == id);
         public EntityDef FindEntity(string id) => Entities?.Find(e => e.Id == id);
         public StatusDef FindStatus(string id) => Statuses?.Find(s => s.Id == id);
+        public SlotTemplateDef FindSlotTemplate(string id) => id == null ? null : SlotTemplates?.Find(t => t?.Id == id);
         public PresetDef FindPreset(string id) => Presets?.Find(p => p.Id == id);
     }
 
@@ -59,6 +63,8 @@ namespace PalaceMod.Builder.Model
         [JsonProperty("palaceMod")] public string PalaceMod { get; set; }
         /// <summary>Other packs this one references units from (by pack id).</summary>
         [JsonProperty("packs")] public List<string> Packs { get; set; }
+        /// <summary>The game's DLCs its designs use, by name; written when the pack is shared (PackDlc).</summary>
+        [JsonProperty("dlc", NullValueHandling = NullValueHandling.Ignore)] public List<string> Dlc { get; set; }
         [JsonExtensionData] public IDictionary<string, JToken> Extra { get; set; }
     }
 

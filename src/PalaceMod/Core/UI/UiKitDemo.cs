@@ -42,7 +42,7 @@ namespace PalaceMod
         public override void Awake(Plugin plugin)
         {
             base.Awake(plugin);
-            DevCommands.Register("uikit", "uikit <frame|notify|buttons <n>|tooltip [off]|mouse <object> [fx fy]|mouse off|click [...]|scroll <d> [frames]|shown>   exercise the UI kit (Core/UI)", args =>
+            DevCommands.Register("uikit", "uikit <frame|notify|buttons <n>|tooltip [off]|mouse <object> [fx fy]|mouse off|click [...]|drag <x> <y> | <object> <fx> <fy> (from where the mouse is)|scroll <d> [frames]|shown>   exercise the UI kit (Core/UI)", args =>
             {
                 switch (args.FirstOrDefault()?.ToLowerInvariant())
                 {
@@ -80,6 +80,16 @@ namespace PalaceMod
                         if (SimulatedPointer.Position == null) throw new InvalidOperationException("move the simulated mouse first (uikit mouse ...)");
                         SimulatedPointer.Click();
                         return $"clicked {at}".Trim();
+                    case "drag":
+                    {
+                        // Press where the mouse is (uikit mouse ...), let go at the given place.
+                        var from = SimulatedPointer.Position ?? throw new InvalidOperationException("move the simulated mouse first (uikit mouse ...)");
+                        string to = SimulateMouse(args.Skip(1).ToArray());
+                        var end = SimulatedPointer.Position ?? from;
+                        SimulatedPointer.MoveTo(from);
+                        SimulatedPointer.Drag(end);
+                        return $"dragging {from.x:0},{from.y:0} to {to}";
+                    }
                     case "scroll":
                         if (args.Length < 2) throw new ArgumentException("usage: uikit scroll <delta> [frames]");
                         int frames = args.Length > 2 ? int.Parse(args[2]) : 1;

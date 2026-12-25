@@ -104,6 +104,7 @@ namespace PalaceMod.Builder.Sharing
             var copy = PackSerializer.Clone(pack) ?? throw new InvalidOperationException("the pack can't be serialised");
             copy.Format = DesignPack.FormatName;
             copy.Version = DesignPack.CurrentVersion;
+            PackDlc.Stamp(copy, PackDlc.Game);
 
             // (zip path under assets/, file on disk)
             var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -471,6 +472,7 @@ namespace PalaceMod.Builder.Sharing
             if (!string.IsNullOrWhiteSpace(pack.Description)) sb.Append(pack.Description.Trim()).Append("\n\n");
             if (!string.IsNullOrWhiteSpace(pack.Author)) sb.Append("By ").Append(pack.Author.Trim()).Append(".\n\n");
             sb.Append("A design pack for the PalaceMod Builder (Thronefall). Requires PalaceMod.\n\n");
+            if (PackDlc.Describe(PackDlc.Game != null ? PackDlc.Of(pack, PackDlc.Game) : pack.Requires?.Dlc) is string needs) sb.Append(needs).Append(".\n\n");
             if (pack.Units?.Count > 0)
             {
                 sb.Append("## Units\n\n");

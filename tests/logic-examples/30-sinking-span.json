@@ -1,0 +1,154 @@
+{
+ "example": 30,
+ "title": "A bridge that sinks after night 1 and comes back before night 3",
+ "doc": "docs/builder-primitives.md, section 1",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex30",
+  "name": "Example 30: A bridge that sinks after night 1 and comes back before night 3",
+  "waveSets": [
+   {
+    "id": "ex30-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 2,
+        "interval": 0.1,
+        "line": "Main Bridge"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex30",
+    "name": "Example 30: A bridge that sinks after night 1 and comes back before night 3",
+    "host": "Nordfels",
+    "waveSet": "ex30-nights",
+    "logic": {
+     "places": [
+      {
+       "id": "span",
+       "kind": "prop",
+       "pos": [
+        20,
+        0.6,
+        -10
+       ],
+       "visual": {
+        "mesh": "mesh:Bridge"
+       },
+       "body": {
+        "box": [
+         4,
+         12
+        ],
+        "height": 0.4,
+        "walkable": true
+       },
+       "mover": {
+        "pose": {
+         "sunk": {
+          "offset": [
+           0,
+           -8,
+           0
+          ]
+         },
+         "up": {
+          "offset": [
+           0,
+           0,
+           0
+          ]
+         }
+        }
+       },
+       "schedule": [
+        {
+         "afterNight": 1,
+         "do": "sunk"
+        },
+        {
+         "beforeNight": 3,
+         "do": "up"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "expect": "@span.y > 0",
+    "within": 3
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 2 and isDay",
+    "within": 20
+   },
+   {
+    "expect": "@span.y < -5",
+    "within": 5
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 3 and isDay",
+    "within": 20
+   },
+   {
+    "expect": "@span.y > 0",
+    "within": 5
+   }
+  ]
+ }
+}

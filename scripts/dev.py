@@ -1601,7 +1601,8 @@ def launch_instance(instance, timeout, keep_focus=True, headless=False):
     out = ROOT / f".local/launch{'' if HOLDER == str(ROOT) else '-' + HOLDER.partition('#')[2]}.log"
     out.parent.mkdir(exist_ok=True)
     with out.open("w") as handle:
-        env = {**os.environ, "PALACEMOD_DEV": "1", "CFFIXED_USER_HOME": str(instance.home)}
+        # KEEP_DISPLAY: test copies never switch the refresh rate, which flashes the user's screen at launch and quit.
+        env = {**os.environ, "PALACEMOD_DEV": "1", "PALACEMOD_KEEP_DISPLAY": "1", "CFFIXED_USER_HOME": str(instance.home)}
         # -batchmode: no window and nothing drawn; the mod notices (Application.isBatchMode, FastSimManager).
         extra = HEADLESS_ARGS if headless else []
         subprocess.Popen(["/bin/sh", str(instance.game / "run_bepinex.sh"), *extra], cwd=instance.game, stdout=handle,
@@ -1906,13 +1907,6 @@ def dump_data(game, scene_filter):
     run(python, "-I", ROOT / "scripts/dump_data.py", data, out, *([scene_filter] if scene_filter else []))
 
 
-def scenery_catalog(game):
-    """Dev-only: regenerate the Builder's scenery library catalog (metadata only, committed)."""
-    python = dump_venv()
-    run(python, "-I", ROOT / "scripts/scenery_catalog.py", managed_dir(game).parent,
-        ROOT / "src/PalaceMod/Assets/scenery.json")
-
-
 def file_hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
@@ -1960,8 +1954,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["setup", "stage", "build", "install", "run", "launch", "stop", "logs",
                                             "screenshot", "backup-saves", "watch", "decompile", "doctor", "native",
-                                            "cmd", "config", "lease", "land", "instances", "dump-data",
-                                            "scenery-catalog"])
+                                            "cmd", "config", "lease", "land", "instances", "dump-data"])
     parser.add_argument("args", nargs="*",
                         help="stage: [folder to take the mod loader from]. native: on|off. dump-data: [scene filter]. cmd: the command, e.g. \"level Neuland\". "
                              "config: get [Section[.Key]] | set Section.Key value. lease: acquire|release|status. "
@@ -2169,8 +2162,6 @@ def main():
         land(args.title, args.body_file, args.dry_run)
     elif args.command == "dump-data":
         dump_data(game, mode)
-    elif args.command == "scenery-catalog":
-        scenery_catalog(game)
     elif args.command == "native":
         if mode not in (None, "on", "off"):
             raise RuntimeError("Usage: dev.py native [on|off]")

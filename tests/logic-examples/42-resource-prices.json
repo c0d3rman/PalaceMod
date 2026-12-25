@@ -1,0 +1,157 @@
+{
+ "example": 42,
+ "title": "Prices in a resource",
+ "doc": "upgrades[i].pay on a build slot and pay on an interact, both refused while it is short; undo gives it back",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex42",
+  "name": "Example 42: Prices in a resource",
+  "levels": [
+   {
+    "id": "ex42",
+    "name": "Example 42: Prices in a resource",
+    "host": "Nordfels",
+    "buildSlots": {
+     "edit": [
+      {
+       "ref": "House Variant (4)",
+       "upgrades": [
+        {
+         "pay": {
+          "cores": 2
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "logic": {
+     "resources": [
+      {
+       "id": "cores",
+       "name": "Energy core",
+       "plural": "Energy cores",
+       "icon": "bolt",
+       "color": "#7fd6ff",
+       "start": 3,
+       "cap": 20
+      }
+     ],
+     "vars": {
+      "rung": 0
+     },
+     "attach": {
+      "slot:House Variant (4)": {
+       "name": "house"
+      }
+     },
+     "places": [
+      {
+       "id": "bell",
+       "kind": "prop",
+       "pos": [
+        4,
+        0,
+        -6
+       ],
+       "visual": {
+        "mesh": "mesh:Totend Gate Segment"
+       },
+       "interact": {
+        "prompt": "Ring",
+        "pay": [
+         {
+          "var": "$cores",
+          "amount": 2
+         }
+        ]
+       },
+       "rules": [
+        {
+         "when": "interact",
+         "do": [
+          {
+           "do": "addVar",
+           "name": "$rung",
+           "value": 1
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "agent gold 50"
+   },
+   {
+    "cmd": "agent teleport -10.7 17"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "cmd": "hold House"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "expect": "@house.level == 1 and $cores == 1",
+    "within": 5
+   },
+   {
+    "cmd": "logic-l2 interact bell"
+   },
+   {
+    "wait": 2
+   },
+   {
+    "expect": "$rung == 0 and $cores == 1",
+    "within": 5
+   },
+   {
+    "cmd": "undo"
+   },
+   {
+    "expect": "@house.level == 0 and $cores == 3",
+    "within": 5
+   },
+   {
+    "cmd": "logic-l2 interact bell"
+   },
+   {
+    "wait": 2
+   },
+   {
+    "expect": "$rung == 1 and $cores == 1",
+    "within": 5
+   },
+   {
+    "cmd": "agent teleport -10.7 17"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "cmd": "hold House"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "expect": "@house.level == 0 and $cores == 1",
+    "within": 5
+   }
+  ]
+ }
+}

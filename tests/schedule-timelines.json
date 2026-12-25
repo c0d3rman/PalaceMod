@@ -1,0 +1,48 @@
+[
+ {
+  "name": "the contract's example",
+  "pack": {},
+  "level": { "logic": { "places": [ { "id": "a", "pos": [0, 0, 0], "mover": { "pose": { "sunk": { "offset": [0, -8, 0] }, "up": { "offset": [0, 0, 0] } } },
+    "schedule": [ { "afterNight": 3, "do": "sunk" }, { "beforeNight": 7, "do": "enable" }, { "every": 2, "from": 4, "until": 10, "do": "disable" } ] } ] } },
+  "words": "up up up sunk off off sunk sunk off off",
+  "when": "after night 3; before night 7; every 2 nights from 4 to 10"
+ },
+ {
+  "name": "a template's schedule on a place that starts off",
+  "pack": { "entities": [ { "id": "t", "schedule": [ { "beforeNight": 1, "do": "toggle" }, { "every": 3, "do": "toggle" } ] } ] },
+  "level": { "logic": { "places": [ { "id": "a", "entity": "t", "pos": [0, 0], "active": false } ] } },
+  "words": "on on on off off off on on on off",
+  "when": "from the start; every 3 nights from 3"
+ },
+ {
+  "name": "docks, a phase, and destroyed for good",
+  "pack": {},
+  "level": { "logic": { "places": [ { "id": "a", "pos": [0, 0], "mover": { "docks": { "n": {}, "s": {} } }, "phases": [ { "id": "rage" } ],
+    "schedule": [ { "every": 1, "from": 2, "until": 2, "do": "s" }, { "afterNight": 4, "do": "rage" }, { "afterNight": 7, "do": "destroy" }, { "beforeNight": 9, "do": "enable" } ] } ] } },
+  "words": "n n s s rage rage rage gone gone gone",
+  "when": "every night from 2 to 2; after night 4; after night 7; before night 9"
+ },
+ {
+  "name": "an attached line that opens on night 5",
+  "pack": {},
+  "level": { "logic": { "attach": { "line:West": { "schedule": [ { "beforeNight": 1, "do": "disable" }, { "beforeNight": 5, "do": "enable" } ] } } } },
+  "words": "off off off off on on on on on on",
+  "when": "from the start; before night 5"
+ },
+ {
+  "name": "a deck starts at the dock where it's placed, not the first one; a wrong \"at\" counts as none",
+  "pack": {},
+  "level": { "logic": { "places": [ { "id": "a", "pos": [10, 0, 5], "mover": { "at": "nowhere", "docks": { "far": { "pos": [40, 0, 5] }, "here": { "offset": [0, 0, 0] } } },
+    "schedule": [ { "beforeNight": 3, "do": "far" } ] } ] } },
+  "words": "here here far far far far far far far far",
+  "when": "before night 3"
+ },
+ {
+  "name": "a phase that ends by itself shows on its night only, and one that's off doesn't start",
+  "pack": {},
+  "level": { "logic": { "places": [ { "id": "a", "pos": [0, 0], "phases": [ { "id": "calm", "until": { "seconds": 5 } }, { "id": "rage" } ],
+    "schedule": [ { "beforeNight": 2, "do": "calm" }, { "beforeNight": 4, "do": "disable" }, { "beforeNight": 5, "do": "rage" }, { "beforeNight": 6, "do": "enable" }, { "beforeNight": 7, "do": "rage" } ] } ] } },
+  "words": "on calm on off off on rage rage rage rage",
+  "when": "before night 2; before night 4; before night 5; before night 6; before night 7"
+ }
+]

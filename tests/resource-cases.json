@@ -1,0 +1,68 @@
+{
+  "about": "Every check on level resources, drops, income, pay and boosts: the C# validator (ResourceTests.cs) and palace.py (test_palace_resources.py) must report exactly these paths.",
+  "good": {
+    "format": "palace-builder", "version": 3, "id": "a.good", "name": "Good",
+    "units": [{ "id": "courier", "name": "Courier", "base": "vanilla:E Racer", "drops": [{ "resource": "cores", "amount": 2, "chance": 0.5 }] }],
+    "statuses": [{ "id": "volley", "mods": { "attackCooldown": { "mult": 0.5 } } }],
+    "waveSets": [{ "id": "ws", "host": "Nordfels", "nights": [{ "difficulty": 1, "spawns": [{ "unit": "courier", "count": 1, "line": "Spawn 1", "drops": [{ "resource": "cores" }] }] }] }],
+    "levels": [{
+      "id": "one", "name": "One", "host": "Nordfels", "waveSet": "ws",
+      "buildSlots": { "edit": [{ "ref": "House", "upgrades": [{ "cost": 2, "income": { "cores": 1 } }, null, { "pay": { "cores": 2 } }] }] },
+      "logic": {
+        "resources": [{ "id": "cores", "name": "Core", "plural": "Cores", "icon": "energyCore", "color": "#7fd6ff", "start": 1, "cap": 20 }],
+        "rules": [{ "when": "dawn", "if": "$cores < 5", "do": [{ "do": "addVar", "name": "$cores", "value": 1 }] }],
+        "attach": { "castle": { "pay": [{ "var": "$cores", "amount": 1 }], "boosts": [{ "id": "volley", "label": "Volley", "cost": 1, "pay": { "cores": 1 }, "for": "night", "status": "volley" }, { "id": "short", "for": 20, "status": "volley", "icon": "star" }] } }
+      }
+    }]
+  },
+  "bad": {
+    "format": "palace-builder", "version": 3, "id": "a.bad", "name": "Bad",
+    "units": [{ "id": "courier", "name": "Courier", "base": "vanilla:E Racer", "drops": [{ "resource": "wood" }, { "resource": "cores", "amount": 0 }, { "resource": "cores", "chance": 1.5 }, {}] }],
+    "waveSets": [{ "id": "ws", "host": "Nordfels", "nights": [{ "difficulty": 1, "spawns": [{ "unit": "courier", "count": 1, "line": "Spawn 1", "drops": [{ "amount": 1 }] }] }] }],
+    "levels": [{
+      "id": "one", "name": "One", "host": "Nordfels", "waveSet": "ws",
+      "buildSlots": {
+        "edit": [{ "ref": "House", "upgrades": [{ "pay": { "wood": 1, "gold": 2, "cores": 0 } }] }],
+        "add": [{ "id": "h1", "base": "building:house", "pos": [0, 0, 0], "upgrades": [{ "income": { "wood": 1, "gold": 1 } }] }]
+      },
+      "logic": {
+        "vars": { "souls": 0 },
+        "resources": [{ "id": "cores", "icon": "nope", "color": "blueish", "cap": 5, "start": 6 }, { "id": "cores" }, { "id": "souls" }, { "id": "gold" }, { "id": "my wood" }, { "id": "pic", "icon": "asset:none", "cap": 0 }],
+        "attach": {
+          "line:Spawn 1": { "boosts": [] },
+          "castle": { "boosts": [{ "id": "a", "status": "none", "for": "day", "pay": { "wood": 1 } }, { "id": "a", "cost": -1, "for": 0, "icon": "nope" }] }
+        }
+      }
+    }]
+  },
+  "errors": [
+    "levels[0].buildSlots.add[0].upgrades[0].income.gold",
+    "levels[0].buildSlots.add[0].upgrades[0].income.wood",
+    "levels[0].buildSlots.edit[0].upgrades[0].pay.cores",
+    "levels[0].buildSlots.edit[0].upgrades[0].pay.gold",
+    "levels[0].buildSlots.edit[0].upgrades[0].pay.wood",
+    "levels[0].logic.attach[\"castle\"].boosts[0].for",
+    "levels[0].logic.attach[\"castle\"].boosts[0].pay.wood",
+    "levels[0].logic.attach[\"castle\"].boosts[0].status",
+    "levels[0].logic.attach[\"castle\"].boosts[1].cost",
+    "levels[0].logic.attach[\"castle\"].boosts[1].for",
+    "levels[0].logic.attach[\"castle\"].boosts[1].icon",
+    "levels[0].logic.attach[\"castle\"].boosts[1].id",
+    "levels[0].logic.attach[\"castle\"].boosts[1].status",
+    "levels[0].logic.attach[\"line:Spawn 1\"].boosts",
+    "levels[0].logic.resources[0].color",
+    "levels[0].logic.resources[0].icon",
+    "levels[0].logic.resources[0].start",
+    "levels[0].logic.resources[1].id",
+    "levels[0].logic.resources[2].id",
+    "levels[0].logic.resources[3].id",
+    "levels[0].logic.resources[4].id",
+    "levels[0].logic.resources[5].cap",
+    "levels[0].logic.resources[5].icon",
+    "units[0].drops[1].amount",
+    "units[0].drops[2].chance",
+    "units[0].drops[3].resource",
+    "waveSets[0].nights[0].spawns[0].drops[0].resource"
+  ],
+  "warnings": ["units[0].drops[0].resource"]
+}

@@ -1,0 +1,222 @@
+{
+ "example": 56,
+ "title": "A workshop with repeat purchases",
+ "doc": "The last level can be bought several times; each costs gold and wood (a level variable) and runs its `do`",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex56",
+  "name": "Example 56: A workshop with repeat purchases",
+  "levels": [
+   {
+    "id": "ex56",
+    "name": "Example 56: A workshop with repeat purchases",
+    "host": "Nordfels",
+    "base": "flat",
+    "terrain": {
+     "origin": [
+      -60.0,
+      -40.0
+     ],
+     "cell": 2.0,
+     "size": [
+      60,
+      60
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dKxCQAwDANBj5X9K22VzGCMIcVdL75RFQAAAPCvc7uLtPcZN5Wn5bg6AACseQ==",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AYkeDD///yP/7bP/j//3/j///M/6DcoegVAA=="
+     }
+    },
+    "spawnLines": {
+     "add": [
+      {
+       "id": "north",
+       "pos": [
+        -4.0,
+        0.0,
+        66.0
+       ],
+       "rotY": 0.0,
+       "width": 12.0,
+       "ground": true,
+       "large": true,
+       "flying": true
+      }
+     ]
+    },
+    "waveSet": "ex56-nights",
+    "buildSlots": {
+     "add": [
+      {
+       "id": "shop",
+       "template": "ex56-shop",
+       "pos": [
+        8,
+        0,
+        14
+       ],
+       "rotY": 180,
+       "requires": {
+        "slot": "castle",
+        "level": 0
+       }
+      }
+     ]
+    },
+    "logic": {
+     "vars": {
+      "wood": 3,
+      "tools": 0
+     }
+    }
+   }
+  ],
+  "waveSets": [
+   {
+    "id": "ex56-nights",
+    "name": "nights",
+    "host": "Nordfels",
+    "startingGold": 60,
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Weakling",
+        "count": 2,
+        "interval": 1,
+        "line": "north",
+        "gold": 2
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "slotTemplates": [
+   {
+    "id": "ex56-shop",
+    "name": "Workshop",
+    "description": "Makes tools.",
+    "visual": [
+     {
+      "mesh": "mesh:Defense Tower lvl 1",
+      "meshScale": 0.9
+     }
+    ],
+    "levels": [
+     {
+      "cost": 2,
+      "income": 1
+     },
+     {
+      "name": "Craft a tool",
+      "description": "One more tool.",
+      "cost": 1,
+      "pay": {
+       "wood": 1
+      },
+      "repeat": 5,
+      "do": [
+       {
+        "do": "addVar",
+        "name": "$tools",
+        "value": 1
+       }
+      ],
+      "undo": [
+       {
+        "do": "addVar",
+        "name": "$tools",
+        "value": -1
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "hold ex56-shop"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "hold ex56-shop"
+   },
+   {
+    "expect": "$tools == 1 and $wood == 2",
+    "within": 6
+   },
+   {
+    "wait": 1
+   },
+   {
+    "cmd": "hold ex56-shop"
+   },
+   {
+    "expect": "$tools == 2 and $wood == 1",
+    "within": 6
+   },
+   {
+    "wait": 1
+   },
+   {
+    "cmd": "undo"
+   },
+   {
+    "expect": "$tools == 1 and $wood == 2",
+    "within": 4
+   },
+   {
+    "cmd": "slot-template"
+   }
+  ]
+ }
+}

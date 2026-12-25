@@ -30,7 +30,7 @@ namespace PalaceMod.Builder.Studio.Play
             // The behaviour engine's references too: the level's logic and every entity, status and preset (kept whole)
             // can spawn or name units ("spawn", "is:goblin", "@@goblin").
             if (level.Logic != null) queue.Enqueue(JToken.FromObject(level.Logic));
-            foreach (var x in (copy.Entities ?? []).Cast<object>().Concat(copy.Statuses ?? []).Concat(copy.Presets ?? []))
+            foreach (var x in (copy.Entities ?? []).Cast<object>().Concat(copy.Statuses ?? []).Concat(copy.Presets ?? []).Concat(copy.SlotTemplates ?? []))
                 queue.Enqueue(JToken.FromObject(x));
             while (queue.Count > 0)
             {
@@ -54,7 +54,7 @@ namespace PalaceMod.Builder.Studio.Play
         }
 
         /// <summary>The pack a Studio edit load runs with (Studio.EditPack): a copy holding only the level (no wave set,
-        /// assets or requirements), so problems elsewhere in the pack never stop the layout from being edited. In the
+        /// requirements or assets it doesn't name), so problems elsewhere in the pack never stop the layout from being edited. In the
         /// library it keeps the units the level's own logic names (its spawns need their templates: without them every
         /// entity that spawns a unit failed with "no template"); elsewhere no units.</summary>
         public static DesignPack Edit(DesignPack pack, string levelId)
@@ -70,7 +70,10 @@ namespace PalaceMod.Builder.Studio.Play
             copy.WaveSets.Clear();
             copy.Levels = [only];
             copy.Requires = null;
-            copy.Assets?.Clear();
+            // Only the assets it still names (a resource's icon, a placed thing's model): dropping those would be an error.
+            var named = new HashSet<string>(JObject.FromObject(copy).Descendants().OfType<JValue>().Where(v => v.Type == JTokenType.String)
+                .Select(v => (string)v).Where(s => s.StartsWith("asset:", StringComparison.Ordinal)).Select(s => s.Substring(6)), StringComparer.Ordinal);
+            foreach (string key in (copy.Assets?.Keys ?? Enumerable.Empty<string>()).Where(k => !named.Contains(k)).ToList()) copy.Assets.Remove(key);
             return copy;
         }
     }

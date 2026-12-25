@@ -1,0 +1,58 @@
+{
+  "example": 45,
+  "title": "A leaper gets over a wall and lands on its target",
+  "doc": "docs/builder-primitives.md 4: `leap` carries a unit out of ground it can't walk off, fires `land`, runs `then`, brings its parts along, and lifts the king too",
+  "pack": {
+    "format": "palace-builder",
+    "version": 3,
+    "id": "fixture.ex45",
+    "name": "Example 45: Leap",
+    "units": [
+      {
+        "id": "ex45-leaper", "name": "Wall Leaper", "base": "vanilla:E Melee", "labels": ["leaper"],
+        "stats": { "maxHp": 5000 },
+        "vars": { "landed": 0, "far": 0, "peak": 0 },
+        "parts": [ { "entity": "ex45-rider", "offset": [0, 2, 0] } ],
+        "rules": [
+          { "when": { "on": "signal", "name": "jump" }, "do": [
+            { "do": "leap", "to": "vec(14, 10)", "height": 8, "seconds": 1.5, "then": [ { "do": "addVar", "target": "level", "name": "slams", "value": 1 } ] }
+          ] },
+          { "when": "land", "do": [ { "do": "addVar", "name": "landed", "value": 1 }, { "do": "setVar", "name": "far", "value": "event.value" } ] },
+          { "when": { "on": "every", "seconds": 0.1 }, "do": [ { "do": "setVar", "name": "peak", "value": "max(self.$peak, self.pos.y)" } ] }
+        ]
+      },
+      { "id": "ex45-rider", "name": "Rider", "base": "vanilla:E Archer", "labels": ["rider"], "stats": { "maxHp": 5000 } }
+    ],
+    "levels": [
+      {
+        "id": "ex45",
+        "name": "Example 45: Leap",
+        "host": "Nordfels",
+        "logic": {
+          "vars": { "slams": 0 },
+          "rules": [
+            { "when": "levelStart", "do": [
+              { "do": "terrain", "op": "block", "at": "vec(30, 10)", "radius": 9 },
+              { "do": "terrain", "op": "unblock", "at": "vec(30, 10)", "radius": 5 }
+            ] }
+          ]
+        }
+      }
+    ]
+  },
+  "play": {
+    "steps": [
+      { "cmd": "agent build castle" },
+      { "cmd": "agent invulnerable on" },
+      { "cmd": "agent god on" },
+      { "cmd": "night" },
+      { "do": [ { "do": "spawnGroup", "unit": "ex45-leaper", "count": 1, "at": "vec(30, 10)" } ] },
+      { "wait": 3 },
+      { "expect": "count('#leaper') == 1 and dist(nearest('#leaper', 200).pos, vec(30, 10)) < 7", "within": 1 },
+      { "do": [ { "do": "signal", "name": "jump", "to": "all('#leaper')" } ] },
+      { "expect": "$slams == 1 and nearest('#leaper', 200).$landed == 1 and nearest('#leaper', 200).$far > 10 and nearest('#leaper', 200).$peak > 7 and count('#rider') == 1 and nearest('#leaper', 200).pos.y < 1", "within": 3 },
+      { "do": [ { "do": "leap", "target": "king", "to": "vec(0, -10)", "seconds": 1, "then": [ { "do": "addVar", "target": "level", "name": "slams", "value": 1 } ] } ] },
+      { "expect": "$slams == 2 and dist(king.pos, vec(0, -10)) < 2", "within": 3 }
+    ]
+  }
+}

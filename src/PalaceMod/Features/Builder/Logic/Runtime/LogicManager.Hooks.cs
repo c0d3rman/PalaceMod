@@ -264,7 +264,7 @@ namespace PalaceMod.Builder.Logic
         private static Component currentAttacker;
 
         /// <summary>The game attack whose hit is being dealt now (a tower's AutoAttack, the arrow's shooter), or null.</summary>
-        internal static Component CurrentAttacker => currentAttacker;
+        internal static Component CurrentAttacker => currentAttacker != null ? currentAttacker : null; // a tower can fall while its arrow flies
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AimbotProjectile, Component> shooterOf = new();
 
         [HarmonyPatch]
@@ -463,6 +463,9 @@ namespace PalaceMod.Builder.Logic
         }
 
         private static Spawn currentSpawn;
+
+        /// <summary>The wave group spawning right now (inside Spawn.Update), or null.</summary>
+        internal static Spawn CurrentSpawn => currentSpawn;
 
         [HarmonyPatch(typeof(Spawn), nameof(Spawn.Update))]
         private static class SpawnUpdate_Patch

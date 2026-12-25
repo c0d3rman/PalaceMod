@@ -313,7 +313,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             TooltipManager.instance?.SetInteractorRefreshFlag();
         }
 
-        private static void Lock(BuildSlot slot, bool on)
+        internal static void Lock(BuildSlot slot, bool on)
         {
             slot = Root(slot);
             if (on)

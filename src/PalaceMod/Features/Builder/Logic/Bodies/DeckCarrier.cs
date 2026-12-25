@@ -47,23 +47,24 @@ namespace PalaceMod.Builder.Logic.Bodies
             stillAboard.Clear();
             bool kingAboard = false;
             var king = PlayerInteraction.instance != null ? PlayerInteraction.instance.transform : null;
-            foreach (var (deck, offGraph) in Walkables.LiveDecks())
+            foreach (var (deck, offGraph, docked) in Walkables.LiveDecks())
             {
                 if (deck == null || !deck.gameObject.activeInHierarchy) continue;
                 var now = deck.localToWorldMatrix;
                 if (!last.TryGetValue(deck, out var before)) { last[deck] = now; before = now; }
                 last[deck] = now;
-                if (!Same(before, now)) Carry(deck, before, now);
+                if (!Same(before, now)) Carry(deck, before, now, docked);
                 if (offGraph)
                 {
-                    Aboard(now);
+                    Aboard(now, docked);
                     if (king != null && OnTop(now.inverse, king.position)) kingAboard = true;
                 }
             }
             KingAvoidance(kingAboard);
+            DockedMover.KingPass();
             // Units that left a riding deck walk again, from the ground under them.
             foreach (var kv in aboard)
-                if (!stillAboard.ContainsKey(kv.Key) && kv.Value != null && kv.Value.isActiveAndEnabled) Land(kv.Value);
+                if (!stillAboard.ContainsKey(kv.Key) && kv.Value != null && kv.Value.isActiveAndEnabled && !Steering.Leaps.Flying(kv.Value.gameObject)) Land(kv.Value);
             aboard.Clear();
             Riding.Clear();
             foreach (var kv in stillAboard) { aboard[kv.Key] = kv.Value; Riding.Add(kv.Key); }
@@ -71,7 +72,7 @@ namespace PalaceMod.Builder.Logic.Bodies
         }
 
         /// <summary>The units on a riding deck's top now (after this frame's carry).</summary>
-        private void Aboard(Matrix4x4 now)
+        private void Aboard(Matrix4x4 now, bool docked)
         {
             var inv = now.inverse;
             Vector3 c = now.MultiplyPoint3x4(new Vector3(0f, 0.5f, 0f));
@@ -81,8 +82,9 @@ namespace PalaceMod.Builder.Logic.Bodies
             for (int i = 0; i < n; i++)
             {
                 var m = overlap[i].GetComponentInParent<PathfindMovement>();
-                if (m == null || !OnTop(inv, m.transform.position)) continue;
+                if (m == null || !OnTop(inv, m.transform.position) || Steering.Leaps.Flying(m.gameObject)) continue;
                 int id = m.gameObject.GetInstanceID();
+                if (docked && !aboard.ContainsKey(id)) continue;   // it boarded at the dock (BoardAll), or not at all
                 if (!stillAboard.ContainsKey(id) && !aboard.ContainsKey(id))
                 {
                     m.ClearCurrentPath();
@@ -92,7 +94,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             }
             // Riders found by where they stand, not only by their colliders (a unit's hit collider may be missing or off).
             foreach (var kv in aboard)
-                if (kv.Value != null && !stillAboard.ContainsKey(kv.Key) && OnTop(inv, kv.Value.transform.position)) stillAboard[kv.Key] = kv.Value;
+                if (kv.Value != null && !stillAboard.ContainsKey(kv.Key) && OnTop(inv, kv.Value.transform.position) && !Steering.Leaps.Flying(kv.Value.gameObject)) stillAboard[kv.Key] = kv.Value;
         }
 
         /// <summary>A unit put on a riding deck's top (teleport) rides from this frame on: its movement must not run
@@ -106,6 +108,18 @@ namespace PalaceMod.Builder.Logic.Bodies
             aboard[id] = m;
             Riding.Add(id);
         }
+
+        /// <summary>The units standing on a deck's top.</summary>
+        internal static List<PathfindMovement> OnDeck(Transform deck)
+        {
+            var list = new List<PathfindMovement>();
+            var inv = deck.worldToLocalMatrix;
+            foreach (var m in FindObjectsOfType<PathfindMovement>()) if (OnTop(inv, m.transform.position)) list.Add(m);
+            return list;
+        }
+
+        /// <summary>A docked deck leaves: everyone on it rides from now on.</summary>
+        internal static void BoardAll(Transform deck) { foreach (var m in OnDeck(deck)) Board(m); }
 
         private static void Land(PathfindMovement m)
         {
@@ -144,7 +158,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             return true;
         }
 
-        private void Carry(Transform deck, Matrix4x4 before, Matrix4x4 now)
+        private void Carry(Transform deck, Matrix4x4 before, Matrix4x4 now, bool docked)
         {
             riders.Clear();
             var inv = before.inverse;
@@ -158,13 +172,14 @@ namespace PalaceMod.Builder.Logic.Bodies
             for (int i = 0; i < n; i++)
             {
                 var m = overlap[i].GetComponentInParent<PathfindMovement>();
-                if (m != null && OnTop(inv, m.transform.position)) riders.Add(m.transform);
+                if (m != null && (!docked || aboard.ContainsKey(m.gameObject.GetInstanceID())) && OnTop(inv, m.transform.position)) riders.Add(m.transform);
             }
             foreach (var kv in aboard)
                 if (kv.Value != null && OnTop(inv, kv.Value.transform.position)) riders.Add(kv.Value.transform);
             var turn = Quaternion.LookRotation(now.GetColumn(2), now.GetColumn(1)) * Quaternion.Inverse(rot);
             foreach (var r in riders)
             {
+                if (Steering.Leaps.Flying(r.gameObject)) continue;
                 var local = inv.MultiplyPoint3x4(r.position);
                 var to = now.MultiplyPoint3x4(local);
                 // Riders end on the top (one that stood a little under it, on the ground below a low deck, steps up).
@@ -174,10 +189,11 @@ namespace PalaceMod.Builder.Logic.Bodies
                 if (cc != null) cc.enabled = false;
                 var delta = to - r.position;
                 r.position = to;
-                Anchors(r, delta);
+                // Where a unit crossing a docked deck was sent stays put; only a post on the deck moves with it.
+                if (r.GetComponent<PathfindMovement>() is { } pm) Anchors(pm, delta, docked ? p => OnTop(inv, p) : null);
                 float yaw = turn.eulerAngles.y;
                 if (Mathf.Abs(Mathf.DeltaAngle(0f, yaw)) > 0.01f) r.rotation = Quaternion.Euler(0f, yaw, 0f) * r.rotation;
-                if (cc != null) cc.enabled = true;
+                if (cc != null) { cc.enabled = true; DeckOpenings.IgnoreAgain(cc); }
                 Carried++;
             }
         }
@@ -186,22 +202,28 @@ namespace PalaceMod.Builder.Logic.Bodies
 
         /// <summary>A carried unit's anchors move with it: where it holds or returns to (the game's home, a Builder hold or
         /// wander point), so it doesn't walk back to where it stood.</summary>
-        private static void Anchors(Transform r, Vector3 delta)
+        private static void Anchors(PathfindMovement pm, Vector3 delta, System.Func<Vector3, bool> only = null)
         {
-            var pm = r.GetComponent<PathfindMovement>();
-            if (pm == null) return;
-            if (pm is PathfindMovementEnemy en) Steering.SteerMovement.E_home(en) += delta;
-            else if (pm is PathfindMovementPlayerunit pu) { P_home(pu) += delta; Steering.SteerMovement.P_homeOriginal(pu) += delta; }
-            if (LogicSteeringManager.Get(r.gameObject) is { } st)
+            Vector3 At(Vector3 p) => only == null || only(p) ? p + delta : p;
+            if (pm is PathfindMovementEnemy en) Steering.SteerMovement.E_home(en) = At(Steering.SteerMovement.E_home(en));
+            else if (pm is PathfindMovementPlayerunit pu)
             {
-                if (st.HoldPoint is Vector3 h) st.HoldPoint = h + delta;
-                if (st.WanderPoint is Vector3 w) st.WanderPoint = w + delta;
+                P_home(pu) = At(P_home(pu));
+                Steering.SteerMovement.P_homeOriginal(pu) = At(Steering.SteerMovement.P_homeOriginal(pu));
+            }
+            if (LogicSteeringManager.Get(pm.gameObject) is { } st)
+            {
+                if (st.HoldPoint is Vector3 h) st.HoldPoint = At(h);
+                if (st.WanderPoint is Vector3 w) st.WanderPoint = At(w);
             }
         }
 
+        /// <summary>A unit set down somewhere else: its posts that <paramref name="only"/> picks move with it.</summary>
+        internal static void Shift(PathfindMovement m, Vector3 delta, System.Func<Vector3, bool> only) => Anchors(m, delta, only);
+
         /// <summary>A point stands on the deck's top: inside its footprint, at most 0.6 m under (a unit on the ground under a
         /// low deck the graphs don't have there, a king half stepped up) and 1.5 m over the top.</summary>
-        private static bool OnTop(Matrix4x4 inv, Vector3 p)
+        internal static bool OnTop(Matrix4x4 inv, Vector3 p)
         {
             var l = inv.MultiplyPoint3x4(p);
             if (Mathf.Abs(l.x) > 0.5f || Mathf.Abs(l.z) > 0.5f) return false;

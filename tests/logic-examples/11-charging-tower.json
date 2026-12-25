@@ -107,6 +107,9 @@
     "cmd": "agent build Defense_Tower_Variant_(1)"
    },
    {
+    "cmd": "agent invulnerable on"
+   },
+   {
     "cmd": "night"
    },
    {
@@ -114,7 +117,7 @@
      {
       "do": "spawn",
       "entity": "vanilla:E Melee",
-      "count": 6,
+      "count": 12,
       "at": "pointNear(@northTower, 8)"
      }
     ]

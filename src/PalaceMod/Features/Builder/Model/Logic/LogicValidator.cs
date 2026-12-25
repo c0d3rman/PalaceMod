@@ -14,7 +14,7 @@ namespace PalaceMod.Builder.Model.Logic
     /// so the Studio's Problems popup can open the right card. Runs on the preset-expanded pack; rules from a preset
     /// carry the path of their use.
     /// </summary>
-    public static class LogicValidator
+    public static partial class LogicValidator
     {
         public static void Validate(DesignPack pack, IValidationContext game, List<ValidationIssue> issues)
         {
@@ -53,8 +53,8 @@ namespace PalaceMod.Builder.Model.Logic
 
         /// <summary>Whether the pack uses the behaviour engine at all (rules, logic, templates, statuses or presets).</summary>
         public static bool HasLogic(DesignPack pack) =>
-            (pack.Entities?.Count ?? 0) > 0 || (pack.Statuses?.Count ?? 0) > 0 || (pack.Presets?.Count ?? 0) > 0 ||
-            (pack.Units ?? []).Any(u => u != null && (u.Rules != null || u.Vars != null || u.Labels != null || u.Targeting != null || u.Movement != null || u.Attacks != null || u.Statuses != null || u.Counterpart != null)) ||
+            (pack.Entities?.Count ?? 0) > 0 || (pack.Statuses?.Count ?? 0) > 0 || (pack.Presets?.Count ?? 0) > 0 || (pack.SlotTemplates?.Count ?? 0) > 0 ||
+            (pack.Units ?? []).Any(u => u != null && (u.Rules != null || u.Vars != null || u.Labels != null || u.Targeting != null || u.Movement != null || u.Attacks != null || u.Statuses != null || u.Counterpart != null || u.Phases != null || u.BossBar != null)) ||
             (pack.Levels ?? []).Any(l => l?.Logic != null);
 
         private static readonly Regex VarName = new("^[A-Za-z_][A-Za-z0-9_]*$");
@@ -80,7 +80,7 @@ namespace PalaceMod.Builder.Model.Logic
             public Dictionary<string, ISet<string>> NamedVars = new(StringComparer.Ordinal);
         }
 
-        private sealed class Walker
+        private sealed partial class Walker
         {
             private readonly DesignPack original, pack;
             private readonly IValidationContext game;
@@ -122,6 +122,7 @@ namespace PalaceMod.Builder.Model.Logic
                     CheckMovement(u.Movement, p + ".movement", owner);
                     CheckAttacks(u.Attacks, p + ".attacks", owner);
                     CheckStatusRefs(u.Statuses, p + ".statuses");
+                    CheckPhases(u, p, owner);
                     if (u.Interact != null) CheckInteract(u.Interact, p + ".interact", Scope(owner, null));
                     CheckParts(u.Parts, p + ".parts", Scope(owner, null));
                     if (u.Counterpart != null) CheckTemplate(u.Counterpart, p + ".counterpart", Scope(owner, null));
@@ -137,6 +138,7 @@ namespace PalaceMod.Builder.Model.Logic
                 for (int i = 0; i < (pack.Statuses?.Count ?? 0); i++) CheckStatus(pack.Statuses[i], $"statuses[{i}]");
                 for (int i = 0; i < (pack.Presets?.Count ?? 0); i++) CheckPresetDef(pack.Presets[i], $"presets[{i}]");
                 foreach (var lv in levels) CheckLevel(lv);
+                CheckSlotTemplates();
                 CheckLoops();
             }
 
@@ -186,6 +188,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (l?.Logic == null) continue;
                     var ctx = new LevelCtx { Path = $"levels[{i}].logic", Def = l };
                     foreach (var k in l.Logic.Vars?.Keys ?? Enumerable.Empty<string>()) ctx.Vars.Add(k);
+                    ctx.Vars.UnionWith(ResourceValidator.Ids(l));
                     allLevelVars.UnionWith(ctx.Vars);
                     foreach (var place in l.Logic.Places ?? [])
                     {
@@ -825,6 +828,54 @@ namespace PalaceMod.Builder.Model.Logic
                 }
             }
 
+            private void CheckPhases(UnitDef u, string unit, Owner owner)
+            {
+                if (u.BossBar is { Type: not JTokenType.Null and not JTokenType.Boolean and not JTokenType.Object }) Error(unit + ".bossBar", "must be true, false or {\"name\": \"...\"}");
+                if (u.Phases == null) return;
+                var scope = Scope(owner, LogicSchema.Events["phase"]);
+                var ids = u.Phases.Where(x => x?.Id != null).Select(x => x.Id).ToList();
+                bool heard = u.Phases.Any(x => x?.Below != null);
+                for (int i = 0; i < u.Phases.Count; i++)
+                {
+                    var ph = u.Phases[i];
+                    string p = $"{unit}.phases[{i}]";
+                    if (ph == null) { Error(p, "is empty"); continue; }
+                    if (!Ids.IsValid(ph.Id)) Error(p + ".id", "must be 1-64 characters of a-z, 0-9, '.', '_' or '-'");
+                    else if (ph.Id == PhaseDef.None) Error(p + ".id", $"\"{PhaseDef.None}\" means no phase; pick another id");
+                    else if (LogicSchema.Inputs.Values.Any(x => x.Contains(ph.Id))) Error(p + ".id", $"\"{ph.Id}\" is a built-in input, so the signal that starts it would do that too; pick another id");
+                    else if (ids.IndexOf(ph.Id) != ids.LastIndexOf(ph.Id) && u.Phases.FindIndex(x => x?.Id == ph.Id) != i) Error(p + ".id", $"\"{ph.Id}\" is used twice");
+                    if (ph.Below is double b)
+                    {
+                        if (b <= 0 || b > 1) Error(p + ".below", "must be above 0 and at most 1 (a health fraction)");
+                        int same = u.Phases.FindIndex(x => x?.Below == b);
+                        if (same < i) Warn(p + ".below", $"\"{u.Phases[same].Id}\" starts at the same mark: both start, in list order, and this one is what stays");
+                    }
+                    if (ph.Repeat == true && ph.Below == null) Warn(p + ".repeat", "repeat only applies to a health mark (below)");
+                    CheckStatusRefs(ph.Statuses, p + ".statuses");
+                    CheckAttacks(ph.Attacks, p + ".attacks", owner);
+                    CheckMovement(ph.Movement, p + ".movement", owner);
+                    if (ph.Visual?.Tint != null && !ParamForms.TryParseColor(ph.Visual.Tint, out _, out _, out _, out _)) Error(p + ".visual.tint", "must be a colour: " + ParamForms.ColorHelp);
+                    if (ph.Until is { } until)
+                    {
+                        if (until.Seconds == null && until.Hp == null && until.Signal == null) Error(p + ".until", "needs seconds, hp or signal");
+                        Num(until.Seconds, p + ".until.seconds", scope, 0, 3600);
+                        if (until.Hp is double h && (h <= 0 || h > 1)) Error(p + ".until.hp", "must be above 0 and at most 1 (a health fraction)");
+                        if (until.Signal != null && ids.Contains(until.Signal)) Warn(p + ".until.signal", $"\"{until.Signal}\" is a phase: the signal starts it, whatever phase it's in");
+                    }
+                    if (ph.Next != null)
+                    {
+                        if (!ids.Contains(ph.Next)) Error(p + ".next", $"no phase \"{ph.Next}\"" + ExprChecker.Suggest(ph.Next, ids));
+                        else if (ph.Next == ph.Id) Error(p + ".next", "is the phase itself; leave until out to stay in it");
+                        if (ph.Until == null) Warn(p + ".next", "never follows: the phase has no until");
+                    }
+                    var sends = new HashSet<string>(StringComparer.Ordinal);
+                    Actions(ph.Do, p + ".do", scope, owner, sends);
+                    Actions(ph.Exit, p + ".exit", scope, owner, new HashSet<string>());
+                    signalEdges.Add((p, ph.Id, sends));
+                }
+                if (u.Phases.Count > 0 && !heard) Warn(unit + ".phases", "no phase has a health mark (below): they only start by a signal of their id");
+            }
+
             private void CheckTemplateFields(TemplateFields e, string p, ISet<string> vars, LevelCtx level, bool place)
             {
                 string kind = e.Kind;
@@ -847,6 +898,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (e.Visual.Mesh != null && ModelRef.Kind(e.Visual.Mesh) == ModelKind.Invalid)
                         Error(p + ".visual.mesh", "must be \"asset:<key>\", \"mesh:<scenery mesh>\" or \"vanilla:<unit id>\"");
                     else if (game != null && ModelRef.Kind(e.Visual.Mesh, out string uid) == ModelKind.Unit && !game.HasVanillaUnit(uid, null)) Error(p + ".visual.mesh", Validator.Unavailable(game, uid, $"no vanilla unit \"{uid}\""));
+                    else if (ModelRef.Kind(e.Visual.Mesh) == ModelKind.Scenery && (game as IDlcContext)?.DlcOf(e.Visual.Mesh) != null) Error(p + ".visual.mesh", Validator.Unavailable(game, e.Visual.Mesh, null));
                 }
                 if (e.Body != null)
                 {
@@ -902,6 +954,8 @@ namespace PalaceMod.Builder.Model.Logic
                         if (pose.Value?.Pos != null && pose.Value.Pos.Length != 3) Error(pp + ".pos", "must be [x, y, z]");
                         if (pose.Value?.Offset != null && pose.Value?.Pos != null) Warn(pp, "give offset or pos, not both");
                     }
+                    Enum(mv.Riders, p + ".mover.riders", "carry", "ashore");
+                    DockCheck.Run(mv, e.Body?.Walkable == true, p + ".mover", Error, Warn);
                 }
                 if (e.Area is { } ar)
                 {
@@ -949,7 +1003,24 @@ namespace PalaceMod.Builder.Model.Logic
                 CheckTargeting(e.Targeting, p + ".targeting", owner);
                 CheckMovement(e.Movement, p + ".movement", owner);
                 CheckStatusRefs(e.Statuses, p + ".statuses");
+                CheckSchedule(e.Schedule, e, p, owner);
                 CheckRules(owner);
+            }
+
+            /// <summary>`schedule` on a place, a template or an attached object (ScheduleCheck).</summary>
+            private void CheckSchedule(List<ScheduleDef> schedule, object def, string p, Owner owner, string attachKey = null)
+            {
+                if (schedule == null) return;
+                var json = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings { NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore });
+                var template = def is PlaceDef { Entity: { } id } ? (object)pack.FindEntity(id) ?? pack.FindUnit(id) : null;
+                var o = ScheduleTimeline.Describe(attachKey ?? "place:", attachKey, JObject.FromObject(def, json), template == null ? null : JObject.FromObject(template, json));
+                var rules = (owner.Rules ?? []).Concat((template as TemplateFields)?.Rules ?? (template as UnitDef)?.Rules ?? []);
+                var nights = owner.Level == null ? null : pack.FindWaveSet(owner.Level.Def.WaveSet)?.Nights;
+                ScheduleCheck.Run(schedule, o, p + ".schedule", rules, nights?.Count ?? 0, Error, Warn,
+                    (src, path) => Expression(src, path, Scope(owner, null), LType.Bool, "a schedule's if"));
+                if (attachKey == null || nights == null) return;
+                foreach (var (_, message) in ScheduleCheck.ClosedLines(o, n => nights[n - 1]?.Spawns?.Where(s => s?.Count > 0).Select(s => s.Line) ?? [], nights.Count))
+                    Warn(p + ".schedule", message);
             }
 
             private const int MaxChoicePool = 32;
@@ -990,7 +1061,7 @@ namespace PalaceMod.Builder.Model.Logic
                     if (x?.Var == null || !x.Var.StartsWith("$") || !VarName.IsMatch(x.Var.Substring(1))) { Error(pp + ".var", "needs a level variable: \"$name\""); continue; }
                     string name = x.Var.Substring(1);
                     if (scope.LevelVars != null && !scope.LevelVars.Contains(name))
-                        Error(pp + ".var", $"no level variable \"{name}\" (declare it in logic.vars)");
+                        Error(pp + ".var", $"no level variable \"{name}\" (declare it in logic.vars or logic.resources)");
                     Num(x.Amount, pp + ".amount", scope, 0, 100000);
                     if (x.Level != null && !slot) Error(pp + ".level", "level is for a build slot's pay (attach pay); an interact pays every time");
                     else if (x.Level is < 1 or > 10) Error(pp + ".level", "1 (the build) to 10");
@@ -1165,6 +1236,7 @@ namespace PalaceMod.Builder.Model.Logic
                             Error(ap + ".pay", "item costs go on a build slot (slot:, add: or castle)");
                         CheckPay(a.Pay, ap + ".pay", Scope(owner, null), slot: true);
                     }
+                    CheckSchedule(a.Schedule, a, ap, owner, kv.Key);
                     CheckRules(owner);
                 }
                 CheckRules(levelOwner);

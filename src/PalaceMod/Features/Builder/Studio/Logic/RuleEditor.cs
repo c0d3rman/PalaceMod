@@ -148,13 +148,22 @@ namespace PalaceMod.Builder.Studio.Logic
             if (picker != null)
             {
                 StudioDock.SmallHeader(page, LogicFields.Esc(pickerTitle));
-                LogicFields.Action(page, Owner == null ? "Cancel" : "Back to the rule", ClosePicker, "Esc");
+                LogicFields.Action(page, Owner == null ? "Cancel" : Owner.Phase != null ? "Back to the actions" : "Back to the rule", ClosePicker, "Esc");
                 try { picker(page); }
                 catch (Exception e) { Log.For<BuilderManager>().Caught("Rule editor picker failed", e); }
                 return;
             }
             var rule = CurrentRule();
             if (rule == null) return;
+            if (Owner.Phase != null)
+            {
+                StudioDock.SmallHeader(page, LogicFields.Esc(Owner.Title));
+                LogicFields.Buttons(page, ("Close", Close, "Esc"), (Rule == 0 ? "When it ends" : "When it starts", () => Open(Owner, 1 - Rule, dock, panel.OffsetMin, panel.OffsetMax), "The phase's other list"));
+                LogicFields.Section(page, Rule == 0 ? "When it starts" : "When it ends", LogicFields.ThenColor);
+                if (Rule == 1) page.Text(LogicFields.Dim("Not when the unit dies: a rule on \"dies\" does that."));
+                ActionList(page, rule, [], LogicCatalog.Event("phase"), 0, spawned: false);
+                return;
+            }
             int count = Owner.Rules()?.Count ?? 0;
             StudioDock.SmallHeader(page, $"{LogicFields.Esc(Owner.Title)} · rule {Rule + 1} of {count}");
             LogicFields.Buttons(page,
@@ -164,8 +173,9 @@ namespace PalaceMod.Builder.Studio.Logic
             if (rule["preset"] != null) { PresetCard(page, rule); return; }
             var ev = LogicCatalog.Event(LogicDoc.EventOf(rule));
             WhenSection(page, rule, ev);
-            IfSection(page, rule, ev);
+            if (Owner.Kind != OwnerKind.SlotStep) IfSection(page, rule, ev);
             ThenSection(page, rule, ev);
+            if (Owner.Kind == OwnerKind.SlotStep) return;
             OptionsSection(page, rule);
         }
 
@@ -175,6 +185,7 @@ namespace PalaceMod.Builder.Studio.Logic
         {
             LogicFields.Section(page, "When", LogicFields.WhenColor);
             string name = LogicDoc.EventOf(rule);
+            if (Owner.Kind == OwnerKind.SlotStep) { page.Text(LogicFields.Esc(RuleText.When(rule, Owner.Kind)) + LogicFields.Dim("  (for other events, the building's Rules tab)")); return; }
             StudioDock.DetailRow(page, LogicFields.Esc(RuleText.When(rule, Owner.Kind)), ev == null ? (name == null ? "choose an event" : $"unknown event \"{name}\"") : LogicFields.Esc(ev.Desc),
                 false, null, () => OpenPicker("When…", EventPicker), () => "Click to choose another event.");
             if (ev == null) return;

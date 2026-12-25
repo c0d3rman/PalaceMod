@@ -47,6 +47,24 @@ namespace PalaceMod.Builder.Logic.Bodies
             public Vector3[] Corners = new Vector3[4];
             public float Y;
             public Vector2 Min, Max;
+            public DockedMover.Dock Dock;      // a dock of a docked mover: its colliders are on only while the deck is there
+            public readonly List<Run> Runs = [];   // where its edges meet the ground (or another deck)
+
+            /// <summary>Within a margin of another deck's box, at about its height.</summary>
+            public bool Near(Top o, float margin) => Mathf.Abs(Y - o.Y) < MaxStep + 1f
+                && Max.x + margin >= o.Min.x && o.Max.x + margin >= Min.x && Max.y + margin >= o.Min.y && o.Max.y + margin >= Min.y;
+
+            /// <summary>Just outside an open edge.</summary>
+            public bool AtRun(Vector3 p)
+            {
+                foreach (var r in Runs)
+                {
+                    var n = r.Nearest(p);
+                    var flat = p - n; flat.y = 0f;
+                    if (flat.sqrMagnitude < 0.9f * 0.9f && Vector3.Dot(flat, r.Outward) > flat.magnitude * 0.7f) return true;
+                }
+                return false;
+            }
 
             public bool Update()
             {
@@ -79,6 +97,21 @@ namespace PalaceMod.Builder.Logic.Bodies
             }
         }
 
+        /// <summary>A stretch of edge that is open (or has a ramp): the ground there is Step above the deck.</summary>
+        internal readonly struct Run(Vector3 a, Vector3 b, Vector3 outward, float step)
+        {
+            public readonly Vector3 A = a, B = b, Outward = outward;
+            public readonly float Step = step;
+
+            /// <summary>The point of the edge nearest to p (seen from above), at the deck's height.</summary>
+            public Vector3 Nearest(Vector3 p)
+            {
+                var e = B - A;
+                float t = e.sqrMagnitude > 1e-6f ? Mathf.Clamp01(((p.x - A.x) * e.x + (p.z - A.z) * e.z) / (e.x * e.x + e.z * e.z)) : 0f;
+                return A + e * t;
+            }
+        }
+
         /// <summary>Colliders of walls a deck opened in the last scan, by the deck tops they cross (for the king).</summary>
         private static readonly List<(Collider wall, List<Top> tops)> opened = [];
         private static readonly HashSet<Collider> ignoring = [];
@@ -102,7 +135,9 @@ namespace PalaceMod.Builder.Logic.Bodies
             var tops = Walkables.NavTops().Where(t => t.Update()).ToList();
             if (tops.Count == 0) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            foreach (var t in tops) if (t.Edges == null) BuildEdges(t);
+            foreach (var t in tops) if (t.Edges == null) BuildEdges(t, tops);
+            tops.RemoveAll(t => t.Dock is { Away: true });
+            if (tops.Count == 0) return;
             long edgesMs = sw.ElapsedMilliseconds;
 
             var groundRoot = GameObject.Find(LayoutScene.AddedPrefix + "ground");
@@ -258,10 +293,11 @@ namespace PalaceMod.Builder.Logic.Bodies
 
         // ---- edges ---------------------------------------------------------------------------------------------------
 
-        private enum EdgeKind { Open, Ramp, Rail }
+        private enum EdgeKind { Open, Ramp, Rail, Own }   // Own: over another dock of the same mover (a rail for the king only)
 
-        private static void BuildEdges(Top t)
+        private static void BuildEdges(Top t, List<Top> tops)
         {
+            t.Runs.Clear();
             var parent = t.Mesh.transform.parent;
             t.Edges = new GameObject(LayoutScene.AddedPrefix + "deck edges");
             t.Edges.transform.SetParent(parent, true);
@@ -285,7 +321,7 @@ namespace PalaceMod.Builder.Logic.Bodies
                     var mid = a + along * (seg * (i + 0.5f));
                     var probe = mid + outward * Probe;
                     probe.y = t.Y;
-                    kinds[i] = Classify(probe, t.Y, out steps[i]);
+                    kinds[i] = Beside(t, tops, probe, out steps[i]) ?? Classify(probe, t.Y, out steps[i]);
                 }
                 // Runs of one kind become one rail or one ramp.
                 int start = 0;
@@ -293,11 +329,20 @@ namespace PalaceMod.Builder.Logic.Bodies
                 {
                     if (i < n && kinds[i] == kinds[start]) continue;
                     float from = seg * start, to = seg * i;
+                    if (kinds[start] is EdgeKind.Open or EdgeKind.Ramp)
+                    {
+                        float step = 0f;
+                        for (int k = start; k < i; k++) step += steps[k] / (i - start);
+                        t.Runs.Add(new Run(a + along * from, a + along * to, outward, step));
+                    }
                     switch (kinds[start])
                     {
                         case EdgeKind.Rail:
                             Rail(t, a + along * (from - RailOverlap), a + along * (to + RailOverlap), outward);
                             rails++;
+                            break;
+                        case EdgeKind.Own:
+                            Rail(t, a + along * from, a + along * to, outward, graphs: false);
                             break;
                         case EdgeKind.Ramp:
                             float dy = 0f;
@@ -312,7 +357,36 @@ namespace PalaceMod.Builder.Logic.Bodies
                     start = i;
                 }
             }
+            if (t.Dock != null)
+            {
+                // A dock that meets nothing (sunk, or in mid-river) would be an island on the graphs, or a hole under it.
+                t.Dock.Away = t.Runs.Count == 0;
+                foreach (var r in t.Mesh.transform.parent.GetComponentsInChildren<MeshRenderer>(true))
+                    if (r.transform == t.Mesh.transform || r.transform.IsChildOf(t.Edges.transform)) r.enabled = !t.Dock.Away && r.gameObject.name != KingRail;
+                DockGates.SetSolid(t.Dock, t.Dock.Shown);
+            }
             t.EdgeSummary = $"{t.Mesh.transform.parent?.name}: {open} open, {ramps} ramps, {rails} rails";
+        }
+
+        private const string KingRail = "PalaceBuilder king rail";
+
+        /// <summary>What an edge meets when another deck lies beside it: only where a docked mover is involved (decks that
+        /// don't move keep their rails between them). Null: no such deck.</summary>
+        private static EdgeKind? Beside(Top t, List<Top> tops, Vector3 probe, out float step)
+        {
+            step = 0f;
+            EdgeKind? kind = null;
+            foreach (var o in tops)
+            {
+                if (o == t || t.Dock == null && o.Dock == null || Mathf.Abs(o.Y - t.Y) > MaxStep || !o.Inside(probe.x, probe.z)) continue;
+                if (t.Dock != null && o.Dock?.Owner == t.Dock.Owner) { kind ??= EdgeKind.Own; continue; }
+                step = o.Y - t.Y;
+                return Mathf.Abs(step) > Climb ? EdgeKind.Ramp : EdgeKind.Open;
+            }
+            // Its own other dock covers real ground there (a bridge that turns on its bank): that ground counts.
+            if (kind != null && Classify(probe, t.Y, out step) is var ground && ground != EdgeKind.Rail) return ground;
+            step = 0f;
+            return kind;
         }
 
         /// <summary>What a deck at <paramref name="top"/> meets at <paramref name="probe"/>; step = ground y - top.</summary>
@@ -336,17 +410,20 @@ namespace PalaceMod.Builder.Logic.Bodies
             return Mathf.Abs(step) > Climb ? EdgeKind.Ramp : EdgeKind.Open;
         }
 
-        private static void Rail(Top t, Vector3 a, Vector3 b, Vector3 outward)
+        private static void Rail(Top t, Vector3 a, Vector3 b, Vector3 outward, bool graphs = true)
         {
-            var go = new GameObject(LayoutScene.AddedPrefix + "deck rail") { layer = ObstacleLayer };
+            var go = new GameObject(graphs ? LayoutScene.AddedPrefix + "deck rail" : KingRail) { layer = ObstacleLayer };
             var mid = (a + b) / 2f;
             float len = Vector3.Distance(new Vector3(a.x, 0f, a.z), new Vector3(b.x, 0f, b.z));
             go.transform.SetPositionAndRotation(new Vector3(mid.x, t.Y + (RailHigh - 0.3f) / 2f, mid.z) - outward * (RailThick / 2f), Quaternion.LookRotation(b - a, Vector3.up));
             go.transform.SetParent(t.Edges.transform, true);
             SetWorldScale(go.transform, new Vector3(RailThick, RailHigh + 0.3f, len));
-            go.AddComponent<MeshFilter>().sharedMesh = Walkables.BoxMesh();
-            go.AddComponent<MeshRenderer>().forceRenderingOff = true;   // enabled for the graphs, never drawn
-            if (t.Live) go.AddComponent<BoxCollider>();
+            if (graphs)
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = Walkables.BoxMesh();
+                go.AddComponent<MeshRenderer>().forceRenderingOff = true;   // enabled for the graphs, never drawn
+            }
+            if (t.Live || t.Dock != null) go.AddComponent<BoxCollider>();
         }
 
         private static void Ramp(Top t, Vector3 a, Vector3 b, Vector3 outward, float step)
@@ -380,7 +457,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             SetWorldScale(go.transform, Vector3.one);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().forceRenderingOff = true;
-            if (t.Live) go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            if (t.Live || t.Dock != null) go.AddComponent<MeshCollider>().sharedMesh = mesh;
         }
 
         private static void SetWorldScale(Transform tr, Vector3 world)
@@ -401,11 +478,21 @@ namespace PalaceMod.Builder.Logic.Bodies
             foreach (var (wall, tops) in opened)
             {
                 if (wall == null) continue;
-                bool on = tops.Any(t => t.Mesh != null && t.Mesh.activeInHierarchy && Mathf.Abs(p.y - t.Y) < 1.5f && t.Inside(p.x, p.z));
+                bool on = tops.Any(t => t.Mesh != null && t.Mesh.activeInHierarchy && Mathf.Abs(p.y - t.Y) < (t.Dock != null ? 3f : 1.5f)
+                    && (t.Dock == null ? t.Inside(p.x, p.z) : t.Dock.Shown && (t.Inside(p.x, p.z) || t.AtRun(p))));
                 if (on == ignoring.Contains(wall)) continue;
                 Physics.IgnoreCollision(king, wall, on);
                 if (on) ignoring.Add(wall); else ignoring.Remove(wall);
             }
+        }
+
+        /// <summary>The king passes this wall now.</summary>
+        internal static bool Ignores(Collider wall) => ignoring.Contains(wall);
+
+        /// <summary>His collider was off for a moment (carried with a deck), which forgets what it ignored.</summary>
+        internal static void IgnoreAgain(CharacterController king)
+        {
+            foreach (var wall in ignoring) if (wall != null) Physics.IgnoreCollision(king, wall, true);
         }
 
         /// <summary>After a scan: decks that aren't on the castle's ground on the small units' graph (a warning).</summary>
@@ -422,7 +509,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             if (castle == null) return list;
             foreach (var t in Walkables.NavTops())
             {
-                if (!t.Update() || !t.Mesh.activeInHierarchy) continue;
+                if (!t.Update() || !t.Mesh.activeInHierarchy || !Walkables.Shown(t)) continue;
                 var c = (t.Corners[0] + t.Corners[2]) / 2f;
                 var hit = astar.GetNearest(c, nn);
                 bool onDeck = hit.node != null && Mathf.Abs(hit.position.y - t.Y) < 0.6f && t.Inside(hit.position.x, hit.position.z);

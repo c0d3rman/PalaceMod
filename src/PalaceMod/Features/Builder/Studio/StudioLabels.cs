@@ -79,7 +79,7 @@ namespace PalaceMod.Builder.Studio
                 foreach (var (item, prio, _) in candidates)
                 {
                     if (used >= Max) break;
-                    if (StudioShell.WorldToScreen(item.Pos + Vector3.up * 2.2f) is not Vector2 s) continue;
+                    if (StudioShell.WorldToScreen(StudioScene.ShownPos(item) + Vector3.up * 2.2f) is not Vector2 s) continue;
                     if (s.x < 0 || s.y < 0 || s.x > Screen.width || s.y > Screen.height) continue;
                     bool full = prio <= 1 || !zoomedOut;
                     string text = Text(item, full);

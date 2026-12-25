@@ -37,6 +37,11 @@ namespace PalaceMod.Builder.Logic.Bodies
             return flat.sqrMagnitude < 400f ? hit.position : p;
         }
 
+        /// <summary>A point given without a height ([x, z], vec(x, z): y 0) on the ground there; others as they are.</summary>
+        public static Vector3 OnGround(Vector3 p) =>
+            Mathf.Abs(p.y) < 0.001f && Physics.Raycast(new Vector3(p.x, 200f, p.z), Vector3.down, out var hit, 400f, 1 << 6, QueryTriggerInteraction.Ignore)
+                ? hit.point : p;
+
         /// <summary>The nearest walkable node on the graphs, preferring a free one (see <see cref="UnitGround"/>)
         /// within 20 m of the nearest.</summary>
         public static NNInfo NearestFree(Vector3 p, GraphMask mask)
@@ -51,6 +56,26 @@ namespace PalaceMod.Builder.Logic.Bodies
             nn.maxDistance = Vector3.Distance(p, hit.position) + 20f;
             var free = astar.GetNearest(p, nn);
             return free.node != null ? free : hit;
+        }
+
+        /// <summary>The nearest free node on the castle's side (connected to its ground) within a distance, on any ground graph;
+        /// an empty result when there is none.</summary>
+        public static NNInfo NearestAtCastle(Vector3 p, float within)
+        {
+            var astar = AstarPath.active;
+            if (astar == null || CastleCenter.instance == null) return default;
+            var areas = new HashSet<uint>();
+            var nn = NearestNodeConstraint.Walkable;
+            foreach (var g in astar.data.graphs)
+            {
+                if (g is not RecastGraph || g.name == AirGraph) continue;
+                nn.graphMask = GraphMask.FromGraph(g);
+                if (astar.GetNearest(CastleCenter.instance.transform.position, nn).node is { } n) areas.Add(n.Area);
+            }
+            nn.graphMask = GroundMask();
+            nn.filter = n => areas.Contains(n.Area) && Free(n);
+            nn.maxDistance = within;
+            return astar.GetNearest(p, nn);
         }
 
         private static readonly int ObstacleMask = 1 << Level.LayoutScene.ObstacleLayer;

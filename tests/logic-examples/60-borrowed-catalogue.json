@@ -1,0 +1,132 @@
+{
+  "example": 60,
+  "title": "Borrowed from other maps",
+  "doc": "Scenery, colours and buildings of other base maps on Nordfels: a mesh by name, one by its map, a prop in its own map's colours, the game's standard mill and tower",
+  "pack": {
+    "format": "palace-builder",
+    "version": 3,
+    "id": "fixture.ex60",
+    "name": "Example 60: Borrowed from other maps",
+    "levels": [
+      {
+        "id": "ex60",
+        "name": "Example 60: Borrowed from other maps",
+        "host": "Nordfels",
+        "base": "cleared",
+        "colors": "Moorweg",
+        "props": [
+          {
+            "id": "tree",
+            "base": "mesh:Totend Tree",
+            "pos": [
+              -24,
+              0.0,
+              -20
+            ],
+            "rotY": 0.0,
+            "scale": 1.0,
+            "solid": true,
+            "colors": "Totend"
+          },
+          {
+            "id": "grave",
+            "base": "mesh:Gravestone@Moorweg",
+            "pos": [
+              16,
+              0.0,
+              -22
+            ],
+            "rotY": 0.0,
+            "scale": 1.0,
+            "solid": true
+          },
+          {
+            "id": "rock",
+            "base": "mesh:SpikyRock2",
+            "pos": [
+              24,
+              0.0,
+              -8
+            ],
+            "rotY": 0.0,
+            "scale": 1.0,
+            "solid": true
+          }
+        ],
+        "buildSlots": {
+          "add": [
+            {
+              "id": "mill",
+              "base": "building:mill",
+              "pos": [
+                -18,
+                0.0,
+                -10
+              ],
+              "rotY": 0.0,
+              "requires": {
+                "slot": "castle",
+                "level": 0
+              }
+            },
+            {
+              "id": "tower",
+              "base": "building:defense-tower",
+              "pos": [
+                8,
+                0.0,
+                -10
+              ],
+              "rotY": 0.0,
+              "requires": {
+                "slot": "castle",
+                "level": 0
+              }
+            }
+          ]
+        },
+        "logic": {
+          "attach": {
+            "add:mill": {
+              "name": "mill",
+              "labels": [
+                "borrowed"
+              ]
+            },
+            "add:tower": {
+              "name": "tower",
+              "labels": [
+                "borrowed"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "play": {
+    "steps": [
+      {
+        "cmd": "agent build castle"
+      },
+      {
+        "do": [
+          {
+            "do": "building",
+            "slot": "@mill",
+            "op": "build"
+          },
+          {
+            "do": "building",
+            "slot": "@tower",
+            "op": "build"
+          }
+        ]
+      },
+      {
+        "expect": "@mill.kind == 'building' and @tower.kind == 'building' and count('#borrowed') == 2",
+        "within": 4
+      }
+    ]
+  }
+}

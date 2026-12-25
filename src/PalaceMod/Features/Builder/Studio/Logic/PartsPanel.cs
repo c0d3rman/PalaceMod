@@ -106,20 +106,21 @@ namespace PalaceMod.Builder.Studio.Logic
             },
             new()
             {
-                Key = "mover", Label = "Mover", Desc = "It moves: along a path, spinning, swinging, or between named poses (signal a pose's name).",
+                Key = "mover", Label = "Mover", Desc = "It moves: along a path, spinning, swinging, between named poses (signal a pose's name), or as a deck gliding between docks.",
                 Fresh = () => new JObject { ["speed"] = 3 },
                 Fields =
                 [
-                    new() { Path = "path", Custom = MoverPath },
+                    new() { Path = "path", Custom = MoverPath, When = NoDocks },
                     F("mode", C("mode", "Mode", "How it travels its path.", "loop", "loop", "pingpong", "once"), m => m["path"] != null),
                     F("speed", N("speed", "Speed (m/s)", "Along its path.", "3")),
                     F("wait", N("wait", "Wait (s)", "Pause at each point.", "0"), m => m["path"] != null),
-                    F("spin", N("spin", "Spin (°/s)", "Turns around its centre (a rotating blade wall).", "0")),
-                    F("swing.angle", N("angle", "Swing (°)", "Swings back and forth this far (a door, a pendulum).", "0")),
+                    F("spin", N("spin", "Spin (°/s)", "Turns around its centre (a rotating blade wall).", "0"), NoDocks),
+                    F("swing.angle", N("angle", "Swing (°)", "Swings back and forth this far (a door, a pendulum).", "0"), NoDocks),
                     F("swing.speed", N("speed", "Swing speed (°/s)", "How fast it swings.", "45"), m => m["swing"] != null),
                     F("running", B("running", "Starts moving", "Off: waits for \"start\".", true)),
-                    F("turnSpeed", N("turnSpeed", "Pose turn (°/s)", "How fast it turns into a pose.", "90"), m => m["pose"] != null || m["poses"] != null),
-                    new() { Path = "pose", Custom = Poses },
+                    F("turnSpeed", N("turnSpeed", "Pose turn (°/s)", "How fast it turns into a pose.", "90"), m => m["pose"] != null || m["poses"] != null || !NoDocks(m)),
+                    new() { Path = "pose", Custom = Poses, When = NoDocks },
+                    new() { Path = "docks", Custom = DockTools.Build },
                 ],
             },
             new()
@@ -187,6 +188,8 @@ namespace PalaceMod.Builder.Studio.Logic
                 ],
             },
         ];
+
+        private static bool NoDocks(JObject mover) => mover["docks"] == null;
 
         public static PartSpec Part(string key) => Parts.FirstOrDefault(p => p.Key == key);
 

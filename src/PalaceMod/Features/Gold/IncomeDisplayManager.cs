@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using HarmonyLib;
 using I2.Loc;
+using PalaceMod.Builder.Logic.Bodies;
 using UnityEngine;
 
 /*
@@ -18,6 +19,7 @@ using UnityEngine;
       - updates the coin icon's number to match.
     On Craaghelm maps the game adds a second icon for energy cores (CurrencyMode.EnergyCore) and calls gold mithril; both
     get the same treatment, with Energy Craze's changed pay, which the game's own numbers leave out.
+    Custom levels: a level's own resources (SlotResources) get a total and rows of their own under the gold.
     Rows come from the same data the game uses, and are inserted after the game's own buildings line, found by
     rebuilding that exact string, so no localized text is parsed.
 */
@@ -103,6 +105,7 @@ namespace PalaceMod
             private static void Postfix(TFUIIncomeDisplay __instance, ref string __result)
             {
                 if (!breakdowns.TryGetValue(__instance, out var buildings) || buildings.Count == 0) return;
+                if (!IsCores(__instance) && ResourceBreakdown(buildings) is { Length: > 0 } resources) __result = __result.TrimEnd('\n') + "\n" + resources;
                 // The game's own line, built exactly as TFUIIncomeDisplay.GetDescription builds it.
                 bool cores = IsCores(__instance);
                 string nativeLine = LocalizationManager.GetTranslation("Menu/Income From Buildings") + Arrow(cores) + fromBuildings(__instance) + "</style>\n";
@@ -140,20 +143,39 @@ namespace PalaceMod
             .ThenBy(r => r.Name, StringComparer.CurrentCulture)
             .ToList();
 
+        private static void AppendRow(StringBuilder text, Row row, string arrow)
+        {
+            // Indented, slightly smaller rows under the game's total. Knocked-out buildings are struck through:
+            // they show what they'd normally pay, and pay nothing this dawn.
+            text.Append("<size=85%><indent=1em>");
+            if (row.KnockedOut) text.Append("<alpha=#80><s>");
+            if (row.Count > 1) text.Append("<style=Body Numerals>").Append(row.Count).Append("</style>× ");
+            text.Append(row.Name).Append(arrow).Append(row.Total).Append("</style>");
+            if (row.Count > 1) text.Append(" <alpha=#80>(").Append(row.Count).Append('×').Append(row.Each).Append(")");
+            if (row.KnockedOut) text.Append("</s>");
+            text.Append("</indent></size><alpha=#FF>\n");
+        }
+
         private static string Breakdown(List<BuildingIncome> buildings, bool cores)
         {
             var text = new StringBuilder();
-            foreach (var row in Rows(buildings, cores))
+            foreach (var row in Rows(buildings, cores)) AppendRow(text, row, Arrow(cores));
+            return text.ToString();
+        }
+
+        /// <summary>Custom levels: what the buildings pay in the level's own resources, a total and its rows for each,
+        /// after the game's lines.</summary>
+        private static string ResourceBreakdown(List<BuildingIncome> buildings)
+        {
+            var text = new StringBuilder();
+            foreach (var group in buildings.SelectMany(b => SlotResources.Income(b.Slot).Select(i => (b.Slot, b.KnockedOut, i.Resource, i.Amount))).GroupBy(x => x.Resource))
             {
-                // Indented, slightly smaller rows under the game's total. Knocked-out buildings are struck through:
-                // they show what they'd normally pay, and pay nothing this dawn.
-                text.Append("<size=85%><indent=1em>");
-                if (row.KnockedOut) text.Append("<alpha=#80><s>");
-                if (row.Count > 1) text.Append("<style=Body Numerals>").Append(row.Count).Append("</style>× ");
-                text.Append(row.Name).Append(Arrow(cores)).Append(row.Total).Append("</style>");
-                if (row.Count > 1) text.Append(" <alpha=#80>(").Append(row.Count).Append('×').Append(row.Each).Append(")");
-                if (row.KnockedOut) text.Append("</s>");
-                text.Append("</indent></size><alpha=#FF>\n");
+                var r = group.Key;
+                string arrow = " <sprite name=arrow_right> " + LevelResources.Icon(r) + "<style=Body Numerals>";
+                int total = group.Where(x => !x.KnockedOut).Sum(x => x.Amount);
+                text.Append(Builder.Model.Logic.ResourceMath.Word(r, 2)).Append(arrow).Append(total).Append("</style>\n");
+                foreach (var row in group.GroupBy(x => (Name: DisplayName(x.Slot), x.Amount, x.KnockedOut)).OrderBy(g => g.Key.KnockedOut).ThenByDescending(g => g.Count() * g.Key.Amount))
+                    AppendRow(text, new Row(row.Key.Name, row.Key.Amount, row.Count(), row.Key.KnockedOut), arrow);
             }
             return text.ToString();
         }
@@ -176,7 +198,7 @@ namespace PalaceMod
                     int passes = args.Length > 1 ? int.Parse(args[1]) : 1, built = 0;
                     var failed = new List<string>();
                     for (int pass = 0; pass < passes; pass++)
-                        foreach (var slot in UnityEngine.Object.FindObjectsOfType<BuildSlot>())
+                        foreach (var slot in LiveSlots.All())
                         {
                             if (!slot.CanBeUpgraded || slot.ActivatorUpgradesThis) continue;
                             int level = slot.Level;
@@ -223,6 +245,8 @@ namespace PalaceMod
                         lines.Add($"energy cores: next dawn {IncomeCalculator.TotalCores()}, +1 dawn {IncomeCalculator.TotalCores(1)}; sum of EnergyCoreIncome {IncomeCalculator.All().Sum(b => b.Slot.EnergyCoreIncome)}");
                         lines.AddRange(Rows(IncomeCalculator.All(), true).Select(Line));
                     }
+                    lines.AddRange(IncomeCalculator.All().SelectMany(b => SlotResources.Income(b.Slot).Select(i => (b.KnockedOut, i.Resource.Id, i.Amount))).GroupBy(x => x.Id)
+                        .Select(g => $"{g.Key}: next dawn {g.Where(x => !x.KnockedOut).Sum(x => x.Amount)}"));
                     int nativeSum = IncomeCalculator.All().Sum(b => b.Slot.GoldIncome);
                     return $"next dawn {IncomeCalculator.Total()} (+1 dawn {IncomeCalculator.Total(1)}, +3 {IncomeCalculator.Total(3)}); " +
                         $"sum of GoldIncome {nativeSum}; night {IncomeCalculator.IsNight}\n" + string.Join("\n", lines);

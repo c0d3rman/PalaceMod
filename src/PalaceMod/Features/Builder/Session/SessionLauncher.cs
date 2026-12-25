@@ -93,8 +93,7 @@ namespace PalaceMod.Builder
                 resultRecorded = false;
                 // Every Studio load is a fresh day 1. The play run's dawn save stays in memory, so without this the next
                 // play (Restart, or F5 again after editing) continued that run: its buildings, walls included, came back.
-                Traverse.Create(typeof(MatchSaveLoadHandler)).Field("currentSave").SetValue(null);
-                MatchSaveLoadHandler.OverwriteCurrentSave = true;
+                ForgetMatchSave();
                 Log.For<BuilderManager>().Info($"Studio session: {kind} on {host}");
             }
             else if (!Start(request, out error)) return false;
@@ -315,12 +314,22 @@ namespace PalaceMod.Builder
             // match-save context at the host (the pre-level menu does this for vanilla runs; launches from elsewhere
             // would leave it on the tutorial, where retrying a day is disabled).
             Traverse.Create(typeof(MatchSaveLoadHandler)).Field("currentMap").SetValue(host);
-            Traverse.Create(typeof(MatchSaveLoadHandler)).Field("currentSave").SetValue(null);
-            MatchSaveLoadHandler.OverwriteCurrentSave = true;
+            ForgetMatchSave();
             Log.For<BuilderManager>().Info($"Session started: {pack.Id} " + (level != null ? $"level {level.Id}" : $"wave set {waveSet.Id}") + $" on {Current.HostScene}");
             Started?.Invoke(Current);
             return true;
         }
+
+        private static void ForgetMatchSave()
+        {
+            Leaving = UnityEngine.Object.FindObjectOfType<LocalMatchSaveLoad>();
+            Traverse.Create(typeof(MatchSaveLoadHandler)).Field("currentSave").SetValue(null);
+            MatchSaveLoadHandler.OverwriteCurrentSave = true;
+        }
+
+        /// <summary>The saver of the map a new session is replacing. That map plays on while it fades out: a dawn in that
+        /// moment would store its run, and the new level would start with its night, gold and buildings.</summary>
+        internal static LocalMatchSaveLoad Leaving { get; private set; }
 
         /// <summary>Builds every template the wave set spawns now, so problems show up before the map loads.</summary>
         private static bool CheckUnits(DesignPack pack, WaveSetDef waveSet, out string error)

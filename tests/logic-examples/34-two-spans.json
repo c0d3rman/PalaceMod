@@ -1,0 +1,415 @@
+{
+ "example": 34,
+ "title": "Two spans that sink and rise on set nights",
+ "doc": "docs/builder-primitives.md, section 1: a schedule on each span, no controller; enemies cross span 1, then span 2, then the ford, then span 1",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex34",
+  "name": "Example 34: Two spans",
+  "waveSets": [
+   {
+    "id": "ex34-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 6,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "south",
+        "gold": 6
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 6,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "south",
+        "gold": 6
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 6,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "south",
+        "gold": 6
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 6,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "south",
+        "gold": 6
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 6,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "south",
+        "gold": 6
+       }
+      ]
+     }
+    ],
+    "startingGold": 30
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex34",
+    "name": "Example 34: Two spans on a night calendar",
+    "host": "Nordfels",
+    "base": "flat",
+    "waveSet": "ex34-nights",
+    "terrain": {
+     "origin": [
+      -84.0,
+      -100.0
+     ],
+     "cell": 2.0,
+     "size": [
+      84,
+      80
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dQxEQAwDAOxwCr/yaxaGM0lEgH/5CoAAAAA5jj3735aVilVqrRPaRw1AAAAAAAAAGs9",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AYBTjAh/8QwH/gPwww/PlPtCD/aAiOIAAA"
+     }
+    },
+    "spawnLines": {
+     "remove": [
+      "Forest",
+      "Right Bridge",
+      "Main Bridge",
+      "Fly - Pond",
+      "Fly - River"
+     ],
+     "add": [
+      {
+       "id": "south",
+       "pos": [
+        -6.0,
+        0.0,
+        -84.0
+       ],
+       "rotY": 0.0,
+       "width": 10.0,
+       "ground": true,
+       "large": true,
+       "flying": true
+      }
+     ]
+    },
+    "logic": {
+     "places": [
+      {
+       "id": "span1",
+       "kind": "prop",
+       "name": "span1",
+       "body": {
+        "box": [
+         11,
+         18
+        ],
+        "height": 0.4,
+        "walkable": true
+       },
+       "visual": {
+        "mesh": "mesh:Bridge",
+        "scale": 3
+       },
+       "mover": {
+        "speed": 4,
+        "pose": {
+         "sunk": {
+          "offset": [
+           0,
+           -8,
+           0
+          ]
+         },
+         "up": {
+          "offset": [
+           0,
+           0,
+           0
+          ]
+         }
+        }
+       },
+       "pos": [
+        -6.0,
+        -0.4,
+        -40.0
+       ],
+       "schedule": [
+        {
+         "afterNight": 1,
+         "do": "sunk"
+        },
+        {
+         "afterNight": 3,
+         "do": "up"
+        }
+       ]
+      },
+      {
+       "id": "span2",
+       "kind": "prop",
+       "name": "span2",
+       "body": {
+        "box": [
+         11,
+         18
+        ],
+        "height": 0.4,
+        "walkable": true
+       },
+       "visual": {
+        "mesh": "mesh:Bridge",
+        "scale": 3
+       },
+       "mover": {
+        "speed": 4,
+        "pose": {
+         "sunk": {
+          "offset": [
+           0,
+           -8,
+           0
+          ]
+         },
+         "up": {
+          "offset": [
+           0,
+           0,
+           0
+          ]
+         }
+        }
+       },
+       "pos": [
+        -40.0,
+        -0.4,
+        -40.0
+       ],
+       "schedule": [
+        {
+         "afterNight": 2,
+         "do": "sunk"
+        }
+       ]
+      },
+      {
+       "id": "at-span1",
+       "kind": "area",
+       "pos": [
+        -6,
+        0,
+        -40
+       ],
+       "area": {
+        "shape": {
+         "rect": {
+          "size": [
+           16,
+           8
+          ]
+         }
+        },
+        "watch": "foe"
+       },
+       "rules": [
+        {
+         "when": "enter",
+         "do": [
+          {
+           "do": "setVar",
+           "name": "$crossed",
+           "value": "'span1'"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "at-span2",
+       "kind": "area",
+       "pos": [
+        -40,
+        0,
+        -40
+       ],
+       "area": {
+        "shape": {
+         "rect": {
+          "size": [
+           16,
+           8
+          ]
+         }
+        },
+        "watch": "foe"
+       },
+       "rules": [
+        {
+         "when": "enter",
+         "do": [
+          {
+           "do": "setVar",
+           "name": "$crossed",
+           "value": "'span2'"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "at-ford",
+       "kind": "area",
+       "pos": [
+        54,
+        0,
+        -40
+       ],
+       "area": {
+        "shape": {
+         "rect": {
+          "size": [
+           16,
+           8
+          ]
+         }
+        },
+        "watch": "foe"
+       },
+       "rules": [
+        {
+         "when": "enter",
+         "do": [
+          {
+           "do": "setVar",
+           "name": "$crossed",
+           "value": "'ford'"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "vars": {
+      "crossed": "'nowhere'"
+     }
+    }
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "agent invulnerable on"
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "$crossed == 'span1'",
+    "within": 60
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 2 and isDay",
+    "within": 20
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "$crossed == 'span2'",
+    "within": 60
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 3 and isDay",
+    "within": 20
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "$crossed == 'ford'",
+    "within": 60
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 4 and isDay",
+    "within": 20
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "$crossed == 'span1'",
+    "within": 60
+   },
+   {
+    "wait": 3
+   },
+   {
+    "cmd": "agent kill"
+   },
+   {
+    "expect": "night == 5 and isDay",
+    "within": 20
+   }
+  ]
+ }
+}

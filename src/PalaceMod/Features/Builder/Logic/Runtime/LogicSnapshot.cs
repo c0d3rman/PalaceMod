@@ -25,6 +25,7 @@ namespace PalaceMod.Builder.Logic
                 ["step"] = stepTime,
                 ["rng"] = Random.State,
                 ["counter"] = spawnCounter,
+                ["scheduleNight"] = ScheduleNight,
             };
             var ents = new JObject();
             var spawned = new JArray();
@@ -82,6 +83,11 @@ namespace PalaceMod.Builder.Logic
             }
             if (e.Labels.Count > 0) s["labels"] = new JArray(e.Labels.OrderBy(l => l, StringComparer.Ordinal));
             if (!e.Enabled) s["enabled"] = false;
+            if (e.PartsBuilt && e.Def?["parts"] is JArray partDefs)
+            {
+                var gone = Enumerable.Range(0, partDefs.Count).Where(i => !e.Children.Any(c => c.Link?.FromParts == true && c.Link.PartIndex == i)).ToList();
+                if (gone.Count > 0) s["partsGone"] = new JArray(gone);
+            }
             if (e.Parent != null && e.Link != null) { s["parent"] = e.Parent.Id; s["link"] = e.Link.ToJson(); }
             if (e.Rules.Count > 0)
             {
@@ -99,6 +105,7 @@ namespace PalaceMod.Builder.Logic
                     });
                 s["rules"] = rules;
             }
+            if (e.Phases != null) s["phase"] = PhaseState(e);
             if (LogicServices.Stats != null)
             {
                 try { if (LogicServices.Stats.Capture(e) is { } st) s["stats"] = st; }
@@ -118,6 +125,7 @@ namespace PalaceMod.Builder.Logic
             stepTime = (double?)o["step"] ?? Time;
             if ((string)o["rng"] is { Length: 32 } rng) Random.State = rng;
             spawnCounter = Math.Max(spawnCounter, (int?)o["counter"] ?? 0);
+            ScheduleNight = (int?)o["scheduleNight"] ?? 0;   // a state from before schedules: LogicManager catches up
 
             // Respawn spawned entities first, so entity vars may refer to them.
             int respawned = 0, failed = 0;
@@ -159,7 +167,11 @@ namespace PalaceMod.Builder.Logic
                     ApplyState(e, (JObject)p.Value);
                     matched++;
                 }
-            foreach (var (e, s) in pendingStates) ApplyState(e, s);
+            foreach (var (e, s) in pendingStates)
+            {
+                ApplyState(e, s);
+                if (s["hp"] != null) setHp?.Invoke(e, (float)s["hp"]);   // again: its statuses may have raised its maximum
+            }
 
             // Links, once every entity is back (quietly: a restore is not a new link).
             void Relink(LogicEntity e, JObject s)
@@ -197,9 +209,12 @@ namespace PalaceMod.Builder.Logic
             {
                 e.Vars.Clear();
                 foreach (var v in vars.Properties()) e.Vars[v.Name] = Values.FromJson(v.Value, Find);
+                // A resource the level got after the state was saved starts as in a new run.
+                if (e == Level) foreach (var r in Resources.Values) if (!e.Vars.ContainsKey(r.Id)) e.Vars[r.Id] = Value.Number(Model.Logic.ResourceMath.Clamp(r, r.Start ?? 0));
             }
             if (s["labels"] is JArray labels) { e.Labels.Clear(); foreach (var l in labels) e.Labels.Add((string)l); }
-            e.Enabled = (bool?)s["enabled"] ?? true;
+            if (s["partsGone"] is JArray gone) e.PartsGone = [.. gone.Select(g => (int)g)];
+            RestoreEnabled(e, (bool?)s["enabled"] ?? true);
             if (s["rules"] is JArray rules)
                 foreach (var rs in rules.OfType<JObject>())
                 {
@@ -218,6 +233,7 @@ namespace PalaceMod.Builder.Logic
                     ri.Ticks = (int?)rs["ticks"] ?? 0;
                     ri.HpArmed = (bool?)rs["armed"] ?? true;
                 }
+            if (s["phase"] is JObject ph) RestorePhase(e, ph);
             if (s["stats"] is { } st && LogicServices.Stats != null)
             {
                 try { LogicServices.Stats.Restore(e, st); }

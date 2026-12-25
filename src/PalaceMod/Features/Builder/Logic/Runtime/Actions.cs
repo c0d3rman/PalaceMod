@@ -489,7 +489,12 @@ namespace PalaceMod.Builder.Logic
             // Due order on the world's clock (each task's own due time plus its clock's lag).
             double At(ActionCursor t) => t.ResumeAt + (t.Clock?.Lag ?? 0);
             due.Sort((a, b) => At(a) != At(b) ? At(a).CompareTo(At(b)) : a.Seq.CompareTo(b.Seq));
-            foreach (var t in due) { t.ResumeAt = 0; Continue(t); }
+            foreach (var t in due)
+            {
+                if (t.Frames.Count > 0 && t.Frames.Peek().Ctx.WhileAlive is { Alive: false }) continue;
+                t.ResumeAt = 0;
+                Continue(t);
+            }
         }
 
         public int PendingTasks => waiting.Count + carried.Count;

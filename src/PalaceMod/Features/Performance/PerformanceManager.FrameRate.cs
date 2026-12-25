@@ -213,6 +213,8 @@ namespace PalaceMod
             if (refreshRateApplied) return;
             refreshRateApplied = true;
             if (raiseRefreshRate.Value <= 0 || !IsMac) return;
+            // A test copy or a game without a window has no use for a faster screen, and the switch flashes it.
+            if (Application.isBatchMode || Environment.GetEnvironmentVariable("PALACEMOD_KEEP_DISPLAY") == "1") return;
             TryLog("refresh rate", () => DisplayMode.RaiseRefreshRate(raiseRefreshRate.Value));
         }
 

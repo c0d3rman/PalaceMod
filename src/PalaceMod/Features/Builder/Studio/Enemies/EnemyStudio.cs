@@ -120,7 +120,7 @@ namespace PalaceMod.Builder.Studio.Enemies
             RebuildModel();
             EnemyStage.ResetView();
             EnemyDock.Build();
-            Log.For<BuilderManager>().Info($"Enemy Studio: {draft.Pack.Id}/{(Entities.EntityStudio.Active ? "entities/" + Entities.EntityStudio.Id : UnitId)} on {scene.name}{(fromLevel ? " (from the Level Studio)" : "")}");
+            Log.For<BuilderManager>().Info($"Enemy Studio: {draft.Pack.Id}/{(Entities.EntityStudio.Active ? (Buildings.BuildingStudio.On ? "slotTemplates/" : "entities/") + Entities.EntityStudio.Id : UnitId)} on {scene.name}{(fromLevel ? " (from the Level Studio)" : "")}");
         }
 
         /// <summary>Back: to the Level Studio (exactly as it was) or out of the arena.</summary>

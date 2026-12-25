@@ -1,0 +1,269 @@
+{
+ "example": 26,
+ "title": "A boss phase on a set night",
+ "doc": "docs/builder-primitives.md, sections 1 and 5: a placed unit's schedule names one of its phases, which starts by itself before night 2 and lasts until night 3's",
+ "pack": {
+  "format": "palace-builder",
+  "version": 3,
+  "id": "fixture.ex26",
+  "name": "Example 26: A phase on a night",
+  "waveSets": [
+   {
+    "id": "ex26-nights",
+    "host": "Nordfels",
+    "nights": [
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 6,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "south",
+        "gold": 6
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 6,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "south",
+        "gold": 6
+       }
+      ]
+     },
+     {
+      "difficulty": 1.0,
+      "spawns": [
+       {
+        "unit": "vanilla:E Melee",
+        "count": 6,
+        "interval": 0.5,
+        "delay": 0.0,
+        "line": "south",
+        "gold": 6
+       }
+      ]
+     }
+    ],
+    "startingGold": 30
+   }
+  ],
+  "levels": [
+   {
+    "id": "ex26",
+    "name": "Example 26: A phase on a night",
+    "host": "Nordfels",
+    "base": "flat",
+    "waveSet": "ex26-nights",
+    "terrain": {
+     "origin": [
+      -84.0,
+      -100.0
+     ],
+     "cell": 2.0,
+     "size": [
+      84,
+      80
+     ],
+     "y": 0.0,
+     "format": 2,
+     "heights": "7dQxEQAwDAOxwCr/yaxaGM0lEgH/5CoAAAAA5jj3735aVilVqrRPaRw1AAAAAAAAAGs9",
+     "water": {
+      "level": -1.0,
+      "cells": "Y2AYBTjAh/8QwH/gPwww/PlPtCD/aAiOIAAA"
+     }
+    },
+    "spawnLines": {
+     "remove": [
+      "Forest",
+      "Right Bridge",
+      "Main Bridge",
+      "Fly - Pond",
+      "Fly - River"
+     ],
+     "add": [
+      {
+       "id": "south",
+       "pos": [
+        -6.0,
+        0.0,
+        -84.0
+       ],
+       "rotY": 0.0,
+       "width": 10.0,
+       "ground": true,
+       "large": true,
+       "flying": true
+      }
+     ]
+    },
+    "logic": {
+     "vars": {
+      "order": "''"
+     },
+     "rules": [
+      {
+       "when": {
+        "on": "phase",
+        "of": "#warden"
+       },
+       "do": [
+        {
+         "do": "setVar",
+         "name": "$order",
+         "value": "=$order + ' ' + event.name"
+        }
+       ]
+      }
+     ],
+     "places": [
+      {
+       "id": "warden",
+       "entity": "ex26-warden",
+       "pos": [
+        0,
+        0,
+        0
+       ],
+       "schedule": [
+        {
+         "beforeNight": 2,
+         "do": "rage"
+        },
+        {
+         "beforeNight": 3,
+         "do": "calm"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "statuses": [
+   {
+    "id": "ex26-fury",
+    "name": "Fury",
+    "mods": {
+     "moveSpeed": {
+      "mult": 1.5
+     }
+    }
+   }
+  ],
+  "units": [
+   {
+    "id": "ex26-warden",
+    "name": "Warden",
+    "base": "vanilla:P Archer", "labels": ["warden"],
+    "side": "player",
+    "stats": {
+     "maxHp": 100000
+    },
+    "phases": [
+     {
+      "id": "rage",
+      "name": "Furious",
+      "statuses": [
+       "ex26-fury"
+      ]
+     },
+     {
+      "id": "calm",
+      "until": {
+       "seconds": 3
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "play": {
+  "steps": [
+   {
+    "cmd": "agent build castle"
+   },
+   {
+    "cmd": "savestate forget fixture26"
+   },
+   {
+    "expect": "@warden.phase == 'none' and @warden.alive",
+    "within": 5
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "isNight",
+    "within": 10
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "night == 2 and isDay",
+    "within": 60
+   },
+   {
+    "expect": "@warden.phase == 'rage' and @warden.stacks('ex26-fury') == 1",
+    "within": 10
+   },
+   {
+    "cmd": "savestate save fixture26"
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "isNight",
+    "within": 10
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "night == 3 and isDay",
+    "within": 60
+   },
+   {
+    "expect": "$order == ' rage calm none' and @warden.phase == 'none'",
+    "within": 20
+   },
+   {
+    "cmd": "savestate load fixture26"
+   },
+   {
+    "expect": "night == 2 and @warden.phase == 'rage' and $order == ' rage'",
+    "within": 30
+   },
+   {
+    "cmd": "night"
+   },
+   {
+    "expect": "isNight",
+    "within": 10
+   },
+   {
+    "cmd": "agent endnight"
+   },
+   {
+    "expect": "night == 3 and isDay",
+    "within": 60
+   },
+   {
+    "expect": "$order == ' rage calm none'",
+    "within": 20
+   },
+   {
+    "cmd": "savestate forget fixture26"
+   }
+  ]
+ }
+}

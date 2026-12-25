@@ -189,7 +189,7 @@ namespace PalaceMod.Builder.Studio.Logic
         /// <summary>Signal names used anywhere in the level (sent or listened for).</summary>
         public static List<string> SignalNames()
         {
-            var set = new SortedSet<string>(StringComparer.Ordinal);
+            var set = new SortedSet<string>(DockTools.AllNames(), StringComparer.Ordinal);
             foreach (var (_, _, node) in LogicDoc.Owners(LogicOwner.LevelLogic()))
                 foreach (var rule in LogicDoc.Rules(node)?.OfType<JObject>() ?? [])
                 {

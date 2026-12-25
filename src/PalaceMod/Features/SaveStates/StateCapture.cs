@@ -304,18 +304,20 @@ namespace PalaceMod
                     {
                         path = PartPath(h.transform, root.transform),
                         position = h.transform.position,
-                        hp = h.HpValue,
-                        maxHp = h.maxHp,
+                        hp = h.maxHp > 0f ? h.HpValue * BaseStat(h, "maxHp", h.maxHp) / h.maxHp : h.HpValue,
+                        maxHp = BaseStat(h, "maxHp", h.maxHp),
                         hpOriginal = h.HpOriginal,
                         coins = h.coinCount,
                         elite = h.Elite,
                         afterlife = afterlife != null && h.enemyToSpawnOnDeath == afterlife,
                     }).ToList(),
+                    drops = root.GetComponentInChildren<LevelResourcesManager.GroupDrops>(true)?.Json,
                     damage = root.GetComponentsInChildren<AutoAttack>(true).Select(a => a.DamageMultiplyer).ToArray(),
-                    cooldowns = root.GetComponentsInChildren<AutoAttack>(true).Select(a => a.cooldownDuration).ToArray(),
-                    speeds = root.GetComponentsInChildren<PathfindMovementEnemy>(true).Select(m => m.movementSpeed).ToArray(),
+                    cooldowns = root.GetComponentsInChildren<AutoAttack>(true).Select(a => BaseStat(a, "cooldownDuration", a.cooldownDuration)).ToArray(),
+                    speeds = root.GetComponentsInChildren<PathfindMovementEnemy>(true).Select(m => BaseStat(m, "movementSpeed", m.movementSpeed)).ToArray(),
                     homes = root.GetComponentsInChildren<PathfindMovementEnemy>(true).Select(m => (V3)m.HomePosition).ToArray(),
                 };
+                enemy.logicId = Builder.Logic.RestoredEnemies.IdOf(root);
                 if (root.GetComponentInChildren<ThiefController>(true) is ThiefController thief)
                 {
                     enemy.thief = true;
@@ -327,12 +329,19 @@ namespace PalaceMod
             }
         }
 
+        // A custom level's statuses write their changed values into these fields; they come back with the behaviour's own
+        // state, on top of the unchanged ones.
+        private static float BaseStat(object owner, string field, float live) =>
+            Builder.Logic.Bodies.StatWriter.BaseValue(owner, field, live);
+
         internal static string PartPath(Transform part, Transform root) =>
             part == root ? "" : part.parent == root || part.parent == null ? part.name : PartPath(part.parent, root) + "/" + part.name;
 
         // An enemy caught mid-jump is put back on the ground below it (the jump itself isn't resumed).
         private static Vector3 LandingPoint(GameObject root)
         {
+            // One in a custom level's leap: put on the ground too, and the behaviour's own state takes the leap up again.
+            if (Builder.Logic.Bodies.Steering.Leaps.GroundBelow(root) is { } ground) return ground;
             var jump = root.GetComponentInChildren<JumpBehaviour>();
             return jump != null && jump.IsJumping && jump.unitMovement != null
                 ? jump.unitMovement.GetNearestGroundPosition(root.transform.position) : root.transform.position;

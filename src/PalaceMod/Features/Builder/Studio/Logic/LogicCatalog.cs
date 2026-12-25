@@ -145,6 +145,10 @@ namespace PalaceMod.Builder.Studio.Logic
             Ev("impact", "hits (as a shot)", "Combat", "A projectile strikes something or the ground.", other: "thing it hit", pos: true);
             Ev("expire", "runs out", "This", "Its lifetime or range runs out.");
             Ev("arrive", "reaches a point", "Movement", "A mover or path follower reaches a point.", value: "point index");
+            Ev("phase", "enters phase {name}", "Combat", "One of its boss phases starts (name \"none\": the last one ended).", value: "health fraction", ps: ["name:text*"]);
+            Ev("land", "lands from a leap", "Movement", "It comes down from a leap (not if it died in the air).", value: "distance leapt (m)", pos: true);
+            Ev("depart", "leaves dock {name}", "Movement", "A docked mover leaves a dock (event.name).", pos: true, ps: ["name:signal"], owners: ["mover"]);
+            Ev("dock", "arrives at dock {name}", "Movement", "A docked mover has arrived at a dock (event.name): units path over it again.", pos: true, ps: ["name:signal"], owners: ["mover"], common: true);
             Ev("bump", "is stopped by a wall", "Movement", "A push or knockback is stopped short by a wall, building, solid body or cliff.", other: "what it hit", value: "push left (m)");
             Ev("end", "reaches the end", "Movement", "A mover or path follower reaches its end.", value: "point index");
             Ev("pickup", "is picked up", "King", "A pickup is collected.", other: "collector");
@@ -195,6 +199,8 @@ namespace PalaceMod.Builder.Studio.Logic
                 ["weapon:text=none!*", "range:number", "for:expr*"], targeted: true);
             Act("convert", "Switch sides", "Stats", "Make {target} join {team}", "Changes its team (a dead target rises on the new side).", ["team:choice(player|enemy|neutral)!*", "keepLook:bool", "hpPct:number"], targeted: true, levelWide: true);
             Act("teleport", "Teleport", "Move", "Teleport {target} to {at}", "Moves it instantly.", ["at:position!*"], targeted: true);
+            Act("leap", "Leap", "Move", "{target} leaps to {to}", "Jumps in an arc to a point, over walls and water, then goes on as before.",
+                ["to:position!*", "height:number=6*", "seconds:number=1.2*", "then:actions"], targeted: true, nested: ["then"]);
             Act("push", "Push", "Move", "Push {target} {force} m", "A one-off shove (or a pull with toward).", ["force:number=4!*", "from:position", "toward:position", "up:number", "stun:number"], targeted: true);
             Act("drift", "Drift", "Move", "Drift {target} at {speed} m/s", "A steady pull, current or wind.", ["speed:number=2!*", "dir:expr", "toward:position", "from:position", "for:number", "key:text"], targeted: true);
             Act("moveTo", "Walk to", "Move", "Send {target} to {at}", "Walks it to a point; fires arrive there.", ["at:position!*", "speed:number", "then:choice(resume|hold)"], targeted: true);
@@ -250,6 +256,8 @@ namespace PalaceMod.Builder.Studio.Logic
             Act("setLight", "Light on it", "Show", "Light {target}: {range} m {color}", "Gives it a light that follows it (a torch, a beam with cone), or changes or removes it.",
                 ["color:text=#ffd890*", "range:number=8*", "intensity:number", "cone:number", "aim:number", "height:number", "flicker:number", "on:bool", "remove:bool", "for:expr"], targeted: true);
             Act("shake", "Shake", "Show", "Shake the camera", "Shakes the camera.", ["strength:number=1", "seconds:number=0.5"]);
+            Act("camera", "Camera", "Show", "Show {at} for {seconds} s", "Moves the camera there, holds, and returns. The player can skip it.",
+                ["at:position=self*", "zoom:number=1.4*", "seconds:number=3*", "in:number=0.6", "out:number=0.6", "freeze:bool=true"]);
             Act("marker", "Marker", "Show", "Mark {on}", "A screen-edge marker like the wave markers.", ["on:entity!*", "icon:text", "for:number"]);
             Act("destroy", "Destroy", "End", "Destroy {target}", "Removes it (death effects, optional coins).", ["effects:bool", "drops:bool", "silent:bool"], targeted: true, common: true);
         }

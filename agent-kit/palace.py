@@ -342,7 +342,7 @@ class Game:
 # =====================================================================================================================
 
 MAIN_MAPS = ["Nordfels", "Durststein", "Frostsee", "Uferwind", "Sturmklamm", "Wildbach", "Moorweg", "Freifort", "Totend"]
-# Maps whose colour scheme a level or prop can take ("colors").
+# Maps whose colour scheme a level or prop can take ("colors"), until the game has written its own list (scenery.json).
 COLOR_MAPS = ["Neuland"] + MAIN_MAPS
 
 
@@ -384,6 +384,12 @@ class Ref:
             self._scenery = json.loads(f.read_text()) if f.exists() else {"meshes": []}
         return self._scenery
 
+    def color_maps(self):
+        return scenery_colors(self.scenery)
+
+    def mesh(self, base):
+        return find_mesh(self.scenery, base)
+
     def unit(self, uid):
         for u in self.catalog.get("units", []):
             if u["id"] == uid:
@@ -399,6 +405,37 @@ class Ref:
             if h["scene"] == scene:
                 return h
         return None
+
+
+# reference/scenery.json is written by the game when it starts with the Agent bridge on: what this player's game has to
+# build with, a DLC's scenery and maps only when they have the DLC.
+
+def scenery_colors(scenery):
+    """{what "colors" says: the names it can be given by} of every map with a colour scheme."""
+    maps = {m["colors"]: {m["colors"], m["scene"], m["name"]} for m in scenery.get("maps") or [] if m.get("colors")}
+    return maps or {m: {m} for m in COLOR_MAPS}
+
+
+def colors_value(scenery, name):
+    """What "colors" says for a map given by scene or shown name, or None."""
+    short = str(name).split("(")[0].strip()
+    return next((v for v, names in scenery_colors(scenery).items() if name in names or short in names), None)
+
+
+def find_mesh(scenery, base):
+    """The library entry a "mesh:<name>[@<Map>[#<fingerprint>]]" names, as the game finds it (SceneryCatalog.Find): by its
+    ref, else by name (a base map's before a DLC's) and a map that uses it."""
+    meshes = scenery.get("meshes") or []
+    exact = next((m for m in meshes if m.get("ref") == base), None)
+    if exact:
+        return exact
+    name, _, at = base[5:].rpartition("@") if "@" in base else (base[5:], "", "")
+    at, _, mark = at.partition("#")
+    if mark:
+        return None
+    if at:
+        at = next((m["scene"] for m in scenery.get("maps") or [] if at.split("(")[0] in (m["scene"].split("(")[0], m["name"])), at)
+    return next((m for m in meshes if m["name"] == name and (not at or any(k == at or k.split("(")[0] == at for k in m.get("maps") or {}))), None)
 
 
 class Grid:
@@ -513,8 +550,45 @@ def migrate_pack(obj):
     return obj
 
 
-LOGIC_KINDS = ("entities", "statuses", "presets")
-LOGIC_KIND_NAME = {"entities": "entity", "statuses": "status", "presets": "preset"}
+LOGIC_KINDS = ("entities", "statuses", "presets", "slotTemplates")
+LOGIC_KIND_NAME = {"entities": "entity", "statuses": "status", "presets": "preset", "slotTemplates": "slotTemplate"}
+# The library folder of a kind, where it isn't the pack's field name.
+LOGIC_FOLDER = {"slotTemplates": "slots"}
+# The pack last loaded, edited or checked: a level's slots need its slot templates (effective_slots).
+CURRENT_PACK = {"data": {}}
+
+
+def slot_template(tid):
+    return next((t for t in CURRENT_PACK["data"].get("slotTemplates") or [] if isinstance(t, dict) and t.get("id") == tid), None)
+
+
+def template_purchases(t):
+    """A slot template's purchases in order: every level once, the last one `repeat` times (Model/Logic/SlotTemplates.cs)."""
+    levels = [l for l in t.get("levels") or [] if isinstance(l, dict)][:10]
+    if levels:
+        n = levels[-1].get("repeat")
+        levels += [levels[-1]] * (min(30, n if isinstance(n, int) and n > 0 else 1) - 1)
+    return levels
+
+
+def placed_costs(t, costs):
+    """A placed building's own costs (one per level) for each purchase: the last level's goes for all its repeats."""
+    levels, every = len([l for l in t.get("levels") or [] if isinstance(l, dict)][:10]), len(template_purchases(t))
+    return costs if not costs or every <= levels or len(costs) != levels else costs + [costs[-1]] * (every - levels)
+
+
+def template_slot(t, a, second):
+    """A slot template as `ref slots` describes a building: costs, days, income and choices per level."""
+    def gold(step):
+        i = step.get("income")
+        i = i.get("gold", 0) if isinstance(i, dict) else i
+        return int(i) if isinstance(i, (int, float)) and not second else 0
+
+    def step(l):
+        picks = [c for c in l.get("choices") or [] if isinstance(c, dict)] or [{}]
+        return {"cost": 0 if second else int(l.get("cost") or 0), **({"days": l["days"]} if l.get("days") else {}),
+                "branches": [{"name": c.get("label") or c.get("id") or "", "income": gold(l) + gold(c)} for c in picks]}
+    return {"kind": t.get("name") or t["id"], "upgrades": [step(l) for l in template_purchases(t)], "units": []}
 
 
 def _read_item(ref, f, kind):
@@ -533,11 +607,13 @@ def _read_item(ref, f, kind):
 
 def load_library(ref):
     data = {"format": "palace-builder", "version": PACK_VERSION, "id": LIBRARY_ID, "name": "My library", "assets": {},
-            "units": [], "waveSets": [], "levels": [], "entities": [], "statuses": [], "presets": []}
+            "units": [], "waveSets": [], "levels": [], "entities": [], "statuses": [], "presets": [], "slotTemplates": []}
+    CURRENT_PACK["data"] = data
     # The behaviour engine's shared definitions: library/<entities|statuses|presets>/<id>.json, one item each.
     for kind in LOGIC_KINDS:
-        for f in _item_files(ref.root, kind):
-            item = _read_item(ref, f, kind)
+        folder = LOGIC_FOLDER.get(kind, kind)
+        for f in _item_files(ref.root, folder):
+            item = _read_item(ref, f, folder)
             if item is None:
                 continue
             d = (item.get(kind) or [None])[0]
@@ -545,8 +621,8 @@ def load_library(ref):
                 continue
             d["id"] = f.stem
             data[kind].append(d)
-            ref.snapshot[(kind, f.stem)] = json.dumps(d, sort_keys=True)
-            ref.meta[(kind, f.stem)] = item.get("library") or {}
+            ref.snapshot[(folder, f.stem)] = json.dumps(d, sort_keys=True)
+            ref.meta[(folder, f.stem)] = item.get("library") or {}
     for kind in ("levels", "enemies"):
         for f in _item_files(ref.root, kind):
             item = _read_item(ref, f, kind)
@@ -622,13 +698,14 @@ def save_library(ref, data):
         for d in data.get(kind) or []:
             if not ID_RE.match(d.get("id") or ""):
                 raise Fail(f"{LOGIC_KIND_NAME[kind]} id {d.get('id')!r}: 1-64 of a-z 0-9 . _ -")
-            key = (kind, d["id"])
+            folder = LOGIC_FOLDER.get(kind, kind)
+            key = (folder, d["id"])
             seen.add(key)
             if ref.snapshot.get(key) == json.dumps(d, sort_keys=True):
                 continue
             meta = dict(ref.meta.get(key) or {"created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
             meta["kind"] = LOGIC_KIND_NAME[kind]
-            _write_json(ref.root / kind / (d["id"] + ".json"), {"format": "palace-builder", "version": PACK_VERSION, "id": d["id"],
+            _write_json(ref.root / folder / (d["id"] + ".json"), {"format": "palace-builder", "version": PACK_VERSION, "id": d["id"],
                         "name": d.get("name") or d["id"], kind: [d], "library": meta})
             ref.snapshot[key] = json.dumps(d, sort_keys=True)
     for key in [k for k in ref.snapshot if isinstance(k, tuple) and k not in seen]:
@@ -672,7 +749,8 @@ def load_pack(env, pack):
         return path, load_library(path)
     if not path.exists():
         raise Fail(f"No pack at {path}. Make a library level with `palace.py new <level> --host <map>`.")
-    return path, migrate_pack(json.loads(path.read_text(encoding="utf-8")))
+    CURRENT_PACK["data"] = data = migrate_pack(json.loads(path.read_text(encoding="utf-8")))
+    return path, data
 
 
 def save_pack(path, data):
@@ -787,6 +865,18 @@ def effective_slots(ref, level):
     standard = {b["name"]: b for b in m.get("buildings") or []}
     for a in bs.get("add") or []:
         raw = a.get("base") or ""
+        if a.get("template") is not None:
+            # A building made from the pack's slot template; castle level 1 unless "requires" says otherwise.
+            t = slot_template(a["template"])
+            if t is None:
+                warnings.append(f"add {a.get('id')!r}: no slot template {a['template']!r}")
+                continue
+            src = template_slot(t, a, a.get("pair") is not None)
+            s = Slot(key="add:" + a["id"], name="PalaceBuilder " + a["id"], kind=src["kind"], pos=a.get("pos") or [0, 0, 0], rot=a.get("rotY", 0), castle=False,
+                     upgrades=src["upgrades"], req=("castle", 0), cap=None, follows=False, added=True, base=None, units=[], mod=None)
+            apply_common(s, {**a, "upgrades": None if a.get("pair") else placed_costs(t, a.get("upgrades"))})
+            slots[s.key] = s
+            continue
         if raw.startswith("building:"):
             # The game's standard building of a kind (any map); it needs castle level 1 unless "requires" says otherwise.
             base, src = raw, standard.get(raw)
@@ -1074,6 +1164,7 @@ class Ops:
         raise Fail("give \"at\": [x, z] (height from the ground) or \"pos\": [x, y, z]")
 
     def run(self, ops):
+        CURRENT_PACK["data"] = self.data
         for i, op in enumerate(ops):
             name = op.get("op")
             fn = getattr(self, "op_" + str(name), None)
@@ -1179,6 +1270,8 @@ class Ops:
         for k in ("name", "description", "waveSet", "host", "colors"):
             if k in op:
                 lv[k] = op[k]
+        if lv.get("colors") and "(" not in str(lv["colors"]):
+            lv["colors"] = colors_value(self.ref.scenery, lv["colors"]) or lv["colors"]   # a map's shown name to what designs hold
         if "base" in op:
             if op["base"] in (None, "map", "none"):
                 lv.pop("base", None)
@@ -1210,8 +1303,10 @@ class Ops:
         return match[0]
 
     def op_add_slot(self, op):
-        """{"op":"add_slot","id":"h1","kind":"House"|"from":"<host slot>","at":[x,z],"rotY":0,"requires":"castle","costs":[..],"upgradeCap":0,
-        "pay":[{"var":"$wood","amount":2,"label":"wood","level":1}]}: pay = item costs on its build prompt (logic.attach["add:<id>"].pay)"""
+        """{"op":"add_slot","id":"h1","kind":"House"|"from":"<host slot>"|"template":"<slot template>","pair":"<other half's id>","at":[x,z],"rotY":0,"requires":"castle","costs":[..],"upgradeCap":0,
+        "pay":[{"cores":1},null,{"cores":2}],"income":[{"cores":1}]}: per level (first = the build), what it costs besides gold and
+        what it adds to the building's dawn income, in the level's resources (the `resource` op). pay also takes a list of
+        level variables, [{"var":"$wood","amount":2,"label":"wood","level":1}] (logic.attach["add:<id>"].pay)"""
         lv = self.level(op)
         sid = op["id"]
         if not ID_RE.match(sid):
@@ -1220,6 +1315,8 @@ class Ops:
         adds = ensure(bs, "add", [])
         if any(a.get("id") == sid for a in adds):
             raise Fail(f"slot {sid!r} already exists (use move_slot / set_slot; to re-apply a whole ops file, `apply --fresh`)")
+        if op.get("template") is not None:
+            return self.add_template_slot(op, lv, adds)
         src = self.ref.map(lv["host"])
         if op.get("from"):
             base = next((s for s in src["slots"] if s["name"] == op["from"]), None)
@@ -1236,12 +1333,32 @@ class Ops:
             entry["requires"] = parse_req(req, lv, None)
         if op.get("upgradeCap") is not None:
             entry["upgradeCap"] = int(op["upgradeCap"])
+        var_pay = is_var_pay(op.get("pay"))
+        set_upgrades(entry, {k: v for k, v in op.items() if not (k == "pay" and var_pay)})
+        adds.append(entry)
+        if var_pay:
+            ensure(ensure(self.logic(op), "attach", {}), "add:" + sid, {})["pay"] = op["pay"]
+        return f"added {sid} ({base['kind']}, " + ("the game's standard one: this map has none)" if standard else f"from {base['name']})")
+
+    def add_template_slot(self, op, lv, adds):
+        t = slot_template(op["template"])
+        if t is None:
+            raise Fail(f"no slot template {op['template']!r} (make it with the slot_template op); there are: "
+                       f"{sorted(x.get('id') for x in self.data.get('slotTemplates') or [])}")
+        entry = {"id": op["id"], "template": t["id"], "pos": self.pos(lv, op), "rotY": float(op.get("rotY", 0))}
+        if op.get("pair") is not None:
+            entry["pair"] = op["pair"]
+        entry["requires"] = parse_req(op.get("requires", "castle"), lv, None)
         if op.get("costs"):
             entry["upgrades"] = [{"cost": int(c)} if c is not None else None for c in op["costs"]]
         adds.append(entry)
-        if op.get("pay") is not None:
-            ensure(ensure(self.logic(op), "attach", {}), "add:" + sid, {})["pay"] = op["pay"]
-        return f"added {sid} ({base['kind']}, " + ("the game's standard one: this map has none)" if standard else f"from {base['name']})")
+        return f"added {op['id']} (slot template {t['id']})" + (f", the other half of {op['pair']}" if op.get("pair") else "")
+
+    def op_slot_template(self, op):
+        """{"op":"slot_template","id":"rubble","name":"Rubble","empty":{"visual":{...}},"levels":[{"cost":3,"days":2,"gone":true,
+        "do":[...]}],"parts":[...]}: adds or replaces a building defined from scratch (the guide's "Slot templates");
+        place it with add_slot "template"."""
+        return self._def(op, "slotTemplates", "slot template")
 
     def find_slot_entry(self, lv, ref_name):
         """('add', entry) for an added slot id, or ('host', edit entry created on demand)."""
@@ -1273,7 +1390,10 @@ class Ops:
         return f"moved {op['slot']}"
 
     def op_set_slot(self, op):
-        """{"op":"set_slot","slot":"h1","requires":"castle:2","upgradeCap":0,"costs":[3,null,10]}"""
+        """{"op":"set_slot","slot":"h1","requires":"castle:2","upgradeCap":0,"costs":[3,null,10],
+        "pay":[null,{"cores":2}],"income":[{"cores":1}]}: costs, pay and income are per level, first = the build; each
+        one given replaces that field on every level (null: the map's price, nothing extra). pay and income are in the
+        level's resources; income is what the level ADDS per dawn"""
         lv = self.level(op)
         kind, e = self.find_slot_entry(lv, op["slot"])
         if "requires" in op:
@@ -1286,8 +1406,9 @@ class Ops:
                 e.pop("upgradeCap", None)
             else:
                 e["upgradeCap"] = int(op["upgradeCap"])
-        if "costs" in op:
-            e["upgrades"] = [{"cost": int(c)} if c is not None else None for c in op["costs"]]
+        if is_var_pay(op.get("pay")):
+            raise Fail('pay on set_slot is per level: [null, {"cores": 2}]; a list of variables goes on `attach`')
+        set_upgrades(e, op)
         return f"set {op['slot']}"
 
     def op_set_units(self, op):
@@ -1425,9 +1546,18 @@ class Ops:
     # ---- props -------------------------------------------------------------------------------------------------------
 
     def prop_base(self, lv, mesh):
-        if mesh.startswith("mesh:"):
-            return mesh
-        return "mesh:" + mesh
+        """A prop's base from a mesh's name or ref. A mesh only a DLC's maps have is saved with its map ("@Map"), so the
+        level says what it needs; a name several of those share has to be given with one."""
+        base = mesh if mesh.startswith("mesh:") else "mesh:" + mesh
+        if any(s["base"] == base for s in self.ref.map(lv["host"]).get("scenery", [])):
+            return base
+        meshes = self.ref.scenery.get("meshes") or []
+        if "@" not in base:
+            same = [m for m in meshes if m["name"] == base[5:]]
+            if len(same) > 1 and all(m.get("dlc") for m in same):
+                raise Fail(f"{len(same)} meshes are called {base[5:]!r}: use one of {', '.join(m['ref'] for m in same)}")
+        entry = find_mesh(self.ref.scenery, base)
+        return entry["ref"] if entry and entry.get("dlc") else base
 
     def prop_colors(self, lv, base, colors):
         """A prop's "colors": None (the level's), a map name, or "original" (the map the mesh comes from: the library
@@ -1435,15 +1565,17 @@ class Ops:
         if colors is None:
             return None
         if colors != "original":
-            if colors.split("(")[0] not in COLOR_MAPS:
-                raise Fail(f"colors {colors!r}: use \"original\" or one of {', '.join(COLOR_MAPS)}")
-            return colors
+            value = colors_value(self.ref.scenery, colors)
+            if value is None:
+                raise Fail(f"colors {colors!r}: use \"original\" or one of {', '.join(scenery_colors(self.ref.scenery))}")
+            return colors if "(" in colors else value
         name, _, at = base[5:].partition("@")
+        at = at.partition("#")[0]
         if any(s["base"] == "mesh:" + name for s in self.ref.map(lv["host"]).get("scenery", [])) and at in ("", lv["host"]):
             return None
         if at:
             return at.split("(")[0]
-        entry = next((m for m in self.ref.scenery.get("meshes", []) if m["name"] == name), None)
+        entry = find_mesh(self.ref.scenery, base)
         return (entry["home"] if entry else lv["host"]).split("(")[0]
 
     @staticmethod
@@ -1720,6 +1852,8 @@ class Ops:
                   "line": s["line"], "gold": int(s.get("gold", 0))}
             if s.get("elite"):
                 sp["elite"] = True
+            if s.get("drops"):
+                sp["drops"] = s["drops"]
             out_["spawns"].append(sp)
         return out_
 
@@ -1767,6 +1901,38 @@ class Ops:
         self.edited.add(u["id"])
         return f"unit {u['id']}"
 
+    def op_phase(self, op):
+        """{"op":"phase","unit":"warlord","id":"rage","below":0.25,"statuses":["furious"],"attacks":[...],"movement":{...},
+        "visual":{...},"until":{"seconds":8},"next":"...","do":[...],"exit":[...]}: adds or replaces one boss phase of a
+        unit in the library. "bossBar": true | {"name":"..."} | false here sets the unit's boss bar too."""
+        unit = self._phased_unit(op)
+        d = {k: v for k, v in op.items() if k not in ("op", "level", "unit", "bossBar")}
+        if not ID_RE.match(str(d.get("id", ""))):
+            raise Fail("phase needs an \"id\" (1-64 of a-z 0-9 . _ -)")
+        if "bossBar" in op:
+            unit["bossBar"] = op["bossBar"]
+        return f"unit {unit['id']}: phase {d['id']} " + self._upsert(ensure(unit, "phases", []), d)
+
+    def op_remove_phase(self, op):
+        """{"op":"remove_phase","unit":"warlord","id":"rage"}"""
+        unit = self._phased_unit(op)
+        phases = unit.get("phases") or []
+        left = [x for x in phases if x.get("id") != op["id"]]
+        if len(left) == len(phases):
+            raise Fail(f"unit {unit['id']} has no phase {op['id']!r} ({', '.join(str(x.get('id')) for x in phases) or 'it has none'})")
+        unit["phases"] = left
+        if not left:
+            del unit["phases"]
+        followed = [x["id"] for x in left if x.get("next") == op["id"]]
+        return f"unit {unit['id']}: removed phase {op['id']}" + (f" (still the `next` of {', '.join(followed)})" if followed else "")
+
+    def _phased_unit(self, op):
+        unit = next((x for x in self.data.get("units") or [] if x.get("id") == op.get("unit")), None)
+        if unit is None:
+            raise Fail(f"no unit {op.get('unit')!r}: \"unit\" is a custom unit's id (add it first with the unit op)")
+        self.edited.add(unit["id"])
+        return unit
+
     # ---- behaviour engine (level-building.md, "Behaviour"; logic-schema.json) -------------------------------------
 
     def logic(self, op):
@@ -1808,9 +1974,10 @@ class Ops:
 
     # ---- shared items: delete and rename ---------------------------------------------------------------------------
 
-    _SHARED_OPS = {"unit": "units", "entity": "entities", "status": "statuses", "preset": "presets"}
-    # Fields whose whole value is a name or prose, never a reference: a rename doesn't touch them.
-    _PROSE = {"id", "name", "description", "labels", "label"}
+    _SHARED_OPS = {"unit": "units", "entity": "entities", "status": "statuses", "preset": "presets", "slot_template": "slotTemplates"}
+    # Fields whose whole value is a name or prose, never a reference to a shared item (a boss phase's `next` and
+    # `until.signal` name phases and signals): a rename doesn't touch them.
+    _PROSE = {"id", "name", "description", "labels", "label", "next", "signal"}
 
     def _containers(self):
         """(label, json) for every level (with its nights) and shared item."""
@@ -1861,6 +2028,7 @@ class Ops:
     op_remove_entity = op_remove_unit
     op_remove_status = op_remove_unit
     op_remove_preset = op_remove_unit
+    op_remove_slot_template = op_remove_unit
 
     @staticmethod
     def _rewrite_text(s, old, new, field):
@@ -1947,6 +2115,7 @@ class Ops:
     op_rename_entity = op_rename_unit
     op_rename_status = op_rename_unit
     op_rename_preset = op_rename_unit
+    op_rename_slot_template = op_rename_unit
 
     def op_place(self, op):
         """{"op":"place","id":"plate1","entity":"<template>" | "preset":"timer","with":{...} | "kind":"area"|"path"|"point"|"logic"|...,
@@ -2039,7 +2208,7 @@ class Ops:
         """{"op":"wire","from":"place:lever"|"slot:Tower 3"|...,"event":"interact","to":"bridge","input":"up","value":0,
         "delay":0,"do":[...]}: a rule on the source that signals the target when the event fires. "to" is a place id or
         name (or an attach name). For an input that isn't built in (enable, disable, toggle, destroy, start, stop,
-        reverse, goto, show, hide, lock, unlock, or a mover pose's name), "do" adds the target's listener rule."""
+        reverse, goto, show, hide, lock, unlock, or the name of a mover's pose or dock), "do" adds the target's listener rule."""
         src_rules, src = self.rule_owner({**op, "on": op["from"]})
         to = op["to"].lstrip("@")
         logic = self.logic(op)
@@ -2058,7 +2227,8 @@ class Ops:
             sig["delay"] = op["delay"]
         when = op.get("event", "interact")
         src_rules.append({"when": when, "do": [sig], "note": f"wire: {when} -> {to}.{op['input']}"})
-        poses = set(((target or {}).get("mover") or {}).get("pose") or {})
+        mover = (target or {}).get("mover") or {}
+        poses = set(mover.get("pose") or {}) | set(mover.get("docks") or self.template_docks((target or {}).get("entity")) or {})
         if op["input"] in self.BUILT_IN_INPUTS or op["input"] in poses:
             return f"wire {src} {when} -> {to}.{op['input']} (built-in input)"
         if op.get("do") is None:
@@ -2066,6 +2236,52 @@ class Ops:
         listener = {"when": {"on": "signal", "name": op["input"]}, "do": op["do"], "note": f"wire: on {op['input']}"}
         (ensure(target, "rules", []) if target is not None else ensure(attach[1], "rules", [])).append(listener)
         return f"wire {src} {when} -> {to}.{op['input']} (+ listener)"
+
+    def template_docks(self, entity):
+        """The docks of an entity template's mover ({} when it has none)."""
+        t = next((x for x in self.data.get("entities") or [] if x.get("id") == entity), None)
+        return ((t or {}).get("mover") or {}).get("docks") or {}
+
+    def op_docks(self, op):
+        """{"op":"docks","place":"ferry","docks":{"north":{"at":[10,40],"rotY":0},"south":{"at":[10,12]},
+        "sunk":{"offset":[0,-9,0]}},"start":"north","speed":4,"riders":"carry"|"ashore","barriers":true}: gives a placed
+        walkable deck docks to glide between. A dock's "at" [x, z] takes the deck's own height above the ground or water
+        there, as `place` does; "pos" [x, y, z] and "offset" are written as given; null removes a dock. Docks already
+        there stay. Send the deck with a signal of the dock's name (`wire` with "input": "<dock>")."""
+        lv = self.level(op)
+        place = next((x for x in self.logic(op).get("places") or [] if x.get("id") == op["place"]), None)
+        if place is None:
+            raise Fail(f"no place {op['place']!r} (add the deck first with the place op)")
+        mover = ensure(place, "mover", {})
+        docks = ensure(mover, "docks", {})
+        for name, d in (op.get("docks") or {}).items():
+            if d is None:
+                docks.pop(name, None)
+                continue
+            d = dict(d)
+            if d.get("at") is not None:
+                x, z = self.numbers(d.pop("at"), 2, f"docks.{name}.at")
+                p = self.pos(lv, {"at": [x, z]}, strict=False)
+                wy = self.water_y(lv, x, z)
+                d["pos"] = [p[0], round(max(p[1], wy), 2) if wy is not None else p[1], p[2]]
+            docks[name] = d
+        if op.get("start") is not None:
+            mover["at"] = op["start"]
+        for k in ("speed", "turnSpeed", "riders", "barriers"):
+            if op.get(k) is not None:
+                mover[k] = op[k]
+        if isinstance(place.get("body"), dict) and not place["body"].get("solid"):
+            place["body"].setdefault("walkable", True)
+        if not docks:
+            raise Fail("give at least one dock")
+        # Where each dock lets units on and off, when the level's own terrain can tell.
+        notes = []
+        if lv.get("base") == "flat" and lv.get("terrain") and isinstance(place.get("body"), dict):
+            terrain, height = self.terrain_ro(lv), _num(place["body"].get("height"), 1.0) * (_num(place.get("scale"), 1.0) or 1.0)
+            for d in dock_poses(place, mover, place["body"]):
+                if dock_edges(terrain, d["shape"], None if d["y"] is None else d["y"] + height) == []:
+                    notes.append(f"{d['name']} meets no ground (units there stay aboard)")
+        return ". ".join([f"{op['place']}: docks {', '.join(docks)}; starts at {mover.get('at') or 'the one it is placed in, else ' + next(iter(docks))}"] + notes)
 
     def op_var(self, op):
         """{"op":"var","name":"souls","value":0}: a level variable and its start value (a number, bool, "'text'",
@@ -2086,13 +2302,47 @@ class Ops:
         ensure(owner, "vars", {})[op["name"]] = op["value"]
         return f"var {op['name']} on {where}"
 
-    ATTACH_FIELDS = ("name", "labels", "vars", "statuses", "targeting", "light", "interact", "pay")
+    def op_schedule(self, op):
+        """{"op":"schedule","on":"place:bridge"|"entity:<id>"|"slot:Tower 3"|"add:<id>"|"prop:<id>"|"line:<name>"|"castle",
+        "entries":[{"afterNight":3,"do":"sunk"},{"beforeNight":7,"do":"enable"},{"every":2,"from":4,"until":10,"do":"disable"}]}:
+        what it does by itself on set nights (replaces its schedule; "add":[...] adds to it, [] clears it). "do" is enable,
+        disable, toggle, destroy, a pose, dock or phase of the object, or a signal. "if": an expression, optional."""
+        entries, more = op.get("entries"), op.get("add")
+        if (entries is None) == (more is None) or not isinstance(entries if more is None else more, list):
+            raise Fail("give \"entries\": [...] (the whole schedule) or \"add\": [...]")
+        on = op.get("on")
+        if on == "level" or not isinstance(on, str):
+            raise Fail("\"on\" is place:<id> | entity:<id> | slot:<name> | add:<id> | prop:<id> | line:<name> | castle")
+        kind, _, oid = on.partition(":")
+        if kind in ("entity", "unit"):
+            owner = next((x for x in self.data.get("entities" if kind == "entity" else "units") or [] if x.get("id") == oid), None)
+        elif kind == "place":
+            owner = next((x for x in self.logic(op).get("places") or [] if x.get("id") == oid), None)
+        elif on == "castle" or on.startswith(self.ATTACH_PREFIXES):
+            owner = ensure(ensure(self.logic(op), "attach", {}), on, {})
+        else:
+            raise Fail(f"unknown owner {on!r}")
+        if kind == "unit":
+            raise Fail("a unit has no schedule: put it on the unit's place")
+        if owner is None:
+            raise Fail(f"no {kind} {oid!r}")
+        new = list(entries) if more is None else list(owner.get("schedule") or []) + more
+        if new:
+            owner["schedule"] = new
+        else:
+            owner.pop("schedule", None)
+        ps = schedule_module()
+        return f"schedule of {on}: " + ("; ".join(f"{ps.when(e)} {e.get('do')}" for e in new if isinstance(e, dict)) or "none")
+
+    ATTACH_FIELDS = ("name", "labels", "vars", "statuses", "targeting", "light", "interact", "pay", "boosts", "schedule")
 
     def op_attach(self, op):
         """{"op":"attach","key":"slot:Tower 3"|"add:<id>"|"prop:<id>"|"line:<name>"|"castle","name":"northTower",
         "labels":["lit"],"vars":{},"statuses":[],"light":{"range":8},"interact":{...},
         "pay":[{"var":"$wood","amount":2,"label":"wood","level":1}]}: names, labels, vars, a light, an interact block and
-        (on a build slot) item costs on its own build prompt, on an object the level already has. Rules: the `rule` op."""
+        (on a build slot) item costs on its own build prompt, on an object the level already has. "boosts" (a building):
+        [{"id":"volley","label":"Volley","pay":{"cores":1},"for":"night","status":"hasted"}], bought there by day once
+        nothing more can be built. Rules: the `rule` op."""
         key = op["key"]
         if not (key == "castle" or key.startswith(self.ATTACH_PREFIXES)):
             raise Fail("key is slot:<host slot name> | add:<added slot id> | prop:<prop id> | line:<spawn line> | castle")
@@ -2102,6 +2352,8 @@ class Ops:
                        + (" (rules: the `rule` op with \"on\": the key)" if "rules" in unknown else ""))
         if op.get("pay") is not None and not (key == "castle" or key.startswith(("slot:", "add:"))):
             raise Fail("pay (item costs) goes on a build slot: slot:<name>, add:<id> or castle")
+        if op.get("boosts") is not None and not (key == "castle" or key.startswith(("slot:", "add:"))):
+            raise Fail("boosts go on a building: slot:<name>, add:<id> or castle")
         a = ensure(ensure(self.logic(op), "attach", {}), key, {})
         for f in self.ATTACH_FIELDS:
             if op.get(f) is not None:
@@ -2117,6 +2369,17 @@ class Ops:
         if len(lst) > 3:
             raise Fail("at most 3 king actions")
         return f"king action {d['id']} {r}"
+
+    def op_resource(self, op):
+        """{"op":"resource","id":"cores","name":"Energy core","plural":"Energy cores","icon":"bolt","color":"#7fd6ff",
+        "start":0,"cap":20}: a level resource: the level variable $cores with a HUD counter, a name and icon in prompts
+        and an optional cap. {"op":"resource","id":"cores","remove":true} takes it away. Where it comes from: "drops" on a
+        unit or a wave group, "income" on a slot's levels; where it goes: "pay" on a slot's levels, interacts, "boosts"."""
+        lst = ensure(self.logic(op), "resources", [])
+        if op.get("remove"):
+            lst[:] = [r for r in lst if r.get("id") != op["id"]]
+            return f"resource {op['id']} removed"
+        return f"resource {op['id']} " + self._upsert(lst, {k: v for k, v in op.items() if k not in ("op", "level")})
 
     def op_hud(self, op):
         """{"op":"hud","id":"souls","text":"Souls {$souls}/10","icon":null,"visible":"$souls > 0"}: a level HUD line."""
@@ -2676,7 +2939,7 @@ def box_extents(rot, half):
 
 def prop_radius(ref, level, p):
     """Half the footprint of a placed prop, metres: the host map's own use of the mesh if it has one (map dump,
-    footprint x/z), else the scenery library's (mesh size x/y before it's stood upright), else 1.5. A tilted prop
+    footprint x/z), else the scenery library's (mesh size before it's stood upright), else 1.5. A tilted prop
     (rotX/rotZ) gets its tilted bounding box's footprint, centred on its position (an approximation: the mesh's pivot
     isn't known here)."""
     name = p["base"][5:].split("@")[0]
@@ -2685,15 +2948,15 @@ def prop_radius(ref, level, p):
         if s["base"] == "mesh:" + name and s.get("size"):
             size = s["size"]   # already stood upright: x, height, z
     if size is None:
-        for m_ in ref.scenery.get("meshes", []):
-            if m_["name"] == name and m_.get("size"):
-                size, upright = m_["size"], m_.get("upright") or [-0.70711, 0, 0, 0.70711]   # mesh space, z up
+        m_ = find_mesh(ref.scenery, p["base"])
+        if m_ and m_.get("size"):
+            size, upright = m_["size"], m_.get("upright") or [-0.70711, 0, 0, 0.70711]   # mesh space, usually z up
     scale = float(p.get("scale", 1))
     tx, tz = float(p.get("rotX", 0) or 0), float(p.get("rotZ", 0) or 0)
     if size is None:
         return 1.5 * scale
-    if not tx and not tz:
-        return (max(size[0], size[1]) if upright else max(size[0], size[2])) / 2 * scale
+    if not tx and not tz and not upright:
+        return max(size[0], size[2]) / 2 * scale
     half = [v / 2 for v in size]
     if upright:
         half = box_extents(quat_matrix(upright), half)
@@ -2705,7 +2968,9 @@ class LevelGround:
     """The level's walkable ground as a grid: the map's sampled ground, or the flat terrain; minus blocked/water cells,
     solid props. Approximate: the game's navmesh is the truth (`palace.py paths` asks the game)."""
 
-    def __init__(self, ref, level, slots):
+    def __init__(self, ref, level, slots, bodies=None):
+        """bodies: palace_schedule.footprints, the walkable decks and solid bodies that stand on the night asked about."""
+        self.bodies = bodies or []
         m = ref.map(level["host"])
         t = level.get("terrain")
         self.flat = level.get("base") == "flat"
@@ -2735,7 +3000,27 @@ class LevelGround:
             for p in level.get("props") or []:
                 if p.get("solid", True):
                     self.stamp(p["pos"][0], p["pos"][2], prop_radius(ref, level, p) * 0.8, ".")
+            self.stand_bodies()
         # Buildings aren't obstacles here: enemies break through walls and buildings in their way.
+
+    def stand_bodies(self):
+        """The coarse model (a map's own ground): cells under a solid body close, cells under a deck that meets the ground open."""
+        if not self.bodies:
+            return
+        ps = schedule_module()
+
+        def ground(x, z):
+            ij = self.index(x, z)
+            return self.height[ij[1] * self.w + ij[0]] if ij and self.kind[ij[1]][ij[0]] in "sw" else None
+        decks = ps.open_decks(self.bodies, ground, self.cell)
+        for j in range(self.h):
+            for i in range(self.w):
+                x, z = self.ox + (i + 0.5) * self.cell, self.oz + (j + 0.5) * self.cell
+                deck = next((f for f in decks if ps.inside(f, x, z, self.cell / 2)), None)
+                if deck:
+                    self.kind[j][i] = "w" if min(deck["w"], deck["d"]) >= 2 * self.large_r else "s"
+                elif self.kind[j][i] in "sw" and any(not f["walk"] and ps.inside(f, x, z) for f in self.bodies):
+                    self.kind[j][i] = "."
 
     def clearance(self, T, level, ref):
         """Flat terrain, modelled the way the game's recast graphs see it: the ground mesh's triangles (split as
@@ -2787,6 +3072,21 @@ class LevelGround:
             for qj in range(j0, j1 + 1):
                 for qi in range(i0, i1 + 1):
                     if math.hypot(T.ox + (qi + 0.5) * qs - x, T.oz + (qj + 0.5) * qs - z) <= r:
+                        blocked[qj * QW + qi] = 1
+        if self.bodies:
+            ps = schedule_module()
+
+            def ground(x, z):
+                i, j = int((x - T.ox) // T.cell), int((z - T.oz) // T.cell)
+                return T.height_at(x, z) if 0 <= i < T.w and 0 <= j < T.h and not T.water[j * T.w + i] and not T.blocked[j * T.w + i] else None
+            decks = ps.open_decks(self.bodies, ground, T.cell)
+            solids = [f for f in self.bodies if not f["walk"]]
+            for qj in range(QH):
+                for qi in range(QW):
+                    x, z = T.ox + (qi + 0.5) * qs, T.oz + (qj + 0.5) * qs
+                    if any(ps.inside(f, x, z) for f in decks):
+                        blocked[qj * QW + qi] = 0
+                    elif any(ps.inside(f, x, z) for f in solids):
                         blocked[qj * QW + qi] = 1
         # Chamfer distance transform (1, sqrt 2) in quads; outside the field counts as an obstacle (its edge is a wall).
         big = 1e9
@@ -3009,8 +3309,14 @@ def used_lines(data, level):
     return {s.get("line") for n in ws.get("nights", []) for s in n.get("spawns", [])}
 
 
-def offline_routes(ref, data, level, slots, castle):
-    ground = LevelGround(ref, level, slots)
+def offline_routes(ref, data, level, slots, castle, night=1):
+    """Each ground line's route on a night (decks, solid bodies and scheduled props as they stand then)."""
+    ps = schedule_module()
+    objs = ps.objects(data, level)
+    gone = ps.closed_on(objs, night)[1]
+    if gone:
+        level = {**level, "props": [p for p in level.get("props") or [] if p.get("id") not in gone]}
+    ground = LevelGround(ref, level, slots, standing(ref, data, level, objs, night))
     cpos = slots[castle].pos
     used = used_lines(data, level)
     routes = []
@@ -3033,6 +3339,62 @@ def offline_routes(ref, data, level, slots, castle):
             r["largeReachable"] = False
         routes.append(r)
     return routes
+
+
+def mesh_sizes(ref):
+    """name -> (width, depth) in metres of an upright scenery mesh as the game shows it, or None."""
+    def size(mesh):
+        m = find_mesh(getattr(ref, "scenery", None) or {}, mesh) if mesh.startswith("mesh:") else None
+        return (m["size"][0], m["size"][1]) if m and m.get("size") else None   # z up; the file has its scale in it
+    return size
+
+
+def standing(ref, data, level, objs, night, sizes=None):
+    """What stands on the ground on a night: decks and solid bodies, and the pack's own buildings that close the way until
+    the player clears them (rubble; nobody knows when that is, so they count as unbuilt)."""
+    sizes = sizes or mesh_sizes(ref)
+    out_ = schedule_module().footprints(objs, night, sizes)
+    off = {o.key for o in objs if o.entries and not o.state_at(night)["on"]}
+    templates = {t.get("id"): t for t in data.get("slotTemplates") or [] if isinstance(t, dict)}
+    for a in (level.get("buildSlots") or {}).get("add") or []:
+        t = templates.get(a.get("template")) if isinstance(a, dict) else None
+        empty = t.get("empty") if t else None
+        if not isinstance(empty, dict) or empty.get("solid") is False or "add:" + str(a.get("id")) in off or not isinstance(a.get("pos"), list):
+            continue
+        looks = empty.get("visual") if isinstance(empty.get("visual"), list) else [empty.get("visual")]
+        box = (t.get("body") or {}).get("box")
+        if not box:   # as wide as its models
+            found = [(float(v.get("scale") or 1), sizes(v["mesh"])) for v in looks if isinstance(v, dict) and isinstance(v.get("mesh"), str)]
+            found = [(k, m) for k, m in found if m]
+            if not found:
+                continue
+            box = [max(k * m[0] for k, m in found), max(k * m[1] for k, m in found)]
+        out_.append({"x": a["pos"][0], "z": a["pos"][-1], "w": box[0], "d": box[1], "yaw": a.get("rotY") or 0, "top": 0,
+                     "walk": False, "round": False, "fixed": True})
+    return out_
+
+
+def night_routes(ref, data, level, slots, castle, nights=None):
+    """The routes on every night, given every schedule: [{night, closed: [lines], used: [lines], routes}]. Nights on which
+    the same things stand share one grid."""
+    ps = schedule_module()
+    objs = ps.objects(data, level)
+    defs = ps.night_defs(data, level)
+    seen, out_, sizes = {}, [], mesh_sizes(ref)
+    for n in nights or range(1, max(1, len(defs) or level_nights(ref, level)) + 1):
+        closed, gone = ps.closed_on(objs, n)
+        key = json.dumps([standing(ref, data, level, objs, n, sizes), sorted(gone)])
+        if key not in seen:
+            seen[key] = offline_routes(ref, data, level, slots, castle, n)
+        out_.append({"night": n, "closed": sorted(closed), "used": sorted(ps.lines_used(defs, n)) if defs else None,
+                     "conditional": any(o.state_at(n)["conditional"] for o in objs),
+                     "routes": [r for r in seen[key] if r["line"] not in closed]})
+    return out_
+
+
+def level_nights(ref, level):
+    h = ref.host(level["host"])
+    return len(((h or {}).get("vanillaWaves") or {}).get("nights") or [])
 
 
 def unit_info(ref, data, uref):
@@ -3127,6 +3489,34 @@ def wave_summary(ref, data, ws):
         rows.append({"night": i + 1, "difficulty": diff, "enemies": count, "effectiveHp": round(hp), "gold": gold, "flying": fly, "large": large,
                      "bosses": boss, "elite": elite, "spawnSeconds": round(dur, 1), "lines": per_line, "units": kinds})
     return rows
+
+
+def is_var_pay(pay):
+    """add_slot's older `pay` form: a list of level variables instead of one map per level."""
+    return bool(pay) and any(isinstance(x, dict) and "var" in x for x in pay)
+
+
+def set_upgrades(entry, op):
+    """Writes a slot's per-level `costs`, `pay` and `income` lists into its `upgrades`, leaving what isn't given."""
+    given = {f: op[k] or [] for k, f in (("costs", "cost"), ("pay", "pay"), ("income", "income")) if k in op}
+    if not given:
+        return
+    ups = [dict(u) if u else {} for u in entry.get("upgrades") or []]
+    for field, values in given.items():
+        while len(ups) < len(values):
+            ups.append({})
+        for i, u in enumerate(ups):
+            v = values[i] if i < len(values) else None
+            if v is None or v == {}:
+                u.pop(field, None)
+            else:
+                u[field] = int(v) if field == "cost" else {k: int(n) for k, n in v.items()}
+    while ups and not ups[-1]:
+        ups.pop()
+    if ups:
+        entry["upgrades"] = [u or None for u in ups]
+    else:
+        entry.pop("upgrades", None)
 
 
 def economy_sim(slots, castle, start_gold, wave_gold, nights):
@@ -3244,7 +3634,7 @@ def check_unit(ref, u):
         kind, _, mid = str(mesh).partition(":")
         if kind == "mesh":
             name = mid.split("@")[0]
-            if ref.scenery.get("meshes") and not any(x["name"] == name for x in ref.scenery["meshes"]):
+            if ref.scenery.get("meshes") and not find_mesh(ref.scenery, mesh):
                 errs.append((".visuals.mesh", f"no scenery mesh {name!r} in the library (`palace.py ref scenery`; a map's own mesh works on that map only)"))
         elif kind == "vanilla":
             if ref.catalog.get("units") and not ref.unit(mid):
@@ -3343,6 +3733,14 @@ def enemy_card(ref, u, difficulty=1.0, elite=False):
 
 def check_pack(ref, data):
     issues = []
+    whole, CURRENT_PACK["data"] = CURRENT_PACK["data"], data
+    try:
+        return _check_pack(ref, data, issues)
+    finally:
+        CURRENT_PACK["data"] = whole
+
+
+def _check_pack(ref, data, issues):
 
     def err(path, msg):
         issues.append({"severity": "error", "path": path, "message": msg})
@@ -3473,16 +3871,17 @@ def check_pack(ref, data):
                 d = math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2])
                 if d < 4.5:
                     warn(f"{p}.buildSlots", f"{a.label} and {b.label} are {d:.1f} m apart: buildings will overlap (keep >= 5 m; 7+ for big ones)")
-        if lv.get("colors") is not None and str(lv["colors"]).split("(")[0] not in COLOR_MAPS:
-            err(f"{p}.colors", f"must be a main map ({', '.join(COLOR_MAPS)}) or left out for the host's colours")
+        color_maps = scenery_colors(ref.scenery)
+        if lv.get("colors") is not None and colors_value(ref.scenery, lv["colors"]) is None:
+            err(f"{p}.colors", f"must be a map whose colours this game has ({', '.join(color_maps)}) or left out for the host's colours")
         for pi_, pr in enumerate(lv.get("props") or []):
             name = pr.get("base", "")[5:].split("@")[0]
             on_map = any(s["base"] == "mesh:" + name for s in m.get("scenery", []))
-            in_lib = any(x["name"] == name for x in ref.scenery.get("meshes", []))
+            in_lib = find_mesh(ref.scenery, pr.get("base", "")) is not None
             if not (on_map or in_lib):
-                err(f"{p}.props[{pi_}].base", f"no scenery mesh {name!r} (`palace.py ref scenery`)")
-            if pr.get("colors") is not None and str(pr["colors"]).split("(")[0] not in COLOR_MAPS:
-                err(f"{p}.props[{pi_}].colors", f"must be a main map ({', '.join(COLOR_MAPS)}) or left out")
+                err(f"{p}.props[{pi_}].base", f"no scenery mesh {pr.get('base', '')[5:]!r} (`palace.py ref scenery`; a DLC's are there only with the DLC)")
+            if pr.get("colors") is not None and colors_value(ref.scenery, pr["colors"]) is None:
+                err(f"{p}.props[{pi_}].colors", f"must be a map whose colours this game has ({', '.join(color_maps)}) or left out")
             for s in slots.values():
                 if pr.get("solid", True) and math.hypot(pr["pos"][0] - s.pos[0], pr["pos"][2] - s.pos[2]) < prop_radius(ref, lv, pr) * 0.8 + 2.0:
                     warn(f"{p}.props[{pi_}]", f"solid prop {pr.get('id')} sits on slot {s.label}")
@@ -3518,9 +3917,28 @@ def check_pack(ref, data):
                 if off > 30:   # the maps' own flier lines sit up to ~15 m out; that only shifts where fliers appear
                     warn(f"{p}.spawnLines", f"flier line {l['name']} reaches {off:.0f} m beyond the field: fliers can only fly over "
                                             "the field, so they start at its edge; move the line over the field")
-        if castle in slots:
+        if castle in slots and any(o.entries for o in schedule_module().objects(data, lv)):
+            # Scheduled things: a line is judged on each night that sends enemies from it.
+            by_line = {}
+            for c in night_routes(ref, data, lv, slots, castle):
+                for r in c["routes"]:
+                    if c["used"] is None or r["line"] in c["used"]:
+                        by_line.setdefault(r["line"], []).append((c, r))
+            for line, rows in by_line.items():
+                for c, r in rows:
+                    if not r["reachable"]:
+                        warn(f"{p}.spawnLines", f"night {c['night']}: {line} has no route to the castle ({r['why']}; offline estimate"
+                             + (", if every schedule condition holds" if c["conditional"] else "") + ", confirm with `palace.py paths --night all`)")
+                large = [str(c["night"]) for c, r in rows if r["reachable"] and r.get("largeReachable") is False]
+                if large:
+                    warn(f"{p}.spawnLines", f"night {', '.join(large)}: large enemies from {line} can't reach the castle, small ones can (offline estimate)")
+        elif castle in slots:
+            decks = _has_deck(data, lv)
             for r in offline_routes(ref, data, lv, slots, castle):
-                if not r["reachable"]:
+                if not r["reachable"] and decks:
+                    warn(f"{p}.spawnLines", f"enemies from {r['line']} can't reach the castle by the ground alone ({r['why']}); this offline estimate "
+                                            "has every deck where it starts: check with `palace.py paths` (a deck that is away leaves them waiting)")
+                elif not r["reachable"]:
                     err(f"{p}.spawnLines", f"enemies from {r['line']} can't reach the castle ({r['why']}; offline estimate, confirm with `palace.py paths`)")
                 elif r.get("largeReachable") is False:
                     warn(f"{p}.spawnLines", f"large enemies from {r['line']} can't reach the castle, small ones can (offline estimate; "
@@ -3792,6 +4210,7 @@ PLACE_AREA = (235, 120, 60)
 PLACE_PATH = (90, 235, 235)
 PLACE_BODY = (205, 165, 110)
 PLACE_MARK = (120, 220, 255)
+PLACE_GATE = (240, 90, 60)
 
 
 def _num(v, default=0.0):
@@ -3838,11 +4257,83 @@ def _shape(spec, cx, cz, rot, scale):
     return None
 
 
+def _has_deck(data, level):
+    """Whether something placed in the level can be walked on (body.walkable), itself or by its template."""
+    walk = {e.get("id") for e in data.get("entities") or [] if isinstance(e, dict) and isinstance(e.get("body"), dict) and e["body"].get("walkable")}
+    return any(isinstance(q, dict) and (q.get("entity") in walk or (q.get("body") or {}).get("walkable") is True) or
+               isinstance(q, dict) and q.get("preset") in ("ferry", "drawbridge")
+               for q in (level.get("logic") or {}).get("places") or [])
+
+
+def dock_poses(place, mover, body):
+    """A docked mover's docks as BuilderMover places them: [{name, at (x, z), y (None: rests on the ground), shape,
+    start}], [] without docks."""
+    docks = mover.get("docks") if isinstance(mover.get("docks"), dict) else {}
+    pos = place.get("pos") if isinstance(place.get("pos"), list) and len(place["pos"]) >= 2 else [0, 0, 0]
+    home = (_num(pos[0]), _num(pos[1]) if len(pos) >= 3 else 0.0, _num(pos[-1]))
+    rot, scale = _num(place.get("rotY")), _num(place.get("scale"), 1.0) or 1.0
+    result = []
+    for name, d in docks.items():
+        d = d if isinstance(d, dict) else {}
+        p, o = d.get("pos"), d.get("offset")
+        if isinstance(p, list) and len(p) >= 2:
+            x, y, z = _num(p[0]), _num(p[1]) if len(p) >= 3 else None, _num(p[-1])
+        else:
+            o = o if isinstance(o, list) and len(o) >= 3 else [0, 0, 0]
+            x, y, z = home[0] + _num(o[0]), home[1] + _num(o[1]), home[2] + _num(o[2])
+        yaw = _num(d.get("rotY"), rot)
+        result.append({"name": name, "at": (x, z), "y": y, "shape": _shape(body, x, z, yaw, scale), "start": False,
+                       "home": math.dist((x, y if y is not None else home[1], z), home) < 0.2 and abs((yaw - rot + 180) % 360 - 180) < 1})
+    if result:
+        (next((r for r in result if r["name"] == mover.get("at")), None) or next((r for r in result if r["home"]), None) or result[0])["start"] = True
+    return result
+
+
+def dock_edges(terrain, shape, top):
+    """The stretches of a deck's outline that meet dry ground of the level's own terrain ([((x, z), (x, z))...]): where a
+    barrier closes an empty dock. The game's limits (DeckOpenings), without its walls and slopes. None if there is no
+    terrain to tell by."""
+    if terrain is None or not shape or shape[0] != "poly":
+        return None
+    pts = shape[1]
+    cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+
+    def dry(x, z):
+        i, j = int((x - terrain.ox) // terrain.cell), int((z - terrain.oz) // terrain.cell)
+        if not (0 <= i < terrain.w and 0 <= j < terrain.h) or terrain.water[j * terrain.w + i]:
+            return False
+        y = terrain.height_at(x, z)
+        return y is not None and (top is None or abs(y - top) <= 2.5)
+
+    runs = []
+    for (ax, az), (bx, bz) in zip(pts, pts[1:] + pts[:1]):
+        length = math.hypot(bx - ax, bz - az)
+        if length < 1:
+            continue
+        ux, uz = (bx - ax) / length, (bz - az) / length
+        nx, nz = uz, -ux
+        if nx * ((ax + bx) / 2 - cx) + nz * ((az + bz) / 2 - cz) < 0:
+            nx, nz = -nx, -nz
+        n, start = math.ceil(length / 0.5), None
+        for i in range(n + 2):
+            t = min(length, i * length / n)
+            c = min(max(t, 0.2), length - 0.2)
+            ok = i <= n and dry(ax + ux * c + nx * 0.75, az + uz * c + nz * 0.75)
+            if ok and start is None:
+                start = t
+            if not ok and start is not None:
+                end = min(length, (i - 1) * length / n)
+                if end - start >= 1:
+                    runs.append(((ax + ux * start, az + uz * start), (ax + ux * end, az + uz * end)))
+                start = None
+    return runs
+
+
 def logic_places(data, level):
     """The level's logic.places resolved for drawing: templates (entities[]) under the place's own fields, presets
     expanded (palace_logic; raw when that fails). Each: id, label, kind, at (x, z), active, plus what it has of
     area (shape, color, show), body (shape), path [(x, z)...], poses [shape...] (the other mover poses), sweep (a
-    spinning mover's reach)."""
+    spinning mover's reach), docks (dock_poses)."""
     places = (level.get("logic") or {}).get("places") or []
     if not places:
         return []
@@ -3912,6 +4403,9 @@ def logic_places(data, level):
                 if ps and ps != bshape:
                     poses.append(ps)
             r["poses"] = poses
+            r["docks"] = dock_poses(q, mover, body)
+            r["barriers"] = mover.get("barriers") is not False
+            r["height"] = _num(body.get("height"), 1.0) * scale
             if _num(mover.get("spin")) or isinstance(mover.get("swing"), dict):
                 pts = bshape[1] if bshape[0] == "poly" else None
                 r["sweep"] = max(math.hypot(x - cx, z - cz) for x, z in pts) if pts else bshape[1][2]
@@ -3926,6 +4420,8 @@ def render(ref, data, level, path, background=None, world=None, routes=None, lab
     places = logic_places(data or {}, level)
     pts = [(s.pos[0], s.pos[2]) for s in slots.values()] + [(l["center"][0], l["center"][2]) for l in lines]
     pts += [q["at"] for q in places] + [pt for q in places for pt in q.get("path") or []]
+    pts += [d["at"] for q in places for d in q.get("docks") or []]
+    dock_terrain = Terrain(level["terrain"]) if level.get("base") == "flat" and level.get("terrain") and any(q.get("docks") for q in places) else None
     if world:
         x0, x1, z0, z1 = world["minX"], world["maxX"], world["minZ"], world["maxZ"]
     else:
@@ -4065,6 +4561,19 @@ def render(ref, data, level, path, background=None, world=None, routes=None, lab
         if q.get("body"):
             for ps in q.get("poses") or []:
                 draw_shape(ps, PLACE_BODY, t=2, dash=4)
+            docks = q.get("docks") or []
+            for d0, d1 in zip(docks, docks[1:]):
+                cv.line(*P(*d0["at"]), *P(*d1["at"]), PLACE_PATH, 2, a=0.6 * dim, dash=6)
+            for d in docks:
+                if d["shape"] and not d["start"]:
+                    draw_shape(d["shape"], PLACE_BODY, t=2, dash=4)
+                    # Its barriers: shut while the deck is somewhere else.
+                    if q.get("barriers", True):
+                        for a_, b_ in dock_edges(dock_terrain, d["shape"], None if d["y"] is None else d["y"] + q["height"]) or []:
+                            cv.line(*P(*a_), *P(*b_), PLACE_GATE, 4)
+                place_labels.append((*P(*d["at"]), 4, d["name"], PLACE_PATH))
+            if docks:
+                q["body"] = next((d["shape"] for d in docks if d["start"]), None) or q["body"]
             if q.get("sweep"):
                 draw_shape(("circle", (q["at"][0], q["at"][1], q["sweep"])), PLACE_BODY, t=2, dash=4)
             draw_shape(q["body"], (40, 30, 20), fill=0.85 * dim, t=2)
@@ -4306,7 +4815,8 @@ def cmd_ref(env, args):
         for s in ref.scenery.get("meshes", []):
             if args.kind and s.get("category", "").lower() != args.kind.lower():
                 continue
-            rows.setdefault(s.get("category", "?"), []).append({"mesh": s["name"], "size": s.get("size"), "maps": sorted(s.get("maps", {}))})
+            rows.setdefault(s.get("category", "?"), []).append({"mesh": s.get("ref", s["name"])[5:] if s.get("dlc") else s["name"], "size": s.get("size"), "maps": sorted(s.get("maps", {})),
+                                                              **({"dlc": s["dlc"]} if s.get("dlc") else {})})
         if args.name:
             m = ref.map(args.name)
             rows[f"on {args.name} (map's own)"] = [{"mesh": x["base"][5:], "count": x["count"], "size": x.get("size")} for x in m.get("scenery", [])]
@@ -4469,7 +4979,8 @@ def reference_markdown(ref):
         sim = economy_sim(sl, c, h["startingGold"], wg, len(h["vanillaWaves"]["nights"]))
         L.append(f"**{name}**: " + ", ".join(f"d{r['day']} {r['incomePerDawn']}" for r in sim))
         L.append("")
-    sc = ref.scenery.get("meshes", [])
+    # The file ships to every player, so only what everyone has.
+    sc = [m for m in ref.scenery.get("meshes", []) if not m.get("dlc")]
     if sc:
         L.append("## Scenery library (prop meshes usable on any map)\n")
         by = {}
@@ -4587,8 +5098,8 @@ def scope_levels(data, level_ids):
 # an item it uses, transitively), each template in that level's context; items no level uses are checked alone, their
 # level references unchecked. One level's template never breaks another level.
 
-SHARED = ("units", "entities", "statuses", "presets")
-SHARED_FOLDER = {"units": "enemies", "entities": "entities", "statuses": "statuses", "presets": "presets"}
+SHARED = ("units", "entities", "statuses", "presets", "slotTemplates")
+SHARED_FOLDER = {"units": "enemies", "entities": "entities", "statuses": "statuses", "presets": "presets", "slotTemplates": "slots"}
 _IN_TEXT = re.compile(r"(?:\bis:|@@|\bhas:)([a-z0-9._-]+)|['\"]([a-z0-9._-]+)['\"]")
 
 
@@ -4660,7 +5171,7 @@ def unused_scope(data):
     return out_
 
 
-_ITEM_PATH = re.compile(r"^(units|entities|statuses|presets|levels|waveSets)\[(\d+)\]")
+_ITEM_PATH = re.compile(r"^(units|entities|statuses|presets|slotTemplates|levels|waveSets)\[(\d+)\]")
 
 
 def attribute(scoped, issue, level=None):
@@ -4813,7 +5324,9 @@ def cmd_economy(env, args):
     sim = economy_sim(slots, castle, start, wg, nights)
     full = sum(Earner(s).peak() for s in slots.values())
     cost = sum(sum(u["cost"] for u in s.upgrades) for s in slots.values())
-    result = {"level": lv["id"], "startingGold": start, "nights": nights, "enemyGoldPerNight": wg, "maxIncomeAllBuilt": full, "costToBuildEverything": cost,
+    names = [r.get("plural") or r.get("name") or r.get("id") for r in (lv.get("logic") or {}).get("resources") or []]
+    result = {**({"notModelled": f"this level also uses {', '.join(names)}: the figures below are gold only"} if names else {}),
+              "level": lv["id"], "startingGold": start, "nights": nights, "enemyGoldPerNight": wg, "maxIncomeAllBuilt": full, "costToBuildEverything": cost,
               "greedyEconomyPlayer": sim}
     if args.compare:
         hostlv = {"id": lv["host"], "host": lv["host"]}
@@ -4898,8 +5411,44 @@ def cmd_render(env, args):
         out(render(ref, data, lv, o, routes=routes, labels=args.labels, px=args.pixels))
 
 
+def cmd_schedule(env, args):
+    """The timeline and every night's routes, offline."""
+    ref = Ref(env)
+    _, data = load_pack(env, args.pack)
+    lv = find_level(data, args.level)
+    ps = schedule_module()
+    slots, castle, _ = effective_slots(ref, lv)
+    objs = [o for o in ps.objects(data, lv) if o.entries]
+    nights = len(ps.night_defs(data, lv)) or level_nights(ref, lv) or 10
+    checks = night_routes(ref, data, lv, slots, castle, [args.night] if args.night else range(1, nights + 1)) if castle in slots else []
+    rows = [{"object": o.key, "entries": [f"{ps.when(e)}: {e.get('do')}" + (f" if {e['if']}" if e.get("if") is not None else "") for e in o.entries if isinstance(e, dict)],
+             "nights": {s["night"]: ps.word(s) + ("?" if s["conditional"] else "") for s in o.timeline(nights) if args.night in (None, s["night"])}} for o in objs]
+    out({"level": lv["id"], "nights": nights, "schedule": rows,
+         "routes": [{"night": c["night"], "enemiesFrom": c["used"], **({"closed": c["closed"]} if c["closed"] else {}),
+                     "lines": {r["line"]: route_words(r) for r in c["routes"]}} for c in checks],
+         "blocked": [f"night {c['night']}: {r['line']} has no route to the castle" for c in checks for r in c["routes"] if not r["reachable"]],
+         "note": "routes are an offline estimate; `palace.py paths --night all` asks the running game"})
+
+
+def route_words(r):
+    """A route's length; for a line that can send large enemies, both sizes where their ways differ."""
+    if not r["reachable"]:
+        return f"no route ({r['why']})"
+    if r.get("largeReachable") is False:
+        return f"{r['length']}, no route for large enemies"
+    small = r.get("smallLength")
+    return r["length"] if small is None or r["length"] - small < 3 else f"{small}, large enemies {r['length']}"
+
+
 def cmd_paths(env, args):
     g = Game(env)
+    if args.night:
+        r = g.agent(f"paths night {args.night}", timeout=120)
+        for c in r.get("nights", []):
+            for route in c.get("routes", []) if not args.points else []:
+                route.pop("points", None)
+        out(r)
+        return
     if args.between:
         x1, z1, x2, z2 = coords(args.between, 4, "paths --between X1,Z1 X2,Z2")
         out(g.agent(f"reach {x1} {z1} {x2} {z2}", timeout=60))
@@ -5422,6 +5971,15 @@ def logic_module():
     return palace_logic
 
 
+def schedule_module():
+    sys.path.insert(0, str(Path(__file__).parent))
+    try:
+        import palace_schedule
+    except ImportError as e:
+        raise Fail(f"palace_schedule.py (next to palace.py) is missing: {e}")
+    return palace_schedule
+
+
 def game_names(ref):
     """The game's effect and sound names from the ref cache (catalog.json), for the logic check; None without one."""
     if ref is None:
@@ -5664,7 +6222,7 @@ def _fixture_into_library(env, fx):
     ref = LibraryRef(env.library)
     data = load_library(ref)
     pk = migrate_pack(copy.deepcopy(fx["pack"]))
-    for kind in ("units", "entities", "statuses", "presets", "waveSets"):
+    for kind in ("units", "entities", "statuses", "presets", "slotTemplates", "waveSets"):
         have = data.setdefault(kind, [])
         for item in pk.get(kind) or []:
             have[:] = [x for x in have if x.get("id") != item.get("id")]
@@ -5750,15 +6308,21 @@ def run_fixture(env, path, timeout=180):
                 passed, last = False, None
                 while True:
                     if "expect" in step:
-                        last = g.raw("logic eval " + step["expect"], timeout=30).strip()
-                        passed = _truthy(last)
+                        try:
+                            last = g.raw("logic eval " + step["expect"], timeout=30).strip()
+                            passed = _truthy(last)
+                        except Fail as e:
+                            # A savestate or a retry is loading: ask again once the level is back.
+                            if "no logic world" not in str(e) or time.time() > wall_end:
+                                raise
                     elif "expectState" in step:
                         last = g.status().get("state")
                         passed = last == step["expectState"]
                     else:
                         last = None
                         passed = any(step["expectLog"] in (l.get("message") if isinstance(l, dict) else str(l)) for l in g.log_since(mark))
-                    t = game_time()
+                    # The match's end comes after a pause in real time, whatever the game's speed: that one waits by the clock.
+                    t = None if "expectState" in step else game_time()
                     if passed or time.time() > wall_end or (t0 is not None and t is not None and t - t0 > within):
                         break
                     time.sleep(0.1 if brief else 0.3)
@@ -6021,8 +6585,14 @@ def main(argv=None):
     p.add_argument("--pixels", type=int, default=1400)
     p.add_argument("--no-routes", action="store_true")
 
+    p = sub.add_parser("schedule", help="what every scheduled object is on each night, and which lines have no route then (offline)")
+    p.add_argument("pack")
+    p.add_argument("level", nargs="?")
+    p.add_argument("--night", type=int, help="only this night")
+
     p = sub.add_parser("paths", help="the game's own path check (level loaded): each ground line's route to the castle")
     p.add_argument("--rescan", action="store_true")
+    p.add_argument("--night", metavar="N|all", help="as the level will be on night N, or on every night, given its schedules")
     p.add_argument("--points", action="store_true", help="include each route's waypoints [[x, z], ...]")
     p.add_argument("--between", nargs="+", metavar="X,Z",
                    help="instead: whether each ground graph (small/large enemies, the king's) connects two points: "

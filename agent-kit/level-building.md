@@ -129,6 +129,7 @@ so you edit the composed view below.
   "name": "Shown name", "author": "...", "description": "...",
   "assets": {},                                       // files (icons, meshes, sounds) the pack ships; optional
   "units": [ UnitDef ],                               // custom enemies/troops; optional
+  "slotTemplates": [ SlotTemplateDef ],               // buildings of your own ("Slot templates" below); optional
   "waveSets": [ WaveSetDef ],                         // the nights
   "levels": [ LevelDef ]                              // the maps
 }
@@ -147,7 +148,7 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
                                    // castle removed and scenery hidden; "flat" = cleared + the map's ground replaced by
                                    // your terrain grid (section 7)
   "waveSet": "gorge-nights",       // a wave set id in this pack; absent = the map's vanilla nights
-  "colors": "Frostsee",            // another main map's colour scheme for the whole level (ground, scenery,
+  "colors": "Frostsee",            // another map's colour scheme for the whole level (ground, scenery,
                                    // buildings, light); absent = the host's
   "buildSlots": {
     "remove": ["House Variant (3)"],               // host slots to take away (slots they unlock never appear)
@@ -161,7 +162,10 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
               "base": "scene:House Variant",        // the host slot it copies: kind, tree, costs, look
               "pos": [x,y,z], "rotY": 0,
               "requires": { "slot": "add:h0", "level": 0 },
-              "upgradeCap": null, "upgrades": [ ... ] }]
+              "upgradeCap": null, "upgrades": [ ... ] },
+            { "id": "r1", "template": "rubble",      // or a building of your own instead of "base" (Slot templates)
+              "pos": [x,y,z], "rotY": 0, "requires": { ... },
+              "pair": "r0" }]                        // only for the free second half of a pair (a tunnel's other end)
   },
   "spawnLines": {
     "edit": [{ "ref": "Main Bridge", "pos": [x,y,z], "rotY": 30 }],   // move a host line (pos = its middle)
@@ -200,14 +204,21 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
   any water at level start, keeping them spread out; `check` warns about units off the ground, and `set_units` places them (`at` takes
   world points).
 - Props: `mesh:<name>` from the map's own scenery or the cross-map scenery library (`ref scenery`, reference.md);
-  `mesh:<name>@<Map>` picks one map's mesh. `solid: true` props block units (pathfinding is rebuilt at level start);
+  `mesh:<name>@<Map>` picks one map's mesh. A DLC map's scenery is listed only when the player has the DLC, always
+  with its map ("Dwarf Pillar@Craaghelm\_map03"), and a level that uses it needs the DLC to open. `solid: true` props block units (pathfinding is rebuilt at level start);
   `scale` 0.1-10, relative to how the map itself uses the mesh (a map's own rocks are often scaled up: "Rock A" on
   Nordfels is ~30 m across at scale 1), so check sizes with `render --live`. Props are decoration and walls of rock;
   slots are the gameplay.
 - Colours: every map recolours the same materials, so a library prop takes the level's colours (a Totend tree on
   Frostsee is Frostsee-coloured). `colors: "<Map>"` on a prop keeps that map's colours (the ops' `"colors":
   "original"` picks the map the mesh comes from); `colors` on the level gives the whole level another map's scheme
-  (`{"op":"level","colors":"Totend"}`). Maps: Neuland and the nine main maps.
+  (`{"op":"level","colors":"Totend"}`). Maps: Neuland, the nine main maps
+  and, with the DLC, its maps (`Craaghelm_map01`...; a map's shown name works in the ops too). A DLC map's scheme brings its ground, cliffs, paths
+  and water (lava on Brewerk, Grundsteg and Zentrum); trees take an accent of the map where it has none.
+- Traps and blockades that stand in a map's scene (Craaghelm's spike and tar traps, geysers, rubble blockades) can only
+  be copied on that map, not placed on another: they aren't building kinds. Make your own with a slot template instead: the
+  `slot_template` op defines it (a trap the player builds, rubble the player pays to clear), and `add_slot` with
+  `template` places it.
 
 ### Requirements (castle level, prerequisites, house chains)
 
@@ -232,6 +243,61 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
 - `chain` decides the links itself (tree mode joins each slot to its nearest chained neighbour, not always the castle);
   `apply` prints every link (`h3 <- h6`), and a plan must buy a slot's prerequisite first.
 
+### Slot templates (buildings of your own)
+
+A slot template is a building defined from scratch: its looks, what each level costs, does and earns, how many days
+the work takes, choices, and objects that belong to it. It's a real build slot in play: the game's build prompt,
+coins, upgrade popup, tooltip, repair at dawn, preview, undo and saves all work on it. It's a library item, shared by
+every level, placed with `add_slot` `"template"`.
+
+```jsonc
+{
+  "id": "rubble", "name": "Rubble", "description": "Blocks the pass.",
+  "visual": { "mesh": "mesh:Rock A", "meshScale": 0.2 },   // the built look: one model or a list (meshOffset puts them together)
+  "empty": { "visual": {...}, "solid": true },             // what stands there before it's built; absent = the game's marker
+  "body": { "box": [6, 4], "height": 3,                    // the ground it takes; absent = as big as it looks
+            "solid": true,                                 // false: everyone walks over it (a trap)
+            "hittable": true,                              // enemies attack it; default = solid
+            "tags": ["InfrastructureEconomy"] },           // game tags on top of a building's own
+  "hp": 20,
+  "levels": [ { "name": "Clear it", "description": "...", "cost": 3,
+                "pay": { "wood": 2 },                      // level resources or variables, taken with the gold
+                "income": 1,                               // or { "gold": 1, "wood": 2 } (declared resources), each dawn
+                "hp": 10,                                  // added
+                "days": 2,                                 // the work ends at the 2nd dawn after paying; 0 = at once
+                "visual": {...},                           // the look from here on
+                "show": ["blades"], "hide": ["fire"],      // parts that appear or go when it's done
+                "do": [actions], "undo": [actions],        // run when it's done / when the player undoes it
+                "gone": true,                              // nothing is left standing (a cleared rock)
+                "repeat": 5,                               // last level only: buy it up to 5 times
+                "choices": [ { "id": "fire", "label": "Fire pit", "icon": "oil", "description": "...",
+                               ...the same fields except cost, pay, days and repeat } ] } ],   // 2 to 4
+  "parts": [ { "name": "blades", "entity": "blades", "offset": [0, 0, 0], "rotY": 0 } ],
+  "pair": { "offset": [10, 0, 0], "rotY": 180, "travel": true, "radius": 2 },   // comes in two linked halves
+  "vars": {...}, "labels": [...], "rules": [...]           // as on any building
+}
+```
+
+- **Its front is +Z** at `rotY` 0. `offset`s are in its own frame.
+- **Work that takes days** shows a progress bar; look, income, `show` and `do` wait for the last dawn. A building
+  knocked out that night loses that day of work. The build tooltip says "Takes 2 days".
+- **`do` must be undoable.** The player can undo a purchase the same day, and `undo` has to take back what `do` did
+  (`addVar 1` / `addVar -1`). Without `undo`, whatever `do` changed stays changed after the refund. Work with `days`
+  finishes at a dawn, after which nothing can be undone.
+- **Parts** without any `show` naming them stand from the build on. They're placed, turned, copied, removed and saved
+  with the building, go while it's knocked out and come back at dawn.
+- **Choices** cost the same, because the game takes the coins before the popup opens.
+- **A pair** is two `add` entries: the first is bought, the second names it in `"pair"`, is free, earns nothing and is
+  built, upgraded, undone and removed with it. With `travel` the king who walks into one end comes out of the other.
+- `upgrades` on the placed slot overrides the costs per purchase; the last one applies to every repeat.
+- **Models can be huge at scale 1**, and a mesh keeps the size its map uses: "Rock A" is ~30 m on Nordfels and ~10 m
+  on maps without it. Set `meshScale`, then look (`shot`); for a template used on several maps name the map
+  (`mesh:Rock A@<Map>`).
+- Rubble that opens a lane: a solid `empty` look and a last level with `gone`. Enemies route through once it's gone.
+
+Ops: `slot_template` (the whole template), `add_slot` with `template` (and `pair`), `rename_slot_template`,
+`remove_slot_template`. Tested examples: `tests/logic-examples/53` to `57` in the mod's source.
+
 ### WaveSetDef (the nights)
 
 ```jsonc
@@ -247,7 +313,8 @@ kept. Ids everywhere: 1-64 characters of `a-z 0-9 . _ -`, starting with a letter
       "delay": 0,                  // seconds after nightfall before the first
       "line": "north",             // spawn line (host line name or a level's added id)
       "gold": 6,                   // coins the whole group drops (not per enemy)
-      "elite": false }]
+      "elite": false,
+      "drops": [{ "resource": "cores", "amount": 1, "chance": 0.5 }] }]  // optional: each enemy of the group leaves a level resource (12.9)
   }],
   "troops": [{ "unit": "my-knight", "building": "Barracks" }]   // optional: custom player units replace vanilla troops
 }
@@ -354,6 +421,8 @@ library's Enemies tab, or from a level in the Studio), so keep them in the libra
 | `spawn <unit> [count] [--elite] [--line L \| --at X Z]` | spawn enemies now |
 | `cheat god\|invulnerable\|infinitegold [on\|off]`, `cheat gold N`, `cheat speed X`, `cheat kill`, `cheat heal`, `cheat endnight`, `cheat teleport X,Z` (or `X Z`; negatives are fine) | test helpers. `god`: the king takes no damage; `invulnerable`: every player unit and building takes none, rule `damage` and `kill` included. Both last until turned off or the next `play`/`sandbox`/`edit` load |
 | `paths [--rescan] [--points]` | the game's own route from every ground line to the castle, on the graph its enemies use (`Enemy Units L` if the line spawns large ones): `length` m from the line itself, `at` (the line's middle), `start` (where that lands on walkable ground), `snap` (m between them) and a `warning` when the line is over 10 m off walkable ground; `--points` adds the waypoints `[[x, z], ...]`. `air`: each flier line's distance from the fliers' surface (at its worst point) and where its fliers start; `problems`: what the last rescan left wrong (an empty graph, a ground line with no route, a flier line off the surface; the game also logs these as a warning, and `check --live` fails on them while the level is loaded) |
+| `schedule <pack> [level] [--night N]` | offline: what every scheduled object is on each night, and which lines have no route then |
+| `paths --night N\|all` | the game's routes as the level will be on night N, or on every night, given its schedules (`closed`: lines shut that night) |
 | `paths --between X1 Z1 X2 Z2` | whether each ground graph (small enemies, large enemies, the king's `Player Units S`) connects two points, and how far each point is from walkable ground |
 | `report` | the current or last night's report |
 | `game cmd "savestate save <name>"` / `"savestate load <name\|last\|quick>"` / `"savestate list"` / `"savestate dump"` / `"retrynight load"` | savestates of the level being played (`play`, `test`, `sandbox`): capture a moment (e.g. the dawn before the finale) and load it back to retest from there without replaying the run. Filed per level, not per host map. A load reloads the level (about a second; `dump` says `restoring=False` when done) with its terrain, layout, custom enemies and night progress. It refuses if the level's night count or build slots changed since the save; other edits (later nights' enemies, props, terrain) load |
@@ -366,9 +435,9 @@ library's Enemies tab, or from a level in the Studio), so keep them in the libra
 | Op | Fields |
 |---|---|
 | `level` | `name`, `description`, `base` (`cleared`/`flat`/null), `waveSet`, `host`, `colors` |
-| `add_slot` | `id`, `kind` (e.g. `"House"`, `"Defense Tower"`, `"Barracks"`; copies the host's slot of that kind, or places the game's standard one, base `building:<kind>`, when the host has none) or `from` (a host slot name), `at` [x,z] or `pos`, `rotY`, `requires` (shorthand), `upgradeCap`, `costs` [per level, null keeps], `pay` (item costs on its build prompt, below "Item costs on a build slot") |
+| `add_slot` | `id`, `kind` (e.g. `"House"`, `"Defense Tower"`, `"Barracks"`; copies the host's slot of that kind, or places the game's standard one, base `building:<kind>`, when the host has none; with a DLC also its buildings, e.g. `"dwarf-brewery"`, on any host), `from` (a host slot name) or `template` (a building of your own; `pair` = the add id of its first half), `at` [x,z] or `pos`, `rotY`, `requires` (shorthand), `upgradeCap`, `costs` [per level, null keeps], `pay` and `income` [per level: maps of level resources] (12.9, "Level resources"); `pay` also takes a list of variables (below "Item costs on a build slot") |
 | `move_slot` | `slot` (added id, host name, `castle` can't move), `at`/`pos`, `rotY` |
-| `set_slot` | `slot` (or `castle`), `requires` (null = back to the map's), `upgradeCap`, `costs` |
+| `set_slot` | `slot` (or `castle`), `requires` (null = back to the map's), `upgradeCap`, `costs`, `pay` / `income` [per level: `{"cores": 2}` or null]; each list given replaces that field on every level |
 | `set_units` | `slot`, `units` [[x,z] in the slot's frame, null keeps that one] or `at` [[x,z] world points]; `units: null` = back to the map's |
 | `remove_slot` | `slot` |
 | `chain` | `slots` [ids/names], `mode` `tree`\|`nearest`\|`order`, `first` (requirement of the root(s), default `"castle"`), `every` N (order/nearest: every N-th link needs one more castle level instead) |
@@ -383,6 +452,7 @@ library's Enemies tab, or from a level in the Studio), so keep them in the libra
 | `night` | `night` (1-based; = count+1 appends), plus night fields |
 | `copy_waves` | `from` (map), `lines` {old name: new name} |
 | `unit` | a whole UnitDef (adds or replaces) |
+| `slot_template` | a whole SlotTemplateDef (adds or replaces; "Slot templates" above) |
 | `terrain_init` | `origin` [x,z], `cell` (2), `size` [W,H] cells (≤400), `y` (default castle height), `flat` (true: sets base flat; false: sculpt the map's own ground) |
 | `terrain` | `mode` `set`\|`raise`\|`lower`\|`smooth`, `height` (m, relative to terrain y), shape, `falloff` (m); any base |
 | `ramp` | `from` [x,z], `to` [x,z], `width`, `fromHeight`, `toHeight`, `falloff` |
@@ -626,6 +696,9 @@ island with three causeways; if that's where yours is heading, check whether ano
   splits his defence. Long `interval` streams are easier than bursts.
 - Difficulty multiplier 1.0-1.2 early, 1.3-2 late; prefer more or tougher enemies over huge multipliers.
 - Bosses (`E Eldermole`, `E Thing`, `E Big Spider`) once, late. Elite groups are spice, not the meal.
+- Craaghelm's bosses (`E LavaGolemRebased`, `The Scrapper`, `E Construct Colossus`, `E Crystal Dragon`) fight on any map.
+  Off their own they get their landing places, parts and way from the level's walkable ground 35 to 80 m from the
+  castle, so leave open ground there; the Scrapper and the Colossus also call their own waves, by the level's ground lines.
 - Compare `waves --compare`: effective HP per night vs vanilla tells you if you're far off.
 - Number of nights: 8-10 for a short level, 12-15 like vanilla. Fewer, denser nights for small maps.
 
@@ -801,6 +874,7 @@ log warns by file). Delete or rename shared items with the `remove_*` / `rename_
 - `bump` (units): a shove (`push`, or the game's own knockback) was stopped short by something solid: a wall, a
   building, a solid body, a cliff or the map's edge. `other` is the building or body it hit (none for terrain),
   `event.value` the metres of push it didn't travel, `event.pos` where it stopped.
+- `land` (units, the king): a `leap` came down; `event.value` is the metres it covered. Not if it died in the air.
 - Rules run one frame after the event, in order; actions that raise events queue them after. Waits resume later.
 
 ### 12.4 Expressions (the one formula language)
@@ -891,12 +965,47 @@ runs once per member and the other params are evaluated per member with `it` bou
 | Make | `spawn` (any template; `then` runs with `spawned`; `for` makes them temporary, below), `launch` (a projectile template toward a target; `onImpact`), `spawnGroup` (a wave-style group that counts toward the night), `replace` (morph into another template) |
 | Health | `damage` (`amount`, `source` credited, `types` like `["fire"]`), `heal`, `kill`, `revive`, `setHp` |
 | Stats | `setStat` (`stat`, one of `value`/`add`/`mult`, `for` seconds or `"night"`/`"day"`), `applyStatus`, `removeStatus`, `setWeapon` (below) |
-| Team, move | `convert` (switch side), `teleport`, `push` (knockback), `drift` (continuous pull/wind), `moveTo`, `setMovement`, `setTargeting` (`prepend`, `remove`, `for`), `taunt`, `command` (player units: follow/hold/home), `turn` (`facing`/`by`/`toward`, `speed`: aim a beam, a turret, an area), `setShape` (an area's shape or size, a body's footprint, at runtime) |
+| Team, move | `convert` (switch side), `teleport`, `push` (knockback), `drift` (continuous pull/wind), `moveTo`, `setMovement`, `setTargeting` (`prepend`, `remove`, `for`), `taunt`, `command` (player units: follow/hold/home), `leap` (a jump over walls, below), `turn` (`facing`/`by`/`toward`, `speed`: aim a beam, a turret, an area), `setShape` (an area's shape or size, a body's footprint, at runtime) |
 | Links | `link` (`to` a parent, `offset`, `follow`, `onParentDeath`, `damageToParent`, `damageToGroup`, `damageKept`), `unlink` (`release` drop/stay, `children`) |
 | Logic | `signal`, `setVar`, `addVar`, `listAdd`/`listRemove`/`listClear`, `addLabel`/`removeLabel`, `enableRule`/`disableRule`, `enable`/`disable`/`toggle`, `wait`, `if` (`cond`, `then`, `else`), `repeat` (`times`, `every`, `actions`), `forEach` (`in`, `actions`, `limit`), `choose` (`options: [{weight, do}]`), `stop` |
 | World | `terrain` (change the ground during play, below), `gold` (give/take), `dropCoins`, `building` (build, upgrade, knockOut, repair, demolish, lock, unlock, setCost, setIncome a slot: `slot` is any expression giving a building or slot entity, `@name`, `it`, `$var`, `it.$slot`, `nearest('unbuilt and type:House')`, or a Studio key `"add:h1"`; without `slot` it acts on each `target`), `waves` (addSpawn, removeUnit, scaleCount, scaleHp, clearRemaining, startNight, endNight, skipNight), `endLevel` |
-| Show | `effect`, `sound`, `message`, `floatText`, `setVisual`, `hud`, `shake`, `marker`, `lighting` (darken or tint the level: an eclipse, day made night), `setLight` (a light that follows anything: a torch on the king) |
+| Show | `effect`, `sound`, `message`, `floatText`, `setVisual`, `hud`, `shake`, `camera` (show a spot, below), `marker`, `lighting` (darken or tint the level: an eclipse, day made night), `setLight` (a light that follows anything: a torch on the king) |
 | End | `destroy` (`drops`, `effects`, `silent`): removes anything; a unit the logic spawned is removed outright, one of the game's own player troops is knocked out for good (no revive at dawn); buildings, the castle and the king are only knocked out |
+
+`leap`: `{ "do": "leap", "to": "nearest('foe and building', 40)", "height": 6, "seconds": 1.2, "then": [...] }` carries
+a unit (or the king) through the air over walls, water and buildings. It lands on the nearest free walkable ground to
+`to`, fires `land`, runs `then`, and goes on with its path or orders (a path walker skips waypoints it jumped past). In
+the air it doesn't attack, can't be pushed or steered, and **can be hit**: apply a status with `invulnerable` or
+`untargetable` for the same seconds to change that. If it dies in the air, `then` doesn't run. Its parts ride along; a
+part that leaps comes off its parent. Buildings and props are skipped. It's kept by savestates mid-air.
+
+`camera`: `{ "do": "camera", "at": "@gate", "zoom": 1.4, "seconds": 3, "in": 0.6, "out": 0.6 }` shows the player a spot
+or an entity (followed while it lives; default `self`), then returns. `zoom` is how close (1 = normal, 2 = twice as
+close). Cues queue: several in one list play one after the other. The king is held still and can't be hurt meanwhile
+(`"freeze": false` leaves him to the player), but the rest of the level goes on, so keep cues short at night. The
+player can skip them all with the interact or back key: never put anything they must see only there.
+
+**Boss phases.** `phases` on a unit replaces a web of `hpBelow` rules, and `"bossBar": true` (or `{"name": "The Warden"}`)
+shows its health at the top of the screen with a mark for each phase:
+
+```json
+{"op": "phase", "unit": "warden", "id": "shell", "name": "Shelled", "below": 0.5, "bossBar": true,
+ "statuses": ["armoured"], "attacks": [{"weapon": "inherit", "every": 3, "replace": true}], "movement": {"mode": "hold"},
+ "until": {"seconds": 8}, "next": "rage",
+ "do": [{"do": "leap", "to": "pointNear(castle, 12)"}, {"do": "spawnGroup", "unit": "imp", "count": 6, "at": "self"}],
+ "exit": [{"do": "heal", "amount": "self.maxHp * 0.1"}]}
+```
+
+- A phase starts when health drops below `below` (1 = from the start), when the unit gets a signal of its id, or as
+  another's `next`. One at a time: a new one takes over, after the old one's `exit`.
+- `until` ends it: `seconds`, `hp` (falling to it, or healed up to it if it began lower) or `signal`, whichever comes
+  first; then `next`, or its normal self. Without `until` it lasts until another phase starts.
+- `statuses`, `attacks`, `movement` and `visual` last as long as the phase. An attack with `replace` rests all its others.
+- A mark works once per life, even after healing (`"repeat": true`: every time). A hit past two marks runs both phases'
+  actions in order and stays in the last; a killing hit starts none.
+- Dying ends the phase without `exit` and drops its waiting actions. Use a `death` rule for what must happen then.
+- Rules can read `self.phase == 'rage'` (`'none'` outside) and hear `{"on": "phase", "name": "rage"}`.
+- `remove_phase` (`unit`, `id`) takes one out.
 
 **How long spawned things stay.** What `spawn` makes stays until something removes it, so units the level hands out
 build up night after night. Add `"for"` to make them temporary: seconds, `"night"` (until the next dawn) or `"day"`
@@ -955,7 +1064,7 @@ ground (the touched cells are then drawn by the terrain). Savestates keep the ch
 | `team` | any | `player`, `enemy`, `neutral` (vanilla AI ignores it), `owner` (the spawner's). `countsAsEnemy: true` keeps a hittable enemy-team entity holding the night open |
 | `lifetime`, `maxAlive` | any | seconds before `expire` + destroy; cap on live copies |
 | `projectile` | flying things | `speed`, `homing` 0..1, `arc`, `gravity`, `spin`, `face`, `hits` (filter), `hitRadius`, `pierce`, `onGround`, `range`, `impactFx` (effect at each impact, `"none"` = off), `warn` (landing ring at the aim point while it flies: radius m, or false); lobbed shots (`gravity`/`arc`) get a ring and a `dust_small` puff by default; events `impact`, `expire` |
-| `mover` | moving props | `path` (`@path` or points), `mode` loop/pingpong/once, `speed`, `wait`, `spin`, `swing`, `running`, `pose` (or `poses`) {name: {`offset` [x,y,z] or world `pos`, `rotY`}}, `turnSpeed` (deg/s, 90); inputs `start stop reverse goto` and each pose's name; events `arrive`, `end`. A walkable mover snaps between poses |
+| `mover` | moving props | `path` (`@path` or points), `mode` loop/pingpong/once, `speed`, `wait`, `spin`, `swing`, `running`, `pose` (or `poses`) {name: {`offset` [x,y,z] or world `pos`, `rotY`}}, `turnSpeed` (deg/s, 90); inputs `start stop reverse goto` and each pose's name; events `arrive`, `end`. A walkable mover snaps between poses. Or `docks`: a walkable deck that glides (below, "Docks") |
 | `area` | zones | `shape` (`circle {radius}` / `rect {size: [w, d]}` / `polygon {points}` / `sector {radius, angle}`: a cone along its facing), `watch` (filter), `show`, `color`, `tick`, `surface` (below); events `enter exit inside empty occupied`; filters `in:@area`, `in:@<area template>`. `enter` comes in the same frame as the entry (spawned into it, the area laid under it, or walked in), so a status applied on `enter` is on before any tower's next shot; `inside` first fires one full `tick` later, so a "while in the zone" status is applied on `enter` and refreshed on `inside`. A thing is inside when its **centre** is: a big unit whose body overlaps the edge isn't. A trigger meant to catch everything walking a lane (a pressure plate in a gap) must span the whole opening plus a margin, not sit inside it: enemies spawn spread across their spawn line's width and walk their own straight-ish lane, so a 6 m plate in a 7 m gap misses about half of them |
 | `light` | anything that shines | `color`, `range` (m it lights), `intensity` (1), `cone` (degrees: a beam along its facing; none = all round), `aim`, `height` (3; lower = longer beam), `flicker`, `on`; also on units (`unit` op) and attaches (12.7a) |
 | `pickup` | collectibles | `by` (filter, e.g. `king`), `radius`, `magnet`, `consume`; event `pickup` |
@@ -1012,6 +1121,36 @@ and still attack, but don't walk). Nothing paths onto a riding deck: put units a
 top (e.g. a ladder area's `enter` rule: `{"do": "teleport", "target": "other", "at": "self.root.pos + vec(0, 3, 0)"}`
 for a deck at offset y 3); teleport them off to let them walk again.
 
+**Docks (ferries, lifts, drawbridges, siege towers).** A walkable deck with `mover.docks` glides between named docks:
+
+```json
+[{"op": "place", "id": "ferry", "kind": "prop", "at": [-34, -39], "body": {"box": [6, 24], "height": 1},
+  "visual": {"mesh": "mesh:Bridge", "meshScale": 1.8}},
+ {"op": "docks", "place": "ferry", "docks": {"west": {"at": [-34, -39]}, "middle": {"at": [-4, -39]}, "east": {"at": [26, -39], "rotY": 0}},
+  "start": "west", "speed": 5, "riders": "carry", "barriers": true},
+ {"op": "wire", "from": "place:lever", "event": "interact", "to": "ferry", "input": "east"}]
+```
+
+- **Send it** with a signal of the dock's name (a wire, a rule, a schedule). `reverse` sends it back where it came from.
+  `@ferry.dock` is the dock's name, none while it glides. Events: `dock` and `depart`, both with an optional `name`.
+- **Enemies path over it only while it's docked**, and re-route when it leaves or arrives. A dock is a way across only
+  if the deck there joins both sides: a ferry that touches one bank at a time is no route for enemies (they won't
+  wait for it), only transport for the king, troops and whoever is on it. If the deck is the only way over, enemies
+  gather at the bank while it's away: leave a detour or bring it back.
+- **Overlap**: a dug moat's banks slope, so let the deck reach 4 m or more past the water cells on each side. A lift's
+  upper dock must overlap the ledge by about 2 m: shift it, e.g. `"high": {"offset": [3, 6, 0]}`. The `docks` op and
+  `logic-l2 docks` ("off the graphs") say when a dock meets no ground, which is right for a sunk or mid-river one.
+- **Everything placed on the deck moves with it**, a trigger area lying across a dock too: put areas that should stay
+  beside the dock, not on it.
+- **Riders**: `carry` (default) takes along the king, units and buildings on it; `ashore` sets them down first. A deck
+  that sinks always sets them down.
+- **Barriers** close an empty dock's edges to the king (`"barriers": false`: he can walk into the gap).
+- The latest order wins, also in mid-glide. Two decks can share a dock: one waits until the other has left, and two
+  that want each other's docks swap.
+- The `ferry` and `drawbridge` presets are ready-made ones. `render` draws the docks and their barriers. The offline
+  route estimate counts a deck at the dock its schedule (12.7b) has it at that night, else where it starts; moves by
+  rules or the king aren't known to it, so check with `paths` in the game.
+
 **Surfaces follow their area**: one placed `"active": false` and enabled later starts stopping units then, disabled it
 stops, and a moved or turned area re-tags where it is (`paths` and `paths --between` don't model surfaces; test them
 with a walking unit).
@@ -1058,6 +1197,42 @@ tower-range look, following its source:
   60}}, "show": "fill", "color": "#fff3a0"}, "light": {"cone": 60, "range": 40}, "mover": {"spin": 45}}`. Widen it
   with `setShape` `angle` + `setLight` `cone`; aim it with `signal stop` (the mover) + `turn toward`; who's in it is
   `in:@beam` or, at night, `lit`.
+
+### 12.7b Schedules: what changes by itself on set nights
+
+A bridge that sinks after night 3, a line that opens on night 5, a tower slot for days 4 and 8: no controller, no rules.
+
+```json
+[
+ {"op": "schedule", "on": "place:bridge", "entries": [{"afterNight": 3, "do": "sunk"}, {"beforeNight": 7, "do": "up"}]},
+ {"op": "schedule", "on": "line:Forest", "entries": [{"beforeNight": 1, "do": "disable"}, {"beforeNight": 5, "do": "enable"}]},
+ {"op": "schedule", "on": "add:cannon", "entries": [{"beforeNight": 1, "do": "disable"},
+   {"beforeNight": 4, "do": "enable"}, {"beforeNight": 5, "do": "disable"}, {"beforeNight": 8, "do": "enable"}, {"beforeNight": 9, "do": "disable"}]}
+]
+```
+
+- **When** (one of): `afterNight: n` = the dawn after night n; `beforeNight: n` = as the day before night n starts (1 =
+  from the start); `every: 2, from: 4, until: 10` = the dawns after nights 4, 6, 8 and 10. `if` (a formula) skips it.
+- **What** (`do`): `enable`, `disable`, `toggle`, `destroy`, one of the object's poses, docks or phases, or any other
+  word, sent to its rules as a signal. An object that's off doesn't hear signals: enable it first.
+- On a place (or a template, for all its places), a spawn line (closed: sends nobody), a slot (closed: can't be built or
+  upgraded; what stands stays), a prop (gone, and its ground is open).
+- `palace.py schedule library <level>` prints every object's state and every line's route on each night. `check` warns
+  when a line that sends enemies has no route that night, or is closed. With the level in play, `paths --night all` asks
+  the game (the last word). Buildings the player puts up aren't counted.
+- **A bridge with poses** isn't lifted onto its banks as a fixed one is: place it so its top (`pos` y + `body.height`)
+  is at the banks' height. The deck is no wider than its `visual`: scale the mesh up to the `box` you want. Lines that
+  spawn large enemies need about 8.5 m of width. Don't let two decks overlap: each one's edges block the other. The
+  offline estimate doesn't know that, `paths --night all` does.
+- The king and units standing on a deck that goes are put on the castle's side.
+- **A deck with docks** (12.7) keeps its own timetable: `{"beforeNight": 2, "do": "west"}` sends it to that dock on the
+  day before night 2. On each night the dock it's at is a way across, an empty or sunk one isn't.
+- **A phase** (`do` names one of a placed unit's `phases`) starts on that night if the unit is alive and on; one with an
+  `until` ends by itself.
+- A line that can send large enemies is measured for both sizes: `"84.0, large enemies 143.9"` means the small ones take
+  a deck too narrow for the others.
+- **Rubble** and other buildings whose `empty` is solid count as uncleared on every night: when the player clears them
+  isn't known.
 
 ### 12.8 Statuses
 
@@ -1112,6 +1287,32 @@ linked parts or group either (an immune body stays immune), while a hit on a par
   rule firings and 4000 actions per frame, chain depth 12, `every` ≥ 0.1 s, `wait` ≥ 0.05 s, `repeat` ≤ 100, sets ≤ 256.
   Over a cap the extra spawn or firing is skipped (the trace shows it). `logic.caps` raises them per level (warning).
 
+**Level resources** (wood, mana, energy cores): declare one and the king collects it like gold. The `resource` op:
+
+```jsonc
+{"op": "resource", "id": "cores", "name": "Energy core", "plural": "Energy cores", "icon": "bolt",
+ "color": "#7fd6ff", "start": 0, "cap": 20}
+```
+
+- It *is* the level variable `$cores` (conditions, `addVar`, `interact.pay`, HUD text all work); don't also put it in
+  `vars`. It gets a HUD counter by itself, and its name and icon in every prompt. It never goes below 0 or above `cap`.
+- `icon`: `wood`, `ore`, `mana`, `flask`, `oil`, `frost`, `bolt`, `food`, `scroll`, `feather`, `chest`, `skull`, `star`,
+  `crown`, `medal`, `anchor`, or `asset:<key>` (a .png in the pack's assets). `energyCore` and `mithril` are the
+  Craaghelm DLC's icons; players without the DLC see `bolt` and `ore`.
+- **Drops**: `"drops": [{"resource": "cores", "amount": 2, "chance": 0.5}]` on a unit (wherever it spawns) or on a
+  spawn group (each of its enemies). They lie on the ground until the king comes near; the rest comes in at dawn.
+- **Income and prices per slot level**: `set_slot`/`add_slot` `"income": [{"cores": 1}, {"cores": 1}]` and
+  `"pay": [null, {"cores": 3}]`; the first entry is the build. Income is what the level *adds*, like the game's gold
+  (this pays 1 at level 1, 2 at level 2). It comes at dawn; a building knocked out that night pays none.
+- **Boosts**: `attach` a building with `"boosts": [{"id": "volley", "label": "Volley", "description": "Shoots twice as
+  fast.", "pay": {"cores": 1}, "cost": 0, "for": "night", "status": "volley"}]`: the king buys the status there by day.
+  Offered only while nothing more can be built on that slot (its last level, or `upgradeCap` holds it back), and not
+  while the building still has the status. `for`: `"night"` (until dawn, the default) or seconds. Up to 4; with
+  several the king picks one, each shown with its `icon` (as for resources; default: the paying resource's). Buying fires `interact` on the building with `event.choice` = the boost's id.
+- Undo gives prices back. `economy` and the in-game planner count gold only and say so.
+- `game cmd resources` lists amounts, drops on the ground and income; `game cmd "resources give cores 5"` for tests;
+  `game cmd "hold <building name>"` buys as the king does (free `build` doesn't charge resources).
+
 **Game rules** (`logic.game`, op `{"op": "logic", "game": {...}}`; Studio: Level panel > Game rules) change the
 game's own rules. Leave a rule out for vanilla. Each value is a literal or an expression the level reads again every
 frame, so rules switch with a variable (`"combat": "isNight or $flipped"`); enum rules take the word or `"=expr"`.
@@ -1144,7 +1345,7 @@ Use a preset in any rules list: `{ "preset": "split-on-death", "with": { "count"
 components are merged in), or place a logic object: `{ "op": "place", "id": "t1", "preset": "timer", "with":
 { "seconds": 10, "signal": "wave" }, "at": [x, z] }`. Built-ins (see `logic-reference.md` for params): `timer`,
 `counter`, `relay`, `gate`, `toggle-switch`, `random-router`, `spawner`, `lever`, `pressure-plate`, `door`,
-`moving-wall`, `sign`, `gold-pickup`, `hud-counter`, `split-on-death`, `spawn-on-death`, `aura`, `explode-near`,
+`moving-wall`, `ferry`, `drawbridge`, `sign`, `gold-pickup`, `hud-counter`, `split-on-death`, `spawn-on-death`, `aura`, `explode-near`,
 `multiply`, `regenerate`, `blink-away`.
 
 Your own preset: `{ "id", "name", "description": "Splits into {count} copies", "params": { "count": { "type":
@@ -1160,18 +1361,21 @@ number). Errors in a preset's rules are reported at the place that uses it.
 | `status` / `preset` | a whole StatusDef / PresetDef |
 | `place` | `id`, `entity` \| `preset` + `with` \| inline `kind` + fields, `at` [x, z] (or `pos`), `rotY`, `scale`, `name`, `active`, `vars`, `rules`; a path takes `points` |
 | `remove_place` | `id` |
-| `remove_unit` / `remove_entity` / `remove_status` / `remove_preset` | `id`; refuses while a level or another item names it (the error lists them) unless `"force": true`; the file goes to `library/trash/` |
-| `rename_unit` / `rename_entity` / `rename_status` / `rename_preset` | `from`, `to`: a new id, rewriting every reference in every level and shared item (spawns, nights, `entity`, `status`, `preset`, `is:`/`@@`/`has:` and quoted ids in expressions); refuses, changing nothing, if another kind has the same id or a reference it can't rewrite remains (it lists them). The display `name` stays |
+| `remove_unit` / `remove_entity` / `remove_status` / `remove_preset` / `remove_slot_template` | `id`; refuses while a level or another item names it (the error lists them) unless `"force": true`; the file goes to `library/trash/` |
+| `rename_unit` / `rename_entity` / `rename_status` / `rename_preset` / `rename_slot_template` | `from`, `to`: a new id, rewriting every reference in every level and shared item (spawns, nights, `entity`, `status`, `preset`, `is:`/`@@`/`has:` and quoted ids in expressions); refuses, changing nothing, if another kind has the same id or a reference it can't rewrite remains (it lists them). The display `name` stays |
 | `rule` | `on`: `level` \| `unit:<id>` \| `entity:<id>` \| `status:<id>` \| `place:<id>` \| `slot:<name>` \| `add:<id>` \| `prop:<id>` \| `line:<name>` \| `castle`; `rule` (or `rules`): one with an existing `id` replaces it |
 | `remove_rule` | `on`, `id` |
+| `docks` | `place`, `docks` {name: {`at` [x, z] \| `pos` \| `offset`, `rotY`} or null to remove}, `start`, `speed`, `turnSpeed`, `riders` carry\|ashore, `barriers`: docks for a placed deck (12.7, "Docks") |
 | `wire` | `from` (an `on` value), `event` (default `interact`), `to` (a place id/name or attach name), `input` (signal), `value`, `delay`, `do` (the target's listener, for an input that isn't built in) |
 | `var` | `name`, `value` (a level variable), or `on` + `name` + `value` (an entity default) |
-| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (a build slot's item costs); any other field is an error (rules: the `rule` op with `on` = the key) |
+| `schedule` | `on` (as `rule`, not `unit:`), `entries` (replaces its schedule; `[]` clears it) or `add` (more entries): section 12.7b |
+| `attach` | `key`, `name`, `labels`, `vars`, `statuses`, `targeting`, `light`, `interact`, `pay` (a build slot's item costs), `boosts` (a building's paid boosts, 12.9), `schedule`; any other field is an error (rules: the `rule` op with `on` = the key) |
+| `resource` | `id`, `name`, `plural`, `icon`, `color`, `start`, `cap` (12.9); `"remove": true` takes it away |
 | `king_action` | `id`, `name`, `when`, `cooldown`, `uses` |
 | `hud` | `id`, `text`, `icon`, `visible` |
 | `logic` | `seed`, `caps`, `game` (merged rule by rule; `null` puts one back to vanilla) |
 
-Units take `rules`, `vars`, `labels`, `targeting`, `movement`, `attacks`, `statuses` in the `unit` op, or rules later
+Units take `rules`, `vars`, `labels`, `targeting`, `movement`, `attacks`, `statuses`, `drops` in the `unit` op, or rules later
 with `{"op": "rule", "on": "unit:<id>", ...}`.
 
 ### 12.12 Checking and testing behaviour
@@ -1237,7 +1441,8 @@ Write one per mechanic you want to keep working, next to your ops, and re-run it
 
 - Vanilla arrows in flight aren't affected by `drift` or `timeScale` (Builder projectiles are).
 - Per-unit walkability is by surfaces (above), not by terrain: a "ladder" is an area surface only some units may
-  path through (or `terrain block`). Gliding walkable movers carry riders, but the paths don't glide with them.
+  path through (or `terrain block`). Gliding walkable movers carry riders, but the paths don't glide with them
+  (a deck with `docks` is on the paths while it is docked).
 - Three teams; vanilla units never attack `neutral` things (Builder targeting can). A weapon hurts its wielder's
   foes whatever side it was made for: a `neutral` unit's vanilla swing hurts whatever its targeting picks, and a
   copied or stolen weapon hurts the new owner's foes.
@@ -1305,6 +1510,9 @@ cells as gap) and switch it with `enable`/`disable`: on, it opens the route over
 the route goes round (and a rule can `kill` `all('enemy and unit and in:@deck')` first). With a `visual.mesh`, the
 walkable deck is no bigger than the mesh seen from above (the box is clipped to it, logged): size the mesh with
 `meshScale` so it spans the gap, and match the box to it.
+To have it glide away, set units on it ashore and close the banks to the king, give it docks instead of `pose` or
+`disable`: `{"op": "docks", "place": "bridge", "docks": {"down": {"offset": [0, 0, 0]}, "sunk": {"offset": [0, -9, 0]}},
+"start": "down"}`, and signal `sunk` and `down` (example 35 in tests/logic-examples; the `drawbridge` preset).
 
 **What changes where units can go at runtime**: `terrain` (heights, block, water, ice, water level), solid bodies
 (`enable`/`disable`, `teleport`, movers), walkable bodies (`enable`/`disable`, spawned or destroyed) and area surfaces

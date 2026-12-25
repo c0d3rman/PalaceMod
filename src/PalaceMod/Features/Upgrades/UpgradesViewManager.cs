@@ -90,7 +90,7 @@ namespace PalaceMod
                         sb.AppendLine($"{s.transform.parent?.name}/{s.name} [{UpgradeInfo.BuildingName(s)}] activator={(s.ActivatorBuilding != null ? s.ActivatorBuilding.name : "none")} self={s.gameObject.activeSelf}");
                     return sb.ToString();
                 }
-                foreach (var s in UnityEngine.Object.FindObjectsOfType<BuildSlot>().Where(s => !s.ActivatorUpgradesThis)
+                foreach (var s in LiveSlots.All().Where(s => !s.ActivatorUpgradesThis)
                              .OrderBy(s => Vector3.Distance(s.transform.position, king.transform.position)))
                 {
                     var taken = UpgradeInfo.TakenChoices(s).Select(t => UpgradeInfo.ChoiceName(s, t.choice));
@@ -163,7 +163,7 @@ namespace PalaceMod
         private static BuildSlot FindSlot(string name)
         {
             var king = PlayerInteraction.instance ?? throw new InvalidOperationException("not in a level");
-            var slots = UnityEngine.Object.FindObjectsOfType<BuildSlot>();
+            var slots = LiveSlots.All().ToList();
             if (name.Equals("nearest", StringComparison.OrdinalIgnoreCase))
                 return slots.Where(s => s.CanBeUpgraded)
                     .OrderBy(s => Vector3.Distance(s.transform.position, king.transform.position)).FirstOrDefault()

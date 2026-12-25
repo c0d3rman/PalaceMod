@@ -37,8 +37,11 @@ namespace PalaceMod.Builder.Logic
         /// <summary>Aura rings the rule implies (AuraScan), or null.</summary>
         public List<RingSpec> Rings;
 
+        /// <summary>A `schedule` entry instead of a written rule (Schedules.cs): what it does, or null.</summary>
+        public ScheduledChange Schedule;
+
         /// <summary>"rules[i]": the index in its owner's own rules list as written (the trace's Rule; Path is exact).</summary>
-        public string Label => $"rules[{Index}]";
+        public string Label => Schedule != null ? $"schedule[{Index}]" : $"rules[{Index}]";
     }
 
     internal sealed class RuleInstance
@@ -151,7 +154,7 @@ namespace PalaceMod.Builder.Logic
             return r;
         }
 
-        private static Func<LogicContext, bool> Cond(JToken tok, string path)
+        internal static Func<LogicContext, bool> Cond(JToken tok, string path)
         {
             if (tok.Type == JTokenType.Boolean) { bool b = (bool)tok; return _ => b; }
             var f = ExprCompiler.Compile((string)tok, path);

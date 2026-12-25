@@ -137,7 +137,7 @@ namespace PalaceMod.Builder.Logic.Bodies
             }
             var parts = StatWriter.Of(go);
             if (parts != null) foreach (var a in parts.Attacks) if (a != null) list.Add(new Holder { Auto = a });
-            foreach (var b in go.GetComponents<BuilderAttack>()) if (b.Weapon != null) list.Add(new Holder { Builder = b });
+            foreach (var b in go.GetComponents<BuilderAttack>()) if (b.Weapon != null && !b.OfPhase) list.Add(new Holder { Builder = b });
             return list;
         }
 

@@ -55,6 +55,10 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
         public static Vector3 Home(SteerState st) =>
             st.Enemy != null ? E_home(st.Enemy) : st.Player != null ? st.Player.HomePosition : st.Go.transform.position;
 
+        // The unit's own values, without what modifiers do to them.
+        private static float? SpeedOf(SteerState st) => st.Enemy ? StatWriter.BaseValue(st.Enemy, "movementSpeed", st.Enemy.movementSpeed) : st.Player ? StatWriter.BaseValue(st.Player, "movementSpeed", st.Player.movementSpeed) : null;
+        private static float? KeepOf(SteerState st) => st.Enemy ? StatWriter.BaseValue(st.Enemy, "keepDistanceOf", st.Enemy.keepDistanceOf) : st.Player ? StatWriter.BaseValue(st.Player, "keepDistanceOf", st.Player.keepDistanceOf) : null;
+
         /// <summary>Once the movement has started (its Start captured the spawn point), write the template's base values.</summary>
         public static void ApplyBase(SteerState st)
         {
@@ -64,14 +68,30 @@ namespace PalaceMod.Builder.Logic.Bodies.Steering
                 st.BaseWritten = true;
                 if (m.Speed is float s)
                 {
+                    st.OwnSpeed ??= SpeedOf(st);
                     if (st.Enemy) st.Enemy.movementSpeed = s;
                     if (st.Player) st.Player.movementSpeed = s;
                     if (st.Entity != null) StatsService.Instance.BaseChanged(st.Entity, "moveSpeed");   // modifiers re-apply on the new base
                 }
+                else if (st.OwnSpeed is float own)   // the overlay that set it is over
+                {
+                    st.OwnSpeed = null;
+                    if (st.Enemy) st.Enemy.movementSpeed = own;
+                    if (st.Player) st.Player.movementSpeed = own;
+                    if (st.Entity != null) StatsService.Instance.BaseChanged(st.Entity, "moveSpeed");
+                }
                 if (m.KeepDistance is float k)
                 {
+                    st.OwnKeep ??= KeepOf(st);
                     if (st.Enemy) st.Enemy.keepDistanceOf = k;
                     if (st.Player) st.Player.keepDistanceOf = k;
+                    if (st.Entity != null) StatsService.Instance.BaseChanged(st.Entity, "keepDistance");
+                }
+                else if (st.OwnKeep is float ownKeep)
+                {
+                    st.OwnKeep = null;
+                    if (st.Enemy) st.Enemy.keepDistanceOf = ownKeep;
+                    if (st.Player) st.Player.keepDistanceOf = ownKeep;
                     if (st.Entity != null) StatsService.Instance.BaseChanged(st.Entity, "keepDistance");
                 }
             }
