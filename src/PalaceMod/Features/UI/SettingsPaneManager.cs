@@ -54,7 +54,7 @@ namespace PalaceMod
             ("Units", [
                 ("Formations", ["Formations"]),
                 ("Patrols & control groups", ["Patrols", "Control groups"]),
-                ("Teleporters", ["Teleporters"]),
+                ("Teleporters", ["Teleporters", "Minimap teleport"]),
                 ("Unit ranges", ["Unit ranges"]),
                 ("Minigun", ["Minigun"]),
             ]),

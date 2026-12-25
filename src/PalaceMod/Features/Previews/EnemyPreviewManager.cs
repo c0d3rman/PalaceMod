@@ -315,7 +315,7 @@ namespace PalaceMod
         }
 
         // The pause menu's minimap: the image that shows the minimap renderer's texture.
-        private static RectTransform Minimap(PauseUILoadoutHelper pause)
+        internal static RectTransform Minimap(PauseUILoadoutHelper pause)
         {
             var renderer = MinimapRenderer.instance;
             if (renderer == null || renderer.renderTexture == null) return null;
