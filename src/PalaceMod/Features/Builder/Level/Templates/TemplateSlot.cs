@@ -373,23 +373,29 @@ namespace PalaceMod.Builder.Level.Templates
 
         public Vector3 Front(float beyond) => Slot.transform.position + Slot.transform.forward * (Box.y / 2f + beyond);
 
+        /// <summary>The king can walk in here and come out of the other half.</summary>
+        internal bool CanTravel => Partner != null && Def.Pair?.Travel != false && done >= 1 && Partner.done >= 1 && !KnockedOut && !Partner.KnockedOut &&
+            !SlotTemplates.Gone(Def, done, donePicks);
+
+        internal float TravelRadius => Def.Pair?.Radius ?? 1.6f;
+        internal Vector3 TravelEntrance => Front(0.3f);
+        internal Vector3 TravelExit => LayoutScene.Ground(Partner.Front(1.6f)) + Vector3.up * 0.1f;
+
         /// <summary>The king walks into the front and comes out of the other half's.</summary>
         private void Travel()
         {
-            if (Partner == null || Def.Pair?.Travel == false || done < 1 || Partner.done < 1 || KnockedOut || Partner.KnockedOut) return;
-            if (SlotTemplates.Gone(Def, done, donePicks)) return;
+            if (!CanTravel) return;
             doorWait -= Time.deltaTime;
             var king = PlayerManager.Instance != null ? PlayerManager.Instance.RegisteredPlayers.FirstOrDefault() : null;
             if (king == null || doorWait > 0f) return;
-            var to = king.transform.position - Front(0.3f);
-            bool entering = new Vector2(to.x, to.z).magnitude < (Def.Pair?.Radius ?? 1.6f) && Mathf.Abs(to.y) < 4f &&
+            var to = king.transform.position - TravelEntrance;
+            bool entering = new Vector2(to.x, to.z).magnitude < TravelRadius && Mathf.Abs(to.y) < 4f &&
                 Vector3.Dot(-Slot.transform.forward, king.Velocity.normalized) > 0.7f;
             doorTime = entering ? doorTime + Time.deltaTime : 0f;
             if (doorTime < 0.35f) return;
             doorTime = 0f;
             doorWait = Partner.doorWait = 1f;
-            var at = Partner.Front(1.6f);
-            king.TeleportTo(LayoutScene.Ground(at) + Vector3.up * 0.1f);
+            king.TeleportTo(TravelExit);
         }
 
         // ---- Save --------------------------------------------------------------------------------------------------------

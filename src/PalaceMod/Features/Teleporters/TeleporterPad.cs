@@ -24,6 +24,9 @@ namespace PalaceMod
         private static Mesh quad;
         private static Texture2D baseTexture, ringTexture, fillTexture;
 
+        /// <summary>The pad's picture (white, for tinting), also used as the minimap's teleport marker.</summary>
+        public static Texture2D Emblem => baseTexture ??= BaseTexture();
+
         public GameObject Root { get; }
         public Vector3 Position => platform != null ? platform.transform.TransformPoint(local) : local;
 
@@ -59,7 +62,7 @@ namespace PalaceMod
             hadGround = HasGround(lastPosition);
 
             var shader = Shader.Find("Sprites/Default");
-            baseMaterial = new Material(shader) { mainTexture = baseTexture ??= BaseTexture(), renderQueue = 3100 };
+            baseMaterial = new Material(shader) { mainTexture = Emblem, renderQueue = 3100 };
             ringMaterial = new Material(shader) { mainTexture = ringTexture ??= RingTexture(), renderQueue = 3101 };
             fillMaterial = new Material(shader) { mainTexture = fillTexture ??= FillTexture(), renderQueue = 3102 };
 

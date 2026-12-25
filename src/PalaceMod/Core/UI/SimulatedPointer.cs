@@ -158,6 +158,7 @@ namespace PalaceMod
         // apply what's under the pointer (its hover has already selected or focused it this frame).
         private static void ClickIfInlined(UIFrame __instance)
         {
+            if (Position != null) Cursor.visible = true; // the real mouse is idle, so the game keeps hiding it
             DragIfInlined(__instance);
             if (ClickFrame != 0 || downSeen == Time.frameCount || emulated == Time.frameCount) return;
             var manager = UIFrameManager.instance;

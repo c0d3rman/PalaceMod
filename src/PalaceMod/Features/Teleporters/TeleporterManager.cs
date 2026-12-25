@@ -198,6 +198,13 @@ namespace PalaceMod
             if (channel >= 1f) Jump(king, on);
         }
 
+        /// <summary>The teleporters the king could travel between right now (none if there aren't two).</summary>
+        internal List<Vector3> Network(bool night)
+        {
+            var usable = IsEnabled && (!night || useAtNight.Value) ? pads.Where(p => p.Usable).Select(p => p.Position).ToList() : [];
+            return usable.Count >= 2 ? usable : [];
+        }
+
         // The next teleporter in the order placed that can be arrived at right now.
         private TeleporterPad Next(TeleporterPad from)
         {
@@ -218,7 +225,7 @@ namespace PalaceMod
             king.TeleportTo(to.Position + Vector3.up * 0.05f);
             to.Burst();
 
-            int moved = bringFollowers.Value ? MoveFollowers(from, to) : 0;
+            int moved = bringFollowers.Value ? MoveFollowers(from.Position, to.Position) : 0;
             channel = 0f;
             channelPad = null;
             arrivedPad = to;
@@ -228,7 +235,7 @@ namespace PalaceMod
         }
 
         // Followers keep their spot relative to the king, snapped to their navmesh, the way the game drops them in daytime.
-        private static int MoveFollowers(TeleporterPad from, TeleporterPad to)
+        internal static int MoveFollowers(Vector3 from, Vector3 to)
         {
             var cu = CommandUnits.instance;
             // Not cu.commanding: that is only set once the command key is released, while units join as it's held.
@@ -237,10 +244,10 @@ namespace PalaceMod
             foreach (var unit in cu.PlayerUnitsCommanding)
             {
                 if (unit == null || !unit.FollowingPlayer || unit.hp == null || !unit.hp.Alive) continue;
-                Vector3 relative = unit.transform.position - from.Position;
+                Vector3 relative = unit.transform.position - from;
                 relative.y = 0f;
                 if (relative.magnitude > 8f) relative = relative.normalized * 8f;
-                unit.transform.position = unit.GetNearestGroundPosition(to.Position + relative);
+                unit.transform.position = unit.GetNearestGroundPosition(to + relative);
                 unit.ClearCurrentPath();
                 moved++;
             }
@@ -630,7 +637,7 @@ namespace PalaceMod
 
         private static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
 
-        private static bool KingAlive(PlayerMovement king)
+        internal static bool KingAlive(PlayerMovement king)
         {
             var hp = king.GetComponent<Hp>();
             return hp == null || !hp.KnockedOut;
