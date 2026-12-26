@@ -63,7 +63,7 @@ namespace PalaceMod
                 ("Upgrades", ["Upgrade info", "Undo upgrade", "Level 4 buildings"]),
             ]),
             ("Pause menu & info", [
-                ("Pause menu", ["Pause menu score", "Enemy previews", "Run analytics", "Economy planner"]),
+                ("Pause menu", ["Pause menu score", "Enemy previews", "Unit picker", "Run analytics", "Economy planner"]),
                 ("Stat details", ["Stat details"]),
             ]),
             ("Runs & saves", [
@@ -101,7 +101,7 @@ namespace PalaceMod
             ["Patrols & control groups"] = "Send units on patrol routes, and keep the game's control groups when you continue a run.",
             ["Build previews & income"] = "What the build previews show, and gold income above buildings and in the pause menu.",
             ["Upgrades"] = "See, undo and extend building and unit upgrades.",
-            ["Pause menu"] = "Extra panels in the pause menu: the run's score and the night's enemies, and recording each night for Run Analytics.",
+            ["Pause menu"] = "Extra panels in the pause menu: the run's score and the night's enemies, picking units to command, and recording each night for Run Analytics.",
             ["Practice"] = "Tools for practising a level: automatic savestates and their keys, retrying a night with its purchases kept, and going back to an earlier day. Pause > Savestates and Pause > Debug are always there. They make the run unranked.",
             ["Scores"] = "How mod features affect high scores, and keeping the no-restart bonus.",
             ["About & logs"] = "PalaceMod's version badge, its log, and a bundle of logs and settings to attach to bug reports.",
