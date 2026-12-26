@@ -190,6 +190,7 @@ log.Caught("Click handler failed", e);                 // a callback you called 
 - `Plugin.Update` isolates managers from each other's exceptions, and each distinct error is logged once (with its stack, then as counts). A manager whose `Awake` or `Start` throws is dropped, along with its patches.
 - Game singletons such as `CommandUnits.instance` are null outside a level. Null-check them in `Update`.
 - `Plugin.Input` (the Rewired player) is null until Rewired initializes. Use `?.`.
+- Commanding units from code or a menu: `CommandUnits.OnUnitAdd` plus `commanding = true`, only once time runs again and no command key is down (`Features/Units/UnitPickerManager.cs`), or `CommandUnits.Update` reads the held key as a fresh press and places them. `dev.py cmd "unitpick"` lists the pause menu's unit tiles and who's following; `unitpick <tile> [add]` clicks one.
 - To read game code: `python3 scripts/dev.py decompile --type <TypeName>` writes `.decompiled/<TypeName>.decompiled.cs`. Leave out `--type` to decompile everything into a project, which is the way to grep for things like PlayerPrefs keys.
 - The main menu is the scene `_StartMenu` (`SceneTransitionManager.mainMenuScene`). Use `SceneManager.GetActiveScene().name` to tell which screen you're on.
 - Never commit `lib/`, `.decompiled/` or anything else copied from the game; they're in `.gitignore`.
