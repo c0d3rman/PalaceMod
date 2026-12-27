@@ -65,7 +65,7 @@ namespace PalaceMod
             {
                 Close();
                 frame = active;
-                map = active != null && active.GetComponentInChildren<PauseUILoadoutHelper>(true) is { } pause ? EnemyPreviewManager.Minimap(pause) : null;
+                map = active != null && active.GetComponentInChildren<PauseUILoadoutHelper>(true) is { } pause ? PauseMinimap.Find(pause) : null;
             }
             if (map == null) return;
             if (!map.gameObject.activeInHierarchy || Time.timeScale > 0f || SceneTransitionManager.instance.SceneTransitionIsRunning)
@@ -118,7 +118,7 @@ namespace PalaceMod
             search ??= NewSearch();
             aimed = uv;
             hasAim = true;
-            search.Aim(y => GroundAt(uv, y), SnapAt(uv));
+            search.Aim(y => PauseMinimap.GroundAt(uv, y), SnapAt(uv));
         }
 
         private void Close()
@@ -170,7 +170,7 @@ namespace PalaceMod
                 var rect = caption.rectTransform;
                 rect.anchorMin = Vector2.zero;
                 rect.anchorMax = new Vector2(1f, 0f);
-                rect.pivot = new Vector2(0.5f, 0f);
+                rect.pivot = new Vector2(0.5f, 1f); // below the map, clear of spawn markers at the bottom edge
                 rect.sizeDelta = new Vector2(0f, 34f);
                 rect.anchoredPosition = Vector2.zero;
             }
@@ -208,7 +208,7 @@ namespace PalaceMod
 
         private static bool OnMap(Vector3 at)
         {
-            var uv = ToTexture(at);
+            var uv = PauseMinimap.ToTexture(at);
             return uv.x >= 0f && uv.x <= 1f && uv.y >= 0f && uv.y <= 1f;
         }
 
@@ -257,27 +257,6 @@ namespace PalaceMod
 
         // ---- Minimap to ground ------------------------------------------------------------------------------------
 
-        private static readonly AccessTools.FieldRef<MinimapRenderer, Matrix4x4> mapMatrix = AccessTools.FieldRefAccess<MinimapRenderer, Matrix4x4>("worldToRenderTextureMatrix");
-
-        // A world position on the minimap's texture: 0..1 from its bottom left (the matrix gives pixels from the top left).
-        private static Vector2 ToTexture(Vector3 world)
-        {
-            var minimap = MinimapRenderer.instance;
-            var pixel = mapMatrix(minimap) * new Vector4(world.x, world.y, world.z, 1f);
-            return new Vector2(pixel.x / minimap.renderTexture.width, 1f - pixel.y / minimap.renderTexture.height);
-        }
-
-        // The other way round, for a height (the camera is orthographic, so the matrix is linear in x and z).
-        private static Vector3 GroundAt(Vector2 uv, float y)
-        {
-            var minimap = MinimapRenderer.instance;
-            var m = mapMatrix(minimap);
-            float px = uv.x * minimap.renderTexture.width - m.m01 * y - m.m03;
-            float py = (1f - uv.y) * minimap.renderTexture.height - m.m11 * y - m.m13;
-            float det = m.m00 * m.m12 - m.m02 * m.m10;
-            return new Vector3((px * m.m12 - m.m02 * py) / det, y, (m.m00 * py - px * m.m10) / det);
-        }
-
         // He can't stand in a building, so a click on one accepts the ground around it.
         private static float SnapAt(Vector2 uv)
         {
@@ -289,7 +268,7 @@ namespace PalaceMod
                 var shape = building.colliderForBigOjectsToMeasureDistance;
                 if (shape == null) continue;
                 var bounds = shape.bounds;
-                var at = GroundAt(uv, bounds.center.y);
+                var at = PauseMinimap.GroundAt(uv, bounds.center.y);
                 if (Mathf.Abs(at.x - bounds.center.x) <= bounds.extents.x && Mathf.Abs(at.z - bounds.center.z) <= bounds.extents.z)
                     snap = Mathf.Max(snap, WalkSearch.Flat(bounds.extents) + Snap);
             }
@@ -311,7 +290,7 @@ namespace PalaceMod
                 string sub = args.Length > 0 ? args[0] : "";
                 if (sub == "uv")
                 {
-                    var uv = ToTexture(new Vector3(Number(1), PlayerMovement.instance.transform.position.y, Number(2)));
+                    var uv = PauseMinimap.ToTexture(new Vector3(Number(1), PlayerMovement.instance.transform.position.y, Number(2)));
                     return FormattableString.Invariant($"{uv.x:0.0000} {uv.y:0.0000}");
                 }
                 var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -325,8 +304,8 @@ namespace PalaceMod
                     return Summary();
                 }
                 if (sub != "check" && sub != "go") throw new ArgumentException("mapport check|go|uv|flood");
-                var point = ToTexture(new Vector3(Number(1), PlayerMovement.instance.transform.position.y, Number(2)));
-                walk.Aim(y => GroundAt(point, y), SnapAt(point));
+                var point = PauseMinimap.ToTexture(new Vector3(Number(1), PlayerMovement.instance.transform.position.y, Number(2)));
+                walk.Aim(y => PauseMinimap.GroundAt(point, y), SnapAt(point));
                 var answer = walk.Step(float.MaxValue);
                 string result = $"{answer}{(answer == WalkSearch.Answer.Reachable ? $" at {walk.Landing()}" : "")}; {Summary()}";
                 if (sub == "go" && answer == WalkSearch.Answer.Reachable) Go(walk.Landing());
