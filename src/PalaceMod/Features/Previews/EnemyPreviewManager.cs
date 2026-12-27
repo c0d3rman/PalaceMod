@@ -10,23 +10,16 @@ using TMPro;
 using Object = UnityEngine.Object;
 
 /*
-    Adds a "Spawns:" panel to the pause menu, beside the game's own night preview. Since 2.13 the game shows the wave's
-    enemies (with stats on hover) in one grid; this splits them up by where they spawn, and at night shows how many of
-    each have spawned so far. Letters on the minimap match the panel's rows, even when one row covers several spawn
-    lines. The native grid, its navigation and its hover panel are left alone.
-
-    Layout: the panel lives in its own container ("PalaceMod Spawns") parented to the pause frame's "Title " column, so it
-    scales with the menu. Its left edge sits just right of the Night selector (or the native grid, if that's wider), its
-    bottom just above the "Units:" row, and it grows upward beside the menu buttons. It never reaches the right third of
-    the screen, which the score panel uses, nor the game's minimap. When a Craaghelm mutator hides the coming waves,
-    the panel stays away too.
+    Split the selected night's enemies by entrance, with the game's own icons, stats and controller navigation.
+    On the minimap each entrance gets its own counts, even when several share a name. With the map option off
+    (or no map) the compact Spawns panel combines entrances by place. Both respect hidden waves.
 */
 namespace PalaceMod
 {
     public class EnemyPreviewManager : BaseManager
     {
         public override string FeatureSection => "Enemy previews";
-        public override string FeatureDescription => "Adds a panel to the pause menu that groups the night's enemies by where they spawn. At night it shows how many of each have spawned so far.";
+        public override string FeatureDescription => "Groups the selected night's enemies by spawn location in the pause menu. During battle, each icon shows how many have spawned so far.";
 
         private const string ContainerName = "PalaceMod Spawns";
         private const float IconSize = 50f, IconSpacing = 14f, LineSpacing = 8f, CaptionHeight = 22f, CaptionGap = 4f, RowSpacing = 18f, GroupSpacing = 28f;
@@ -66,7 +59,7 @@ namespace PalaceMod
         {
             base.Awake(plugin);
             showOnMap = plugin.Config.Bind(FeatureSection, "Show spawns on minimap", true, new ConfigDescription(
-                "Mark where enemies enter on the pause minimap. Each letter matches a location in the Spawns panel for the selected night."));
+                "Show enemy icons and counts beside each entrance on the pause minimap. Turn off to group them by location in a compact list."));
             showOnMap.SettingChanged += (_, _) => RefreshOpenPreview();
             DevCommands.Register("spawns", "spawns [wave] | spawns preview <wave>   list the spawn groups the pause menu shows (default: current wave), or page the open pause menu to a wave", args =>
             {
@@ -80,7 +73,7 @@ namespace PalaceMod
                 }
                 int wave = args.Length > 0 ? int.Parse(args[0]) - 1 : CurrentWaveIndex();
                 var sb = new StringBuilder($"wave {wave + 1}/{EnemySpawner.instance.WaveCount}{(IsLive(wave) ? " (live)" : "")}");
-                foreach (var group in Gather(wave, IsLive(wave)))
+                foreach (var group in Gather(wave, IsLive(wave), showOnMap.Value))
                 {
                     var lines = string.Join(", ", group.Lines.Select(line => $"{line.parent?.name}/{line.name}"));
                     sb.Append($"\n{group.Label} <{lines}>: ").Append(string.Join(", ", group.Enemies.Select(e =>
@@ -119,6 +112,7 @@ namespace PalaceMod
         private sealed class SpawnGroup
         {
             public readonly List<Transform> Lines = [];
+            public Vector3 Position;
             public string Label;
             public readonly List<EnemyEntry> Enemies = [];
         }
@@ -135,7 +129,7 @@ namespace PalaceMod
             DayNightCycle.Instance != null && DayNightCycle.Instance.CurrentTimestate == DayNightCycle.Timestate.Night &&
             EnemySpawner.instance != null && wave == EnemySpawner.instance.Wavenumber;
 
-        private static List<SpawnGroup> Gather(int wave, bool live)
+        private static List<SpawnGroup> Gather(int wave, bool live, bool byEntrance)
         {
             var spawner = EnemySpawner.instance;
             if (spawner == null || wave < 0 || wave >= spawner.waves.Count || CompendiumStats.WavesHidden) return [];
@@ -149,15 +143,16 @@ namespace PalaceMod
                 var marker = spawn.enemyPrefab.GetComponent<ScreenMarkerIcon>();
                 if (marker == null) continue; // the game hides these too (scripted events, not enemies)
 
-                // One panel row per place, but keep every physical entrance (e.g. several statues with the same name).
+                // Several spawn records can describe one entrance. Only the compact list pools separate locations.
                 var group = groups.FirstOrDefault(g => g.Lines.Contains(spawn.spawnLine));
                 if (group == null)
                 {
                     string label = SpawnLocations.Name(spawn.spawnLine);
-                    group = groups.FirstOrDefault(g => g.Label == label);
+                    var position = SpawnLocations.MarkerPosition(spawn.spawnLine);
+                    group = groups.FirstOrDefault(g => byEntrance ? g.Position == position : g.Label == label);
                     if (group == null)
                     {
-                        group = new SpawnGroup { Label = label };
+                        group = new SpawnGroup { Label = label, Position = position };
                         groups.Add(group);
                     }
                     group.Lines.Add(spawn.spawnLine);
@@ -226,7 +221,9 @@ namespace PalaceMod
 
             int wave = PreviewWave(pause);
             bool live = IsLive(wave) && wave == TrueWave(pause);
-            var groups = Gather(wave, live);
+            var minimap = PauseMinimap.Find(pause);
+            bool byEntrance = showOnMap.Value && minimap != null && minimap.rect.width > 0 && minimap.rect.height > 0;
+            var groups = Gather(wave, live, byEntrance);
             if (groups.Count == 0) return;
             hoverPad = HoverPad(pause.enemyButtonPrefab);
 
@@ -235,12 +232,46 @@ namespace PalaceMod
             var headerSource = unitsLabel != null ? unitsLabel.GetComponent<TextMeshProUGUI>() : null;
             if (headerSource == null) { Log.Warn("Pause menu layout changed, \"Units\" label not found"); return; }
 
+            // Left edge: a fixed column, unless the Night selector ("Night: 12(3)/13" plus arrows) or the native grid,
+            // both centred on the menu, are wider than usual.
+            var night = pause.nightPreviewText;
+            float nightHalfWidth = night.GetPreferredValues(night.text).x / 2f + NightArrowsWidth;
+            float nativeHalfWidth = Mathf.Max(nightHalfWidth, NativeGridWidth(pause) / 2f);
+            float leftEdge = Mathf.Max(MinLeft, nativeHalfWidth + GapFromNative);
+
             container = new GameObject(ContainerName, typeof(RectTransform));
-            container.SetActive(false); // so the cloned header's Localize doesn't run before it's removed
             var rect = (RectTransform)container.transform;
             rect.SetParent(column, false);
+            if (byEntrance)
+            {
+                markers = new SpawnMarkers(minimap, rect, leftEdge);
+                foreach (var group in groups)
+                {
+                    var pin = markers.Pin(group.Position);
+                    var (row, width, lines) = AddGroup(rect, group, headerSource, live, pin.x < 0);
+                    markers.Add(pin, (RectTransform)row.transform, width, lines);
+                }
+                markers.Layout();
+            }
+            else BuildList(rect, groups, live, minimap, leftEdge, unitsLabel, headerSource);
+
+            foreach (var e in container.GetComponentsInChildren<ThronefallUIElement>(true)) ownElements.Add(e);
+            pause.frame.RefetchManagedElements(); // so mouse hover over our icons shows the game's stats panel
+        }
+
+        public override void Update()
+        {
+            if (markers != null && container != null && container.activeInHierarchy && markers.Layout())
+                AssignNavigationTargets.Invoke(helper, null);
+        }
+
+        private void BuildList(RectTransform rect, List<SpawnGroup> groups, bool live, RectTransform minimap,
+            float leftEdge, RectTransform unitsLabel, TextMeshProUGUI headerSource)
+        {
+            var column = (RectTransform)rect.parent;
+            container.SetActive(false); // so the cloned header's Localize doesn't run before it's removed
             rect.anchorMin = rect.anchorMax = unitsLabel.anchorMin;
-            rect.pivot = new Vector2(0f, 0f);
+            rect.pivot = Vector2.zero;
             var vlg = container.AddComponent<VerticalLayoutGroup>();
             vlg.spacing = RowSpacing;
             vlg.childAlignment = TextAnchor.LowerLeft;
@@ -260,20 +291,15 @@ namespace PalaceMod
 
             container.SetActive(true); // TMP measures text only while active
 
-            var minimap = PauseMinimap.Find(pause);
-            if (showOnMap.Value && minimap != null) markers = SpawnMarkers.Create(minimap);
-
             // Groups flow left to right in bands as wide as one line of icons, so places with one or two enemy types
             // sit side by side instead of each taking a full row.
             float bandWidth = IconsPerLine * IconSize + (IconsPerLine - 1) * IconSpacing;
             Transform band = null;
             float used = 0f;
             var bands = new List<List<List<List<ThronefallUIElement>>>>(); // band -> group -> line -> icon
-            for (int i = 0; i < groups.Count; i++)
+            foreach (var group in groups)
             {
-                var group = groups[i];
-                string heading = markers?.AddGroup(i, group.Label, group.Lines) ?? group.Label;
-                var (row, groupWidth, lines) = AddGroup(rect, group, headerSource, live, heading);
+                var (row, groupWidth, lines) = AddGroup(rect, group, headerSource, live);
                 if (band == null || used + GroupSpacing + groupWidth > bandWidth)
                 {
                     band = NewBand(rect);
@@ -284,20 +310,14 @@ namespace PalaceMod
                 row.transform.SetParent(band, false);
                 bands[bands.Count - 1].Add(lines);
             }
-            markers?.Draw();
             // Navigation lines run across a band: line k of every group in it, left to right.
             foreach (var bandGroups in bands)
                 for (int k = 0; k < bandGroups.Max(g => g.Count); k++)
                     navLines.Add(bandGroups.Where(g => k < g.Count).SelectMany(g => g[k]).ToList());
 
-            // Left edge: a fixed column, unless the Night selector ("Night: 12(3)/13" plus arrows) or the native grid,
-            // both centred on the menu, are wider than usual.
-            var night = pause.nightPreviewText;
-            float nightHalfWidth = night.GetPreferredValues(night.text).x / 2f + NightArrowsWidth;
-            float nativeHalfWidth = Mathf.Max(nightHalfWidth, NativeGridWidth(pause) / 2f);
             // Bottom just above the "Units:" row, level with the bottom of the native enemy grid.
             float unitsTop = unitsLabel.anchoredPosition.y + unitsLabel.rect.height * (1f - unitsLabel.pivot.y);
-            rect.anchoredPosition = new Vector2(Mathf.Max(MinLeft, nativeHalfWidth + GapFromNative), unitsTop + GapAboveUnits);
+            rect.anchoredPosition = new Vector2(leftEdge, unitsTop + GapAboveUnits);
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
 
@@ -307,7 +327,7 @@ namespace PalaceMod
             float top = menu != null ? menu.anchoredPosition.y + menu.rect.height / 2f + column.rect.height * (menu.anchorMin.y - 1f) : 0f;
             float room = top - rect.anchoredPosition.y;
             float scale = rect.rect.height > room && room > 0 ? room / rect.rect.height : 1f;
-            var frameRect = (RectTransform)pause.transform;
+            var frameRect = (RectTransform)helper.transform;
             float rightLimit = column.InverseTransformPoint(frameRect.TransformPoint(new Vector3(frameRect.rect.xMin + frameRect.rect.width * MaxRightFraction, 0f))).x - column.rect.center.x;
             if (column.Find("Tooltip Background") is RectTransform tooltip && tooltip.anchorMin == rect.anchorMin)
                 rightLimit = Mathf.Min(rightLimit, tooltip.anchoredPosition.x - tooltip.rect.width * tooltip.pivot.x);
@@ -320,9 +340,6 @@ namespace PalaceMod
             float left = rect.anchoredPosition.x, width = rect.rect.width + BadgeOverhang;
             if (left + width * scale > rightLimit && rightLimit > left) scale = (rightLimit - left) / width;
             rect.localScale = new Vector3(scale, scale, 1f);
-
-            foreach (var e in container.GetComponentsInChildren<ThronefallUIElement>(true)) ownElements.Add(e);
-            pause.frame.RefetchManagedElements(); // so mouse hover over our icons shows the game's stats panel
         }
 
         private static float NativeGridWidth(PauseUILoadoutHelper pause)
@@ -346,13 +363,13 @@ namespace PalaceMod
             return band.transform;
         }
 
-        private (GameObject Row, float Width, List<List<ThronefallUIElement>> Lines) AddGroup(RectTransform parent, SpawnGroup group, TextMeshProUGUI style, bool live, string heading)
+        private (GameObject Row, float Width, List<List<ThronefallUIElement>> Lines) AddGroup(RectTransform parent, SpawnGroup group, TextMeshProUGUI style, bool live, bool alignRight = false)
         {
             var row = new GameObject("Row " + group.Label, typeof(RectTransform));
             row.transform.SetParent(parent, false);
             var hlg = row.AddComponent<VerticalLayoutGroup>();
             hlg.spacing = LabelGap + hoverPad; // the place name stays clear of a grown token's count badge
-            hlg.childAlignment = TextAnchor.UpperLeft;
+            hlg.childAlignment = alignRight ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
             hlg.childControlWidth = hlg.childControlHeight = true;
             hlg.childForceExpandWidth = hlg.childForceExpandHeight = false;
 
@@ -362,7 +379,7 @@ namespace PalaceMod
             var labelObj = new GameObject("Label", typeof(RectTransform));
             labelObj.transform.SetParent(row.transform, false);
             var label = labelObj.AddComponent<TextMeshProUGUI>();
-            label.text = heading;
+            label.text = group.Label;
             label.font = style.font;
             label.fontSharedMaterial = style.fontSharedMaterial;
             label.color = style.color;
@@ -437,13 +454,19 @@ namespace PalaceMod
         // and right/down go where the native grid's right/down went.
         private void LinkNavigation(PauseUILoadoutHelper pause)
         {
-            if (navLines.Count == 0 || pause != helper) return;
+            if (pause != helper || (markers == null && navLines.Count == 0)) return;
             var native = NativeEnemyGrid(pause);
             int columns = (native.Count + 1) / 2;
             var nativeTop = native.Count > 0 ? native[2 * (columns - 1)] : null;
             var nativeBottom = native.Count > 0 ? native[Math.Min(native.Count - 1, 2 * (columns - 1) + 1)] : null;
             var rightExit = nativeTop?.rightNav;
             var downExit = nativeBottom?.botNav ?? pause.topmostButton;
+
+            if (markers != null)
+            {
+                markers.Link(nativeTop, nativeBottom, pause.nightButton, rightExit, downExit);
+                return;
+            }
 
             for (int r = 0; r < navLines.Count; r++)
             {
