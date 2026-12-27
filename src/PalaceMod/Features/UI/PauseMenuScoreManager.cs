@@ -32,6 +32,7 @@ namespace PalaceMod
         private BepInEx.Configuration.ConfigEntry<bool> showOnEndScreen;
 
         private GameObject pausePanel;
+        internal RectTransform VisiblePanel => pausePanel != null && pausePanel.activeInHierarchy ? (RectTransform)pausePanel.transform : null;
         private NightPanel pauseNight;
         private TextMeshProUGUI pauseHeader, pauseNightLabel, pauseFooter;
         private GameObject endPanel;
