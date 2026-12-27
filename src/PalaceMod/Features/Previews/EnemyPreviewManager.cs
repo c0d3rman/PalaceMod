@@ -170,7 +170,36 @@ namespace PalaceMod
                 entry.Info.enemyCount += spawn.count;
                 if (live) entry.Spawned += spawn.SpawnedUnits;
             }
+            if (byEntrance && groups.Count > 0) NumberEntrances(spawner, groups);
             return groups;
+        }
+
+        // Use every night to keep numbers stable. Uferwind reverses the order of its western
+        // entrances on some nights, and sometimes only the middle one (West 2) is active.
+        private static void NumberEntrances(EnemySpawner spawner, List<SpawnGroup> groups)
+        {
+            var map = MinimapRenderer.instance;
+            if (map == null || map.renderTexture == null) return;
+
+            var lines = new HashSet<Transform>();
+            foreach (var wave in spawner.waves)
+            foreach (var spawn in wave.spawns)
+            {
+                var line = spawn.spawnLine;
+                if (line == null || lines.Contains(line) || spawn.enemyPrefab == null) continue;
+                if (spawn.enemyPrefab.GetComponent<ScreenMarkerIcon>() != null) lines.Add(line);
+            }
+
+            var places = lines.ToLookup(SpawnLocations.Name, SpawnLocations.MarkerPosition);
+            foreach (var place in groups.GroupBy(g => g.Label))
+            {
+                var positions = places[place.Key].Distinct().ToList();
+                if (positions.Count < 2) continue;
+                var ordered = positions.OrderByDescending(p => PauseMinimap.ToTexture(p).y)
+                    .ThenBy(p => PauseMinimap.ToTexture(p).x).ToList();
+                foreach (var group in place)
+                    group.Label += $" {ordered.IndexOf(group.Position) + 1}";
+            }
         }
 
         private static WaveEnemyInfo Copy(WaveEnemyInfo e) => e == null ? null : new WaveEnemyInfo
